@@ -42,8 +42,8 @@ vi.mock("@/lib/utils/methods/local-storage", () => ({
 }));
 
 const prediction = {
-  description: "Lahore, Pakistan",
-  place_id: "lahore",
+  description: "Mansoura, Egypt",
+  place_id: "mansoura",
 };
 
 describe("LandingCitySearch", () => {
@@ -56,21 +56,38 @@ describe("LandingCitySearch", () => {
         places: {
           PlacesServiceStatus: { OK: "OK" },
           AutocompleteService: class {
-            getPlacePredictions(_request, callback) {
+            getPlacePredictions(
+              _request: unknown,
+              callback: (results: Array<typeof prediction>, status: string) => void,
+            ) {
               callback([prediction], "OK");
             }
           },
         },
         Geocoder: class {
-          geocode(_request, callback) {
+          geocode(
+            _request: unknown,
+            callback: (
+              results: Array<{
+                geometry: { location: { lat: () => number; lng: () => number } };
+              }>,
+              status: string,
+            ) => void,
+          ) {
             callback(
-              [{ geometry: { location: { lat: () => 31.52, lng: () => 74.35 } } }],
+              [
+                {
+                  geometry: {
+                    location: { lat: () => 31.0409, lng: () => 31.3785 },
+                  },
+                },
+              ],
               "OK",
             );
           }
         },
       },
-    } as typeof window.google;
+    } as unknown as typeof window.google;
   });
 
   it("supports keyboard selection, clearing, persistence, and discovery routing", async () => {
@@ -79,8 +96,8 @@ describe("LandingCitySearch", () => {
     const submit = screen.getByRole("button", { name: /Show Items/ });
 
     expect(submit).toBeDisabled();
-    fireEvent.change(input, { target: { value: "La" } });
-    const option = await screen.findByRole("option", { name: "Lahore, Pakistan" });
+    fireEvent.change(input, { target: { value: "Ma" } });
+    const option = await screen.findByRole("option", { name: "Mansoura, Egypt" });
     expect(option).toBeVisible();
 
     fireEvent.keyDown(input, { key: "ArrowDown" });
@@ -88,10 +105,10 @@ describe("LandingCitySearch", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(submit).toBeEnabled());
 
-    fireEvent.change(input, { target: { value: "Lahore" } });
+    fireEvent.change(input, { target: { value: "Mansoura" } });
     expect(submit).toBeDisabled();
-    fireEvent.change(input, { target: { value: "La" } });
-    await screen.findByRole("option", { name: "Lahore, Pakistan" });
+    fireEvent.change(input, { target: { value: "Ma" } });
+    await screen.findByRole("option", { name: "Mansoura, Egypt" });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
@@ -99,19 +116,29 @@ describe("LandingCitySearch", () => {
     expect(mocks.save).toHaveBeenCalledWith(
       "save",
       expect.any(String),
-      expect.stringContaining("Lahore, Pakistan"),
+      expect.stringContaining("Mansoura, Egypt"),
     );
     expect(mocks.setUserAddress).toHaveBeenCalled();
     expect(mocks.push).toHaveBeenCalledWith("/discovery");
   });
 
   it("persists current location and routes directly to discovery", async () => {
-    mocks.getCurrentLocation.mockImplementation((callback) =>
-      callback(null, {
-        deliveryAddress: "Islamabad, Pakistan",
-        latitude: 33.68,
-        longitude: 73.04,
-      }),
+    mocks.getCurrentLocation.mockImplementation(
+      (
+        callback: (
+          err: unknown,
+          location: {
+            deliveryAddress: string;
+            latitude: number;
+            longitude: number;
+          },
+        ) => void,
+      ) =>
+        callback(null, {
+          deliveryAddress: "Cairo, Egypt",
+          latitude: 30.0444,
+          longitude: 31.2357,
+        }),
     );
     render(<LandingCitySearch />);
     fireEvent.click(screen.getByRole("button", { name: "Current Location" }));
@@ -120,7 +147,7 @@ describe("LandingCitySearch", () => {
     expect(mocks.save).toHaveBeenCalledWith(
       "save",
       expect.any(String),
-      expect.stringContaining("Islamabad, Pakistan"),
+      expect.stringContaining("Cairo, Egypt"),
     );
   });
 });

@@ -6,8 +6,7 @@ import { useTranslations } from "next-intl";
 
 import HomeIcon from "../../../../../assets/home_icon.png";
 import RiderIcon from "../../../../../assets/rider_icon.png";
-import StoreIcon from "../../../../../assets/tayyar-logo.png";
-import Image from "@/lib/ui/useable-components/safe-image";
+import StoreIcon from "../../../../../assets/rest_icon.png";
 import { darkMapStyle } from "@/lib/utils/mapStyles/mapStyle";
 import { useTheme } from "@/lib/providers/ThemeProvider";
 import type {
@@ -29,6 +28,25 @@ interface IGoogleMapTrackingComponent {
   showStaticLoadingImage?: boolean;
 }
 
+const DEFAULT_CENTER = { lat: 31.0409, lng: 31.3785 };
+
+function isValidLatLng(
+  point?: { lat?: number; lng?: number } | null,
+): point is { lat: number; lng: number } {
+  if (!point) return false;
+  const lat = Number(point.lat);
+  const lng = Number(point.lng);
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    !(lat === 0 && lng === 0) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
 function GoogleMapTrackingComponent({
   isLoaded,
   destination,
@@ -42,68 +60,85 @@ function GoogleMapTrackingComponent({
   const { theme } = useTheme();
   const [map, setMap] = useState<google.maps.Map | null>(null);
 
+  const validDestination = useMemo(
+    () => (isValidLatLng(destination) ? destination : null),
+    [destination],
+  );
+
+  const validOrigin = useMemo(
+    () => (isValidLatLng(origin) ? origin : null),
+    [origin],
+  );
+
   const riderCoordinate = useMemo(() => {
     if (!riderLocation) return null;
     const lat = Number(riderLocation.latitude);
     const lng = Number(riderLocation.longitude);
-    return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+    return isValidLatLng({ lat, lng }) ? { lat, lng } : null;
   }, [riderLocation]);
 
   const route = useMemo(() => {
     const decoded = decodePolyline(eta?.encodedPolyline);
     const trimmed = trimPolylineToRider(decoded, riderLocation);
     if (trimmed.length > 1) return trimmed;
-    if (requireBackendRoute) return [];
-    if (riderCoordinate) return [riderCoordinate, destination];
-    return origin ? [origin, destination] : [];
+    if (requireBackendRoute || !validDestination) return [];
+    if (riderCoordinate) return [riderCoordinate, validDestination];
+    return validOrigin ? [validOrigin, validDestination] : [];
   }, [
-    destination,
     eta?.encodedPolyline,
-    origin,
     requireBackendRoute,
     riderCoordinate,
     riderLocation,
+    validDestination,
+    validOrigin,
   ]);
 
   const fitRoute = useCallback(() => {
     if (!map || typeof window === "undefined" || !window.google) return;
     const bounds = new window.google.maps.LatLngBounds();
-    route.forEach((point) => bounds.extend(point));
-    if (origin) bounds.extend(origin);
-    bounds.extend(destination);
-    if (riderCoordinate) bounds.extend(riderCoordinate);
-    map.fitBounds(bounds, 48);
-  }, [destination, map, origin, riderCoordinate, route]);
+    let hasPoint = false;
+
+    route.forEach((point) => {
+      if (isValidLatLng(point)) {
+        bounds.extend(point);
+        hasPoint = true;
+      }
+    });
+    if (validOrigin) {
+      bounds.extend(validOrigin);
+      hasPoint = true;
+    }
+    if (validDestination) {
+      bounds.extend(validDestination);
+      hasPoint = true;
+    }
+    if (riderCoordinate) {
+      bounds.extend(riderCoordinate);
+      hasPoint = true;
+    }
+
+    if (hasPoint) {
+      map.fitBounds(bounds, 48);
+    }
+  }, [map, riderCoordinate, route, validDestination, validOrigin]);
 
   useEffect(() => {
     fitRoute();
   }, [fitRoute]);
 
   if (!isLoaded) {
-    if (!showStaticLoadingImage) {
-      return (
-        <div
-          className="flex h-80 items-center justify-center bg-gray-100 px-6 text-center dark:bg-gray-900"
-          aria-live="polite"
-        >
-          <div>
-            <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-gray-300 border-t-primary-color" />
-            <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
-              Loading the interactive map…
-            </p>
-          </div>
-        </div>
-      );
-    }
     return (
-      <div className="relative">
-        <Image
-          alt={t("map_showing_delivery_route_alt")}
-          className="h-64 w-full object-cover"
-          height="300"
-          src="https://storage.googleapis.com/a1aa/image/jt1AynRJJVtM9j1LRb30CodA1xsK2R23pWTOmRv3nsM.jpg"
-          width="1200"
-        />
+      <div
+        className={`flex ${showStaticLoadingImage ? "h-64" : "h-80"} items-center justify-center rounded-b-2xl bg-gray-100 px-6 text-center dark:bg-gray-900`}
+        aria-live="polite"
+        aria-label={t("map_showing_delivery_route_alt")}
+      >
+        <div>
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-gray-300 border-t-primary-color" />
+          <p className="mt-3 text-sm text-gray-600 dark:text-gray-300">
+            {t("loading_map")}
+          </p>
+        </div>
       </div>
     );
   }
@@ -112,7 +147,7 @@ function GoogleMapTrackingComponent({
     <div className="relative overflow-hidden rounded-b-2xl">
       <GoogleMap
         options={{
-          styles: theme === "dark" ? darkMapStyle : null,
+          styles: theme === "dark" ? darkMapStyle : undefined,
           disableDefaultUI: true,
           zoomControl: true,
           gestureHandling: "greedy",
@@ -121,21 +156,25 @@ function GoogleMapTrackingComponent({
           keyboardShortcuts: true,
         }}
         mapContainerStyle={{ width: "100%", height: "400px" }}
-        center={riderCoordinate || origin || destination}
+        center={
+          riderCoordinate || validOrigin || validDestination || DEFAULT_CENTER
+        }
         zoom={14}
         onLoad={setMap}
         onUnmount={() => setMap(null)}
       >
-        <Marker
-          position={destination}
-          icon={{
-            url: HomeIcon.src,
-            scaledSize: new window.google.maps.Size(40, 40),
-          }}
-        />
-        {origin && (
+        {validDestination && (
           <Marker
-            position={origin}
+            position={validDestination}
+            icon={{
+              url: HomeIcon.src,
+              scaledSize: new window.google.maps.Size(40, 40),
+            }}
+          />
+        )}
+        {validOrigin && (
+          <Marker
+            position={validOrigin}
             icon={{
               url: StoreIcon.src,
               scaledSize: new window.google.maps.Size(40, 40),

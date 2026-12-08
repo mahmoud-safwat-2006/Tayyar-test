@@ -1,7 +1,10 @@
-export {};
+/// <reference types="next" />
+/// <reference types="next/image-types/global" />
 
 declare global {
   interface Window {
-    emailjs: any;
+    emailjs?: unknown;
   }
 }
+
+export {};

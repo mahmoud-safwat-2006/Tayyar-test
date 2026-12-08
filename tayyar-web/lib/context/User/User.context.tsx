@@ -19,6 +19,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { v4 } from "uuid";
@@ -30,12 +31,13 @@ import {
   IOption,
   IOrder,
   IOrderEta,
-  IProfileResponse,
   IRestaurant,
   IVariation,
 } from "@/lib/utils/interfaces";
-import { invalidateClientSession } from "@/lib/utils/methods/auth";
-import { getAccessToken } from "@/lib/utils/methods/auth";
+import {
+  getAccessToken,
+  invalidateClientSession,
+} from "@/lib/utils/methods/auth";
 import { modeStorage, useAppMode } from "@/lib/mode";
 import {
   getSingleVendorCartDisplayPricing,
@@ -45,8 +47,8 @@ import {
 } from "@/lib/mode/singleVendorCart";
 import {
   SINGLE_VENDOR_ACTIVE_ORDERS,
-  SINGLE_VENDOR_CLEAR_CART,
   SINGLE_VENDOR_CART,
+  SINGLE_VENDOR_CLEAR_CART,
   SINGLE_VENDOR_ORDER_STATUS,
   SINGLE_VENDOR_PROFILE,
   SINGLE_VENDOR_UPDATE_CART,
@@ -60,7 +62,6 @@ const SAVE_NOTIFICATION_TOKEN_WEB = gql`
   ${saveNotificationTokenWeb}
 `;
 
-// Types
 export interface CartItem {
   image: string;
   key: string;
@@ -71,7 +72,7 @@ export interface CartItem {
   };
   addons?: SingleVendorCartAddonSelection[];
   specialInstructions?: string;
-  title?: string; // Added after querying food info
+  title?: string;
   foodTitle?: string;
   variationTitle?: string;
   optionTitles?: string[];
@@ -176,6 +177,39 @@ export interface OrderType {
   eta?: IOrderEta | null;
 }
 
+interface SingleVendorCartAddonResponse {
+  addonId: string;
+  optionId: string;
+  title?: string;
+}
+
+interface SingleVendorCartVariationResponse {
+  _id?: string;
+  variationId: string;
+  variationTitle?: string;
+  quantity?: number | string | null;
+  unitPrice?: number | string | null;
+  actualUnitPrice?: number | string | null;
+  discountedUnitPrice?: number | string | null;
+  actualItemTotal?: number | string | null;
+  discountedItemTotal?: number | string | null;
+  itemTotal?: number | string | null;
+  dealInfo?: CartItem["dealInfo"];
+  addons?: SingleVendorCartAddonResponse[];
+}
+
+interface SingleVendorCartFoodResponse {
+  foodId: string;
+  foodTitle?: string;
+  foodImage?: string;
+  categoryId?: string;
+  variations?: SingleVendorCartVariationResponse[];
+}
+
+interface SingleVendorCartResponse {
+  foods?: SingleVendorCartFoodResponse[];
+}
+
 export interface UserContextType {
   isLoggedIn: boolean;
   loadingProfile: boolean;
@@ -225,6 +259,7 @@ export interface UserContextType {
     cartItems: CartItem[],
     foodsData: IRestaurant,
   ) => CartItem[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   fetchProfile: LazyQueryExecFunction<any, OperationVariables>;
   setCart: React.Dispatch<React.SetStateAction<CartItem[]>>;
   setSingleVendorItemQuantity: (
@@ -235,22 +270,26 @@ export interface UserContextType {
 const UserContext = createContext<UserContextType>({} as UserContextType);
 
 export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
-  const { isSingleVendor } = useAppMode();
+  const { mode, isSingleVendor } = useAppMode();
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const client = useApolloClient();
   const [token, setToken] = useState<string | null>(
-    typeof window !== "undefined" ? getAccessToken() : null,
+    typeof window !== "undefined" ? getAccessToken(mode) : null,
   );
   const [cart, setCart] = useState<CartItem[]>([]);
   const [restaurant, setRestaurant] = useState<string | null>(null);
+  const lastNotifiedProfileIdRef = useRef<string | null>(null);
 
   const [saveNotificationToken] = useMutation(SAVE_NOTIFICATION_TOKEN_WEB, {
-    onError,
+    onError: () => {
+      // Notification token sync failure should not block storefront usage
+    },
   });
+
   const normalizeSingleCart = useCallback(
-    (response: any): CartItem[] =>
-      (response?.foods ?? []).flatMap((food: any) =>
-        (food.variations ?? []).map((variation: any) => {
+    (response?: SingleVendorCartResponse | null): CartItem[] =>
+      (response?.foods ?? []).flatMap((food) =>
+        (food.variations ?? []).map((variation) => {
           const pricing = getSingleVendorCartDisplayPricing(variation);
 
           return {
@@ -268,9 +307,9 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
             dealInfo: variation.dealInfo,
             categoryId: food.categoryId,
             optionTitles: (variation.addons ?? [])
-              .map((addon: any) => addon.title)
-              .filter(Boolean),
-            addons: (variation.addons ?? []).map((addon: any) => ({
+              .map((addon) => addon.title)
+              .filter((title): title is string => Boolean(title)),
+            addons: (variation.addons ?? []).map((addon) => ({
               _id: addon.addonId,
               options: [{ _id: addon.optionId, title: addon.title }],
             })),
@@ -279,10 +318,14 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
       ),
     [],
   );
-  const [fetchSingleCart] = useLazyQuery(SINGLE_VENDOR_CART, {
-    fetchPolicy: "network-only",
-    onCompleted: (data) => setCart(normalizeSingleCart(data?.getUserCart)),
-  });
+
+  const [fetchSingleCart, { data: singleCartData }] = useLazyQuery(
+    SINGLE_VENDOR_CART,
+    {
+      fetchPolicy: "network-only",
+    },
+  );
+
   const [updateSingleCart] = useMutation(SINGLE_VENDOR_UPDATE_CART, {
     onCompleted: (data) => setCart(normalizeSingleCart(data?.userCartData)),
   });
@@ -299,12 +342,10 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
     },
   ] = useLazyQuery(isSingleVendor ? SINGLE_VENDOR_PROFILE : GET_USER_PROFILE, {
     fetchPolicy: "cache-and-network",
-    onCompleted: onProfileCompleted,
-    onError,
   });
 
   const [
-    fetchOrders,
+    executeFetchOrders,
     {
       called: calledOrders,
       loading: loadingOrders,
@@ -315,51 +356,65 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
       subscribeToMore: subscribeToMoreOrders,
     },
   ] = useLazyQuery(isSingleVendor ? SINGLE_VENDOR_ACTIVE_ORDERS : ORDERS, {
-    variables: {
-      page: 1,
-      limit: 300,
-    },
     fetchPolicy: "cache-and-network",
-    onError,
   });
 
-  // Universal cart transformation function that can be used anywhere
+  const fetchOrders = useCallback(() => {
+    return executeFetchOrders({
+      variables: {
+        page: 1,
+        limit: 300,
+      },
+    });
+  }, [executeFetchOrders]);
+
+  useEffect(() => {
+    if (singleCartData?.getUserCart) {
+      setCart(normalizeSingleCart(singleCartData.getUserCart));
+    }
+  }, [singleCartData, normalizeSingleCart]);
+
+  const updateNotificationToken = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const messagingToken = modeStorage.get("messaging-token", mode);
+    if (messagingToken) {
+      void saveNotificationToken({ variables: { token: messagingToken } });
+    }
+  }, [mode, saveNotificationToken]);
+
+  useEffect(() => {
+    const profileId = dataProfile?.profile?._id;
+    if (!profileId || lastNotifiedProfileIdRef.current === profileId) return;
+    lastNotifiedProfileIdRef.current = profileId;
+    updateNotificationToken();
+  }, [dataProfile, updateNotificationToken]);
+
   const transformCartWithFoodInfo = useCallback(
     (cartItems: CartItem[], foodsData: IRestaurant): CartItem[] => {
       if (!foodsData || !cartItems.length) return cartItems;
 
-      // Extract all foods from categories
       const foods = foodsData.categories
         ? foodsData.categories.flatMap((c: ICategory) => c.foods)
         : [];
 
-      // Get addons and options data
       const { addons, options } = foodsData;
-
       if (!foods.length || !addons || !options) return cartItems;
 
-      // Transform each cart item with display info
       return cartItems.map((cartItem) => {
-        // Find the food item
         const foodItem = foods.find((food: IFood) => food._id === cartItem._id);
         if (!foodItem) return cartItem;
 
-        // Find the variation
         const variationItem = foodItem.variations.find(
           (v: IVariation) => v._id === cartItem.variation._id,
         );
         if (!variationItem) return cartItem;
 
-        // Create the full title
         const foodTitle = foodItem.title;
         const variationTitle = variationItem.title;
         const title = `${foodTitle}(${variationTitle})`;
 
-        // Calculate price
-        let totalPrice = variationItem.price;
-
-        // Process addons and create optionTitles
-        let optionTitles: string[] = [];
+        let totalPrice = Number(variationItem.price) || 0;
+        const optionTitles: string[] = [];
 
         if (cartItem.addons && cartItem.addons.length > 0) {
           cartItem.addons.forEach((addon) => {
@@ -372,7 +427,7 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
               );
               if (!optionItem) return;
 
-              totalPrice += optionItem.price;
+              totalPrice += Number(optionItem.price) || 0;
               if (optionItem.title) {
                 optionTitles.push(optionItem.title);
               }
@@ -399,33 +454,42 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
 
       setIsLoading(true);
 
-      const _token = getAccessToken() || null;
-      setToken(_token);
+      const currentToken = getAccessToken(mode) || null;
+      setToken(currentToken);
 
-      if (_token) {
-        await fetchProfile();
-        await fetchOrders();
-        if (isSingleVendor) await fetchSingleCart();
+      try {
+        if (currentToken) {
+          await fetchProfile();
+          await fetchOrders();
+          if (isSingleVendor) {
+            await fetchSingleCart();
+          }
+        }
+      } catch {
+        // Ignore transient network failures during initial bootstrap
+      } finally {
+        if (isSubscribed) {
+          setIsLoading(false);
+        }
       }
-
-      setIsLoading(false);
     },
-    [fetchProfile, fetchOrders, fetchSingleCart, isSingleVendor],
+    [fetchProfile, fetchOrders, fetchSingleCart, isSingleVendor, mode],
   );
 
-  // Define setCartRestaurant before it's used in dependencies
-  const setCartRestaurant = useCallback(async (id: string) => {
-    setRestaurant(id);
-    if (typeof window !== "undefined") {
-      modeStorage.set("restaurant", id);
-    }
-  }, []);
+  const setCartRestaurant = useCallback(
+    async (id: string) => {
+      setRestaurant(id);
+      if (typeof window !== "undefined") {
+        modeStorage.set("restaurant", id, mode);
+      }
+    },
+    [mode],
+  );
 
-  // Initialize from local storage
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const storedRestaurant = modeStorage.get("restaurant");
-      const storedCart = modeStorage.get("cartItems");
+      const storedRestaurant = modeStorage.get("restaurant", mode);
+      const storedCart = modeStorage.get("cartItems", mode);
 
       if (storedRestaurant) {
         setRestaurant(storedRestaurant);
@@ -433,143 +497,129 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
 
       if (storedCart) {
         try {
-          setCart(JSON.parse(storedCart));
-        } catch (error) {
-          console.error("Error parsing cart items from localStorage:", error);
+          const parsed: unknown = JSON.parse(storedCart);
+          setCart(Array.isArray(parsed) ? (parsed as CartItem[]) : []);
+        } catch {
+          modeStorage.remove("cartItems", mode);
           setCart([]);
         }
       }
     }
 
     setIsLoading(false);
-  }, []);
+  }, [mode]);
 
-  // Load user profile and orders
   useEffect(() => {
     let isSubscribed = true;
-
-    onInit(isSubscribed);
+    void onInit(isSubscribed);
 
     return () => {
       isSubscribed = false;
     };
-    // Important: Include token as a dependency to refetch when it changes
   }, [token, onInit]);
-
-  function onProfileCompleted(data: IProfileResponse) {
-    if (data.profile) {
-      updateNotificationToken();
-    }
-  }
-
-  function onError(error: ApolloError) {
-    console.log("error", error.message);
-  }
 
   const setTokenAsync = useCallback(
     async (tokenReq: string, cb: () => void = () => {}) => {
       setToken(tokenReq);
       if (typeof window !== "undefined") {
-        modeStorage.set("token", tokenReq);
+        modeStorage.set("token", tokenReq, mode);
       }
       cb();
     },
-    [],
+    [mode],
   );
 
   const logout = useCallback(async () => {
     try {
-      invalidateClientSession();
+      invalidateClientSession(mode);
+      lastNotifiedProfileIdRef.current = null;
       setCart([]);
       setRestaurant(null);
       setToken(null);
       await client.resetStore();
-    } catch (error) {
-      console.log("error on logout", error);
+    } catch {
+      // Ensure client session remains cleared even if Apollo store reset rejects
     }
-  }, [client]);
+  }, [client, mode]);
 
-  const subscribeOrders = useCallback(() => {
-    if (!subscribeToMoreOrders || !dataProfile?.profile?._id) return;
+  useEffect(() => {
+    const profileId = dataProfile?.profile?._id;
+    if (!subscribeToMoreOrders || !profileId) return;
 
+    let unsubscribeOrders: (() => void) | undefined;
     try {
-      const unsubscribeOrders = subscribeToMoreOrders({
+      unsubscribeOrders = subscribeToMoreOrders({
         document: isSingleVendor
           ? SINGLE_VENDOR_ORDER_STATUS
           : SUBSCRIPTION_ORDERS,
-        variables: { userId: dataProfile.profile._id },
+        variables: { userId: profileId },
         updateQuery: (prev, { subscriptionData }) => {
-          if (!subscriptionData.data) return prev;
-          const order = isSingleVendor
-            ? subscriptionData.data.orderStatusChanged.rawOrder
-            : subscriptionData.data.orderStatusChanged.order;
-          const { _id } = order as IOrder;
+          const statusChange = subscriptionData.data?.orderStatusChanged;
+          if (!statusChange) return prev;
+
+          const order = (
+            isSingleVendor ? statusChange.rawOrder : statusChange.order
+          ) as IOrder | undefined;
+          if (!order?._id) return prev;
+
           if (isSingleVendor) {
-            const previous = prev?.getUsersActiveOrders ?? [];
+            const previous: IOrder[] = prev?.getUsersActiveOrders ?? [];
             const existing = previous.findIndex(
-              (item: IOrder) => item._id === _id,
+              (item) => item._id === order._id,
             );
             const next =
               existing < 0
                 ? [order, ...previous]
-                : previous.map((item: IOrder) =>
-                    item._id === _id ? { ...item, ...order } : item,
+                : previous.map((item) =>
+                    item._id === order._id ? { ...item, ...order } : item,
                   );
             return { ...prev, getUsersActiveOrders: next };
           }
-          if (subscriptionData.data.orderStatusChanged.origin === "new") {
-            if (
-              ((prev?.orders as IOrder[]) || ([] as IOrder[]))?.findIndex(
-                (o: IOrder) => o._id === _id,
-              ) > -1
-            )
+
+          const prevOrders = Array.isArray(prev?.orders)
+            ? (prev.orders as IOrder[])
+            : [];
+
+          if (statusChange.origin === "new") {
+            if (prevOrders.some((o) => o._id === order._id)) {
               return prev;
-            return {
-              orders: [
-                subscriptionData.data.orderStatusChanged.order,
-                ...(prev.orders || ([] as IOrder[])),
-              ],
-            };
-          } else {
-            const { orders } = prev;
-            let newList = [...((orders as IOrder[]) || ([] as IOrder[]))];
-            const orderIndex = newList.findIndex((o: IOrder) => o._id === _id);
-            if (orderIndex > -1) {
-              const update = subscriptionData.data.orderStatusChanged.order;
-              newList[orderIndex] = {
-                ...newList[orderIndex],
-                ...update,
-                restaurant: {
-                  ...newList[orderIndex].restaurant,
-                  ...update.restaurant,
-                },
-              };
             }
             return {
-              orders: [...newList],
+              orders: [order, ...prevOrders],
             };
           }
+
+          const newList = [...prevOrders];
+          const orderIndex = newList.findIndex((o) => o._id === order._id);
+          if (orderIndex > -1) {
+            newList[orderIndex] = {
+              ...newList[orderIndex],
+              ...order,
+              restaurant: {
+                ...newList[orderIndex].restaurant,
+                ...order.restaurant,
+              },
+            };
+          }
+          return {
+            orders: newList,
+          };
         },
       });
-
-      // Convert the function to return a Promise to satisfy TypeScript
-      const unsubscribeAsPromise = () => {
-        unsubscribeOrders();
-        return Promise.resolve();
-      };
-
-      client.onResetStore(unsubscribeAsPromise);
-    } catch (error: unknown) {
-      const err = error as ApolloError;
-      console.log("error subscribing order", err.message);
+    } catch {
+      return;
     }
-  }, [client, dataProfile, isSingleVendor, subscribeToMoreOrders]);
 
-  // Setup subscription when profile is loaded
-  useEffect(() => {
-    if (!dataProfile) return;
-    subscribeOrders();
-  }, [dataProfile, subscribeOrders]);
+    const unsubscribeAsPromise = () => {
+      unsubscribeOrders?.();
+      return Promise.resolve();
+    };
+    client.onResetStore(unsubscribeAsPromise);
+
+    return () => {
+      unsubscribeOrders?.();
+    };
+  }, [client, dataProfile?.profile?._id, isSingleVendor, subscribeToMoreOrders]);
 
   const fetchMoreOrdersFunc = useCallback(() => {
     if (networkStatusOrders === 7 && fetchMoreOrders) {
@@ -591,16 +641,17 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
         });
         return;
       }
-      fetchMoreOrders({
-        variables: { offset: dataOrders?.orders?.length + 1 || 0 },
+
+      void fetchMoreOrders({
+        variables: { offset: (dataOrders?.orders?.length ?? 0) + 1 },
         updateQuery: (previousResult, { fetchMoreResult }) => {
-          // Don't do anything if there weren't any new items
-          if (!fetchMoreResult || fetchMoreResult.orders.length === 0) {
+          if (!fetchMoreResult?.orders?.length) {
             return previousResult;
           }
           return {
-            // Append the new feed results to the old one
-            orders: previousResult.orders.concat(fetchMoreResult.orders),
+            orders: (previousResult.orders ?? []).concat(
+              fetchMoreResult.orders,
+            ),
           };
         },
       });
@@ -611,84 +662,80 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
     setCart([]);
     setRestaurant(null);
     if (typeof window !== "undefined") {
-      modeStorage.remove("cartItems");
-      modeStorage.remove("restaurant");
+      modeStorage.remove("cartItems", mode);
+      modeStorage.remove("restaurant", mode);
     }
     if (isSingleVendor) void clearSingleCart();
-  }, [clearSingleCart, isSingleVendor]);
+  }, [clearSingleCart, isSingleVendor, mode]);
 
-  const addQuantity = useCallback(async (key: string, quantity: number = 1) => {
-    setCart((prevCart) => {
-      const updatedCart = [...prevCart];
-      const cartIndex = updatedCart.findIndex((c) => c.key === key);
+  const addQuantity = useCallback(
+    async (key: string, quantity: number = 1) => {
+      setCart((prevCart) => {
+        const cartIndex = prevCart.findIndex((c) => c.key === key);
+        if (cartIndex === -1) return prevCart;
 
-      if (cartIndex !== -1) {
-        // Important: Set the exact new quantity instead of adding to prevent potential double-increments
-        updatedCart[cartIndex].quantity =
-          updatedCart[cartIndex].quantity + quantity;
+        const updatedCart = prevCart.map((item, idx) =>
+          idx === cartIndex
+            ? { ...item, quantity: item.quantity + quantity }
+            : item,
+        );
 
-        // Save to local storage
         if (typeof window !== "undefined") {
-          modeStorage.set("cartItems", JSON.stringify(updatedCart));
+          modeStorage.set("cartItems", JSON.stringify(updatedCart), mode);
         }
-      }
+        return updatedCart;
+      });
+    },
+    [mode],
+  );
 
-      return updatedCart;
-    });
-  }, []);
-
-  const deleteItem = useCallback(async (key: string) => {
-    setCart((prevCart) => {
-      const updatedCart = [...prevCart];
-      const cartIndex = updatedCart.findIndex((c) => c.key === key);
-
-      if (cartIndex > -1) {
-        updatedCart.splice(cartIndex, 1);
-        const items = updatedCart.filter((c) => c.quantity > 0);
-
-        // Update localStorage
+  const deleteItem = useCallback(
+    async (key: string) => {
+      setCart((prevCart) => {
+        const items = prevCart.filter((c) => c.key !== key && c.quantity > 0);
         if (typeof window !== "undefined") {
           if (items.length === 0) {
-            modeStorage.remove("cartItems");
-            modeStorage.remove("restaurant");
-            setRestaurant(null);
+            modeStorage.remove("cartItems", mode);
+            modeStorage.remove("restaurant", mode);
+            queueMicrotask(() => setRestaurant(null));
           } else {
-            modeStorage.set("cartItems", JSON.stringify(items));
+            modeStorage.set("cartItems", JSON.stringify(items), mode);
           }
         }
-
         return items;
-      }
+      });
+    },
+    [mode],
+  );
 
-      return updatedCart;
-    });
-  }, []);
+  const removeQuantity = useCallback(
+    async (key: string) => {
+      setCart((prevCart) => {
+        const cartIndex = prevCart.findIndex((c) => c.key === key);
+        if (cartIndex === -1) return prevCart;
 
-  const removeQuantity = useCallback(async (key: string) => {
-    setCart((prevCart) => {
-      const updatedCart = [...prevCart];
-      const cartIndex = updatedCart.findIndex((c) => c.key === key);
+        const items = prevCart
+          .map((item, idx) =>
+            idx === cartIndex
+              ? { ...item, quantity: item.quantity - 1 }
+              : item,
+          )
+          .filter((c) => c.quantity > 0);
 
-      if (cartIndex === -1) return prevCart;
-
-      // Important: Ensure we're only decreasing by exactly 1
-      updatedCart[cartIndex].quantity = updatedCart[cartIndex].quantity - 1;
-      const items = updatedCart.filter((c) => c.quantity > 0);
-
-      // Update localStorage
-      if (typeof window !== "undefined") {
-        if (items.length === 0) {
-          modeStorage.remove("cartItems");
-          modeStorage.remove("restaurant");
-          setRestaurant(null);
-        } else {
-          modeStorage.set("cartItems", JSON.stringify(items));
+        if (typeof window !== "undefined") {
+          if (items.length === 0) {
+            modeStorage.remove("cartItems", mode);
+            modeStorage.remove("restaurant", mode);
+            queueMicrotask(() => setRestaurant(null));
+          } else {
+            modeStorage.set("cartItems", JSON.stringify(items), mode);
+          }
         }
-      }
-
-      return items;
-    });
-  }, []);
+        return items;
+      });
+    },
+    [mode],
+  );
 
   const checkItemCart = useCallback(
     (itemId: string) => {
@@ -698,13 +745,12 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
           exist: false,
           quantity: 0,
         };
-      } else {
-        return {
-          exist: true,
-          quantity: cart[cartIndex].quantity,
-          key: cart[cartIndex].key,
-        };
       }
+      return {
+        exist: true,
+        quantity: cart[cartIndex].quantity,
+        key: cart[cartIndex].key,
+      };
     },
     [cart],
   );
@@ -713,7 +759,6 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
     return cart.map((c) => c.quantity).reduce((a, b) => a + b, 0);
   }, [cart]);
 
-  // Enhanced method that replaces the old addCartItem - uses setCartRestaurant which is defined above
   const addItem = useCallback(
     async (
       image: string,
@@ -744,10 +789,9 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
         });
         return;
       }
-      // Check if we need to clear the cart (different restaurant)
+
       const needsClear = Boolean(restaurantId && restaurant !== restaurantId);
 
-      // Create new cart item
       const newItem: CartItem = {
         image,
         key: v4(),
@@ -760,26 +804,20 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
         specialInstructions,
       };
 
-      // Set restaurant first
       await setCartRestaurant(restaurantId);
 
-      // Update cart
       setCart((prevCart) => {
-        // Use empty array if needsClear is true, otherwise use current cart
         const cartItems = needsClear ? [] : [...prevCart];
-
-        // Add the new item
         const updatedCart = [...cartItems, newItem];
 
-        // Save to localStorage
         if (typeof window !== "undefined") {
-          modeStorage.set("cartItems", JSON.stringify(updatedCart));
+          modeStorage.set("cartItems", JSON.stringify(updatedCart), mode);
         }
 
         return updatedCart;
       });
     },
-    [isSingleVendor, restaurant, setCartRestaurant, updateSingleCart],
+    [isSingleVendor, mode, restaurant, setCartRestaurant, updateSingleCart],
   );
 
   const setSingleVendorItemQuantity = useCallback(
@@ -901,115 +939,67 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
 
   const updateCart = useCallback(
     async (updatedCart: CartItem[]) => {
-      // Skip update if cart is empty or unchanged (prevents infinite loop)
       if (JSON.stringify(cart) === JSON.stringify(updatedCart)) {
         return;
       }
 
       setCart(updatedCart);
       if (typeof window !== "undefined") {
-        modeStorage.set("cartItems", JSON.stringify(updatedCart));
+        modeStorage.set("cartItems", JSON.stringify(updatedCart), mode);
       }
     },
-    [cart],
+    [cart, mode],
   );
-
-  const updateNotificationToken = useCallback(() => {
-    if (typeof window !== "undefined") {
-      const token = modeStorage.get("messaging-token");
-      if (token) {
-        saveNotificationToken({ variables: { token } });
-      }
-    }
-  }, [saveNotificationToken]);
 
   const updateItemQuantity = useCallback(
     async (key: string, changeAmount: number) => {
-      // Force change to be exactly +1 or -1
       const safeChange = changeAmount > 0 ? 1 : -1;
 
       if (isSingleVendor) {
         const item = cart.find((cartItem) => cartItem.key === key);
         if (!item?.categoryId) return;
 
-        try {
-          await setSingleVendorItemQuantity({
-            foodId: item._id,
-            categoryId: item.categoryId,
-            variationId: item.variation._id,
-            quantity: Math.max(0, item.quantity + safeChange),
-            image: item.image,
-            foodTitle: item.foodTitle || item.title,
-            variationTitle: item.variationTitle,
-            unitPrice: Number(item.price) || 0,
-            addons: item.addons,
-          });
-        } catch (error) {
-          console.error("Unable to update Single Vendor cart item", error);
-        }
+        await setSingleVendorItemQuantity({
+          foodId: item._id,
+          categoryId: item.categoryId,
+          variationId: item.variation._id,
+          quantity: Math.max(0, item.quantity + safeChange),
+          image: item.image,
+          foodTitle: item.foodTitle || item.title,
+          variationTitle: item.variationTitle,
+          unitPrice: Number(item.price) || 0,
+          addons: item.addons,
+        });
         return;
       }
 
-      // Use a local variable that will be unique to each function call
-      // This ensures the flag is reset for each new click
-      let updateApplied = false;
-
       setCart((prevCart) => {
-        // If we've already applied an update in this callback invocation, don't do it again
-        if (updateApplied) {
-          return prevCart;
-        }
+        const cartIndex = prevCart.findIndex((c) => c.key === key);
+        if (cartIndex === -1) return prevCart;
 
-        const updatedCart = [...prevCart];
-        const cartIndex = updatedCart.findIndex((c) => c.key === key);
+        const currentItem = prevCart[cartIndex];
+        const nextQty = currentItem.quantity + safeChange;
+        const updatedCart =
+          nextQty <= 0
+            ? prevCart.filter((_, idx) => idx !== cartIndex)
+            : prevCart.map((item, idx) =>
+                idx === cartIndex ? { ...item, quantity: nextQty } : item,
+              );
 
-        if (cartIndex === -1) {
-          return prevCart;
-        }
-
-        const currentItem = updatedCart[cartIndex];
-        const currentQuantity = currentItem.quantity;
-        console.log(
-          `[UserContext] Current quantity for ${key}: ${currentQuantity}`,
-        );
-
-        // For decrement
-        if (safeChange < 0) {
-          if (currentQuantity <= 1) {
-            updatedCart.splice(cartIndex, 1);
-          } else {
-            updatedCart[cartIndex] = {
-              ...currentItem,
-              quantity: currentQuantity + safeChange,
-            };
-          }
-        }
-        // For increment
-        else {
-          updatedCart[cartIndex] = {
-            ...currentItem,
-            quantity: currentQuantity + safeChange,
-          };
-        }
-
-        // Mark that we've applied an update
-        updateApplied = true;
-
-        // Update localStorage
         if (typeof window !== "undefined") {
           if (updatedCart.length === 0) {
-            modeStorage.remove("cartItems");
-            modeStorage.remove("restaurant");
-            setRestaurant(null);
+            modeStorage.remove("cartItems", mode);
+            modeStorage.remove("restaurant", mode);
+            queueMicrotask(() => setRestaurant(null));
           } else {
-            modeStorage.set("cartItems", JSON.stringify(updatedCart));
+            modeStorage.set("cartItems", JSON.stringify(updatedCart), mode);
           }
         }
 
         return updatedCart;
       });
     },
-    [cart, isSingleVendor, setSingleVendorItemQuantity],
+    [cart, isSingleVendor, mode, setSingleVendorItemQuantity],
   );
 
   const removeItem = useCallback(
@@ -1026,9 +1016,12 @@ export const UserProvider: React.FC<{ children: ReactNode }> = (props) => {
           (item.variation as { price?: number | string })?.price ??
           item.price ??
           0;
-        const price =
-          typeof priceRaw === "string" ? parseFloat(priceRaw) : priceRaw;
-        const quantity = item.quantity ?? 0;
+        const parsed =
+          typeof priceRaw === "string"
+            ? parseFloat(priceRaw)
+            : Number(priceRaw);
+        const price = Number.isFinite(parsed) ? parsed : 0;
+        const quantity = Number.isFinite(item.quantity) ? item.quantity : 0;
         return total + price * quantity;
       }, 0)
       .toFixed(2);

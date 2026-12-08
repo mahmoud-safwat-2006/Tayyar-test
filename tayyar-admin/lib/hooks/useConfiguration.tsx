@@ -1,20 +1,39 @@
-/* eslint-disable no-unused-vars */
 'use client';
 
 // Core
 import { useContext } from 'react';
+import { Libraries } from '@react-google-maps/api';
 
 // Context
-import { IConfiguration } from '@/lib/utils/interfaces';
-
-// Interface
 import { ConfigurationContext } from '@/lib/context/global/configuration.context';
 
-import { Libraries } from '@react-google-maps/api';
+// Interface
+import { IConfiguration } from '@/lib/utils/interfaces';
+
+const GOOGLE_MAPS_LIBRARIES: Libraries = [
+  'places',
+  'drawing',
+  'geometry',
+  'visualization',
+];
+
+function normalizeEndpoint(rawUrl: string | undefined, fallback: string): string {
+  const value = (rawUrl || fallback).trim();
+  return value.endsWith('/') ? value : `${value}/`;
+}
 
 export const useConfiguration = () => {
   const configuration: IConfiguration | undefined =
     useContext(ConfigurationContext);
+
+  const SERVER_URL = normalizeEndpoint(
+    process.env.NEXT_PUBLIC_SERVER_URL,
+    'http://localhost:8001/'
+  );
+  const WS_SERVER_URL = normalizeEndpoint(
+    process.env.NEXT_PUBLIC_WS_SERVER_URL,
+    'ws://localhost:8001/'
+  );
 
   const GOOGLE_CLIENT_ID = configuration?.webClientID;
   const GOOGLE_CLIENT_ID_ANDRIOD = configuration?.androidClientID;
@@ -28,9 +47,6 @@ export const useConfiguration = () => {
   const GOOGLE_MAPS_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
   const AMPLITUDE_API_KEY_WEB = configuration?.webAmplitudeApiKey;
   const AMPLITUDE_API_KEY_APP = configuration?.appAmplitudeApiKey;
-  const LIBRARIES = 'places,drawing,geometry,visualization'.split(
-    ','
-  ) as Libraries;
   const COLORS = {
     GOOGLE: configuration?.googleColor,
   };
@@ -38,7 +54,9 @@ export const useConfiguration = () => {
   const SKIP_EMAIL_VERIFICATION = configuration?.skipEmailVerification;
   const SKIP_MOBILE_VERIFICATION = configuration?.skipMobileVerification;
   const SKIP_WHATSAPP_OTP = configuration?.skipWhatsAppOTP;
-  const CURRENT_SYMBOL = configuration?.currencySymbol;
+  const CURRENCY_CODE = configuration?.currency || 'EGP';
+  const CURRENCY_SYMBOL = configuration?.currencySymbol || 'EGP';
+  const CURRENT_SYMBOL = CURRENCY_SYMBOL;
   const EMAIL_NAME = configuration?.emailName;
   const EMAIL = configuration?.email;
   const PASSWORD = configuration?.password;
@@ -71,13 +89,11 @@ export const useConfiguration = () => {
   const APP_TEST_OTP = configuration?.testOtp;
   const ENABLE_CUSTOMER_DEMO_MODE = configuration?.enableCustomerDemoMode;
   const CUSTOMER_DEMO_ZONE_ID = configuration?.customerDemoZoneId;
-  const CURRENCY_CODE = configuration?.currency;
-  const CURRENCY_SYMBOL = configuration?.currency;
   const ISPAID_VERSION = configuration?.isPaidVersion;
 
   return {
-    SERVER_URL: process.env.NEXT_PUBLIC_SERVER_URL,
-    WS_SERVER_URL: process.env.NEXT_PUBLIC_WS_SERVER_URL,
+    SERVER_URL,
+    WS_SERVER_URL,
     COLORS,
 
     // EMAIL CONFIG
@@ -117,7 +133,7 @@ export const useConfiguration = () => {
 
     // GOOGLE MAPS
     GOOGLE_MAPS_KEY,
-    LIBRARIES,
+    LIBRARIES: GOOGLE_MAPS_LIBRARIES,
 
     // CLOUDINARY
     CLOUDINARY_UPLOAD_URL,
@@ -150,7 +166,7 @@ export const useConfiguration = () => {
     SKIP_EMAIL_VERIFICATION,
     SKIP_MOBILE_VERIFICATION,
 
-    //CURRENCY
+    // CURRENCY
     CURRENCY_CODE,
     CURRENCY_SYMBOL,
     CURRENT_SYMBOL,

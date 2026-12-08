@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import OnePara from "@/lib/ui/screen-components/un-protected/TermsConditions/OnePara";
+import webBanner from "@/public/assets/images/png/webBanner.webp";
 import { useTranslations } from "next-intl";
 
 const AboutUs = () => {
@@ -65,14 +66,16 @@ const AboutUs = () => {
 
   return (
     <div>
-      <div className="relative w-screen h-[400px]">
+      <div className="relative w-full h-[400px] overflow-hidden">
         <Image
-          alt="about-us-image"
-          src="https://images.deliveryhero.io/image/foodpanda/cms-hero.jpg?width=2000&height=500"
+          alt={t("AboutUsPage_title")}
+          src={webBanner}
           fill
+          priority
+          sizes="100vw"
           className="object-cover"
         />
-        <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+        <div className="absolute inset-0 flex items-center justify-center bg-black/40 px-4">
           <h1 className="text-white text-3xl md:text-5xl font-bold text-center">
             {t("AboutUsPage_title")}
           </h1>

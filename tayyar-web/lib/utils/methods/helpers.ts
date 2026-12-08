@@ -9,10 +9,36 @@ import { onUseLocalStorage } from "./local-storage";
 const EMAILJS_SERVICE_ID = process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID;
 const EMAILJS_PUBLIC_KEY = process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY;
 
-export function formatDate(dateString?: string): string {
-  if (!dateString) return "";
+const MAX_SEARCHED_KEYWORDS = 20;
 
-  const date = new Date(dateString);
+function parseDateValue(value?: string | number | null): Date | null {
+  if (value === undefined || value === null || value === "") return null;
+
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return null;
+    const ms = value < 1_000_000_000_000 ? value * 1000 : value;
+    const date = new Date(ms);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  if (/^\d+$/.test(trimmed)) {
+    const numeric = Number(trimmed);
+    const ms = numeric < 1_000_000_000_000 ? numeric * 1000 : numeric;
+    const date = new Date(ms);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  const date = new Date(trimmed);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function formatDate(dateString?: string): string {
+  const date = parseDateValue(dateString);
+  if (!date) return "";
+
   return new Intl.DateTimeFormat("en-US", {
     weekday: "short",
     day: "numeric",
@@ -22,7 +48,9 @@ export function formatDate(dateString?: string): string {
 }
 
 export function formatDateAndTime(dateString: string): string {
-  const date = new Date(dateString);
+  const date = parseDateValue(dateString);
+  if (!date) return "";
+
   return `${date.toLocaleDateString("en-GB", {
     weekday: "short",
     day: "2-digit",
@@ -36,9 +64,9 @@ export function formatDateAndTime(dateString: string): string {
 }
 
 export function formatTime(dateString?: string): string {
-  if (!dateString) return "";
+  const date = parseDateValue(dateString);
+  if (!date) return "";
 
-  const date = new Date(dateString);
   return new Intl.DateTimeFormat("en-US", {
     hour: "numeric",
     minute: "numeric",
@@ -68,7 +96,7 @@ export function getStatusLabel(status: OrderStatus): string {
 }
 
 export function getStatusColor(
-  status: OrderStatus
+  status: OrderStatus,
 ): "success" | "info" | "warning" | "danger" | undefined {
   switch (status) {
     case "PENDING":
@@ -90,87 +118,104 @@ export function getStatusColor(
   }
 }
 
-
-export function loadGoogleMapsScript(key: string): Promise<void>{
+export function loadGoogleMapsScript(key: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (typeof window.google === 'object' && window.google.maps) {
-      resolve(); // already loaded
-      return;
-    }
-    const scriptId = 'google-maps-script';
-    if (document.getElementById(scriptId)) {
-      resolve(); // already injected
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      reject(new Error("Google Maps script requires a browser environment."));
       return;
     }
 
-    const script = document.createElement('script');
+    if (!key?.trim()) {
+      reject(new Error("Google Maps API key is required."));
+      return;
+    }
+
+    if (typeof window.google === "object" && window.google?.maps) {
+      resolve();
+      return;
+    }
+
+    const scriptId = "google-maps-script";
+    const existingScript = document.getElementById(
+      scriptId,
+    ) as HTMLScriptElement | null;
+
+    if (existingScript) {
+      existingScript.addEventListener("load", () => resolve(), { once: true });
+      existingScript.addEventListener(
+        "error",
+        () => reject(new Error("Google Maps script failed to load.")),
+        { once: true },
+      );
+      return;
+    }
+
+    const script = document.createElement("script");
     script.id = scriptId;
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${key}&libraries=places`;
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key.trim())}&libraries=places`;
     script.async = true;
     script.defer = true;
     script.onload = () => resolve();
-    script.onerror = () => reject('Google Maps script failed to load.');
+    script.onerror = () =>
+      reject(new Error("Google Maps script failed to load."));
     document.head.appendChild(script);
   });
 }
 
-// Format date from timestamp
-export const formatDateForCreatedAt = (timestamp: string) => {
-  try {
-    const date = new Date(Number.parseInt(timestamp));
-    const now = new Date();
-    const diffTime = Math.abs(now.getTime() - date.getTime());
+// Format relative date from timestamp or ISO string
+export const formatDateForCreatedAt = (timestamp: string): string => {
+  const date = parseDateValue(timestamp);
+  if (!date) return "Unknown date";
 
-    // Calculate minutes and hours
-    const diffMinutes = Math.floor(diffTime / (1000 * 60));
-    const diffHours = Math.floor(diffTime / (1000 * 60 * 60));
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  const diffTime = Math.max(0, Date.now() - date.getTime());
 
-    // Minutes (if less than an hour)
-    if (diffMinutes < 1) return "Just now";
-    if (diffMinutes === 1) return "1 Minute ago";
-    if (diffMinutes < 60) return `${diffMinutes} Minutes ago`;
+  const diffMinutes = Math.floor(diffTime / (1000 * 60));
+  const diffHours = Math.floor(diffTime / (1000 * 60 * 60));
+  const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 
-    // Hours (if less than a day)
-    if (diffHours === 1) return "1 Hour ago";
-    if (diffHours < 24) return `${diffHours} Hours ago`;
+  if (diffMinutes < 1) return "Just now";
+  if (diffMinutes === 1) return "1 Minute ago";
+  if (diffMinutes < 60) return `${diffMinutes} Minutes ago`;
 
-    // Days (if less than a month)
-    if (diffDays === 1) return "1 Day ago";
-    if (diffDays < 30) return `${diffDays} Days ago`;
+  if (diffHours === 1) return "1 Hour ago";
+  if (diffHours < 24) return `${diffHours} Hours ago`;
 
-    // Months (if less than a year)
-    const diffMonths = Math.floor(diffDays / 30);
-    if (diffMonths === 1) return "1 Month ago";
-    if (diffMonths < 12) return `${diffMonths} Months ago`;
+  if (diffDays === 1) return "1 Day ago";
+  if (diffDays < 30) return `${diffDays} Days ago`;
 
-    // Years
-    const diffYears = Math.floor(diffDays / 365);
-    if (diffYears === 1) return "1 Year ago";
-    return `${diffYears} Years ago`;
-  } catch (error) {
-    return "Unknown date";
-  }
+  const diffMonths = Math.floor(diffDays / 30);
+  if (diffMonths === 1) return "1 Month ago";
+  if (diffMonths < 12) return `${diffMonths} Months ago`;
+
+  const diffYears = Math.floor(diffDays / 365);
+  if (diffYears === 1) return "1 Year ago";
+  return `${diffYears} Years ago`;
 };
 
-export function checkPaymentMethod(currency: string, paymentMethod: string) {
+export function checkPaymentMethod(
+  currency: string,
+  paymentMethod: string,
+): boolean {
   if (paymentMethod === "STRIPE") {
-    return STRIPE_ALLOWED_CURRENCIES.find((val) => val.currency === currency);
+    return STRIPE_ALLOWED_CURRENCIES.some((val) => val.currency === currency);
   }
   if (paymentMethod === "PAYPAL") {
-    return PAYPAL_ALLOWED_CURRENCIES.find((val) => val.currency === currency);
+    return PAYPAL_ALLOWED_CURRENCIES.some((val) => val.currency === currency);
   }
   return true;
 }
+
 // Format time from [hours, minutes] to HH:MM format
-export const formatTimeForHoursMins = (time: [string, string]) => {
-  return `${time[0].padStart(2, "0")}:${time[1].padStart(2, "0")}`;
+export const formatTimeForHoursMins = (time: [string, string]): string => {
+  if (!Array.isArray(time) || time.length < 2) return "";
+  const hours = String(time[0] ?? "0").padStart(2, "0");
+  const minutes = String(time[1] ?? "0").padStart(2, "0");
+  return `${hours}:${minutes}`;
 };
 
-// Get the current day in a readable format
-//Example "MON" => "Monday"
-export const getCurrentDay = (day: string) => {
-  switch (day) {
+// Get the current day in a readable format (e.g., "MON" => "Monday")
+export const getCurrentDay = (day: string): string => {
+  switch (day?.trim().toUpperCase()) {
     case "MON":
       return "Monday";
     case "TUE":
@@ -194,8 +239,12 @@ export const getDistanceFromLatLonInKm = (
   lat1: number,
   lon1: number,
   lat2: number,
-  lon2: number
+  lon2: number,
 ): number => {
+  if (![lat1, lon1, lat2, lon2].every(Number.isFinite)) {
+    return 0;
+  }
+
   const R = 6371; // Radius of Earth in km
   const dLat = (lat2 - lat1) * (Math.PI / 180);
   const dLon = (lon2 - lon1) * (Math.PI / 180);
@@ -209,39 +258,49 @@ export const getDistanceFromLatLonInKm = (
 
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 
-  return R * c; // distance in km
-}
+  return R * c;
+};
 
-
-
-export const sendEmail = (templateId : any, templateParams : any) => {
+export const sendEmail = (
+  templateId: string,
+  templateParams: Record<string, unknown>,
+) => {
   if (!EMAILJS_SERVICE_ID || !EMAILJS_PUBLIC_KEY) {
     return Promise.reject(
-      new Error("Email service is not configured. Missing EmailJS public environment variables."),
+      new Error(
+        "Email service is not configured. Missing EmailJS public environment variables.",
+      ),
     );
+  }
+
+  if (!templateId?.trim()) {
+    return Promise.reject(new Error("Email template ID is required."));
   }
 
   return emailjs.send(
     EMAILJS_SERVICE_ID,
-    templateId,
+    templateId.trim(),
     templateParams,
-    EMAILJS_PUBLIC_KEY
+    EMAILJS_PUBLIC_KEY,
   );
 };
 
 const LOCAL_STORAGE_KEY = "searchedKeywords";
 
-export const saveSearchedKeyword = (keyword: string) => {
-  if (!keyword) return;
+export const saveSearchedKeyword = (keyword: string): void => {
+  const normalized = keyword?.trim();
+  if (!normalized) return;
 
   try {
     const stored = onUseLocalStorage("get", LOCAL_STORAGE_KEY);
-    let keywords = stored ? JSON.parse(stored) : [];
+    const parsed: unknown = stored ? JSON.parse(stored) : [];
+    const keywords = Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
 
-    // Avoid duplicates
-    if (!keywords.includes(keyword)) {
-      keywords.push(keyword);
-      onUseLocalStorage("save", LOCAL_STORAGE_KEY, JSON.stringify(keywords));
+    if (!keywords.includes(normalized)) {
+      const updated = [...keywords, normalized].slice(-MAX_SEARCHED_KEYWORDS);
+      onUseLocalStorage("save", LOCAL_STORAGE_KEY, JSON.stringify(updated));
     }
   } catch (err) {
     console.error("Failed to save keyword:", err);
@@ -251,27 +310,34 @@ export const saveSearchedKeyword = (keyword: string) => {
 export const getSearchedKeywords = (): string[] => {
   try {
     const stored = onUseLocalStorage("get", LOCAL_STORAGE_KEY);
-    return stored ? JSON.parse(stored) : [];
+    const parsed: unknown = stored ? JSON.parse(stored) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
   } catch {
     return [];
   }
 };
 
-export const deleteSearchedKeywords = () => {
+export const deleteSearchedKeywords = (): void => {
   try {
     onUseLocalStorage("delete", LOCAL_STORAGE_KEY);
   } catch {
-    // Do nothing or log if necessary
+    // Ignore storage errors when clearing search history
   }
 };
 
-
-export const toFloatIfNeeded = (value: string | number) => {
-  if (typeof value === "number") return value;        // already float/number
+export const toFloatIfNeeded = (
+  value: string | number | null | undefined,
+): number | null => {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
 
   if (typeof value === "string") {
-    const num = parseFloat(value);
-    return isNaN(num) ? null : num;                   // convert if valid
+    const num = Number.parseFloat(value);
+    return Number.isFinite(num) ? num : null;
   }
-  return null;                                        // fallback
-}
+
+  return null;
+};

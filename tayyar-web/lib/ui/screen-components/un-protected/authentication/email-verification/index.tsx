@@ -1,15 +1,14 @@
-// Hooks and Context
-import { useEffect, useRef, useState } from "react";
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useAuth } from "@/lib/context/auth/auth.context";
 import { useConfig } from "@/lib/context/configuration/configuration.context";
-import { useTranslations } from "next-intl";
 import useVerifyOtp from "@/lib/hooks/useVerifyOtp";
-
-// Components and Utilities
-import CustomButton from "@/lib/ui/useable-components/button";
 import useToast from "@/lib/hooks/useToast";
 import useUser from "@/lib/hooks/useUser";
-import { IEmailVerificationProps } from "@/lib/utils/interfaces";
+import CustomButton from "@/lib/ui/useable-components/button";
+import type { IEmailVerificationProps } from "@/lib/utils/interfaces";
 
 export default function EmailVerification({
   handleChangePanel,
@@ -25,7 +24,11 @@ export default function EmailVerification({
 
   const t = useTranslations();
   const { SKIP_EMAIL_VERIFICATION, TEST_OTP } = useConfig();
-  const demoOtp = TEST_OTP || "111111";
+  const isDevAutoFill =
+    process.env.NODE_ENV !== "production" &&
+    Boolean(SKIP_EMAIL_VERIFICATION) &&
+    Boolean(TEST_OTP);
+
   const { verifyOTP, error } = useVerifyOtp();
   const {
     setIsAuthModalVisible,
@@ -39,12 +42,9 @@ export default function EmailVerification({
   const { showToast } = useToast();
   const { profile } = useUser();
 
-  // Sync parent state with local OTP
   useEffect(() => {
     setEmailOtp(otp.join(""));
-  }, [otp]);
-
-  // Initialize on mount
+  }, [otp, setEmailOtp]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement>,
@@ -74,12 +74,14 @@ export default function EmailVerification({
       .replace(/\D/g, "")
       .slice(0, 6);
     const newOtp = Array(6).fill("");
-    pasted.split("").forEach((digit, i) => (newOtp[i] = digit));
+    pasted.split("").forEach((digit, i) => {
+      newOtp[i] = digit;
+    });
     setOtp(newOtp);
     inputRefs.current[Math.min(pasted.length, 5)]?.focus();
   };
-  // handler
-  const completeEmailVerification = async () => {
+
+  const completeEmailVerification = useCallback(async () => {
     const userData = await handleCreateUser({
       email: formData?.email,
       phone: formData?.phone,
@@ -108,7 +110,7 @@ export default function EmailVerification({
     if (profile?.phoneIsVerified) {
       showToast({
         type: "success",
-        title: t("Login"),
+        title: t("login"),
         message: t("login_success_message"),
       });
     }
@@ -121,47 +123,97 @@ export default function EmailVerification({
       phone: "",
       password: "",
     });
-  };
+  }, [
+    formData,
+    handleChangePanel,
+    handleCreateUser,
+    profile?.phoneIsVerified,
+    sendOtpToPhoneNumber,
+    setEmailOtp,
+    setFormData,
+    setIsAuthModalVisible,
+    setIsRegistering,
+    setStoredOtp,
+    showToast,
+    t,
+  ]);
 
-  const handleSubmit = async () => {
+  const handleSubmit = useCallback(async () => {
+    if (isLoading) return;
+
     if (SKIP_EMAIL_VERIFICATION) {
-      setStoredOtp(demoOtp);
+      if (isDevAutoFill && TEST_OTP) {
+        setStoredOtp(TEST_OTP);
+      }
       await completeEmailVerification();
       return;
     }
 
-    const otpResponse = await verifyOTP({
-      variables: {
-        otp: emailOtp,
-        email: formData?.email,
-      },
-    });
-
-    if (otpResponse.data?.verifyOtp.result && !!formData?.email) {
-      await completeEmailVerification();
-    } else {
+    if (!/^\d{6}$/.test(emailOtp) || !formData?.email) {
       showToast({
         type: "error",
         title: t("otp_error_label"),
         message: t("please_enter_valid_otp_code_message"),
       });
+      return;
     }
-  };
 
-  const handleOtpResend = async () => {
-    if (!formData?.email) {
-      return showToast({
+    try {
+      const otpResponse = await verifyOTP({
+        variables: {
+          otp: emailOtp,
+          email: formData.email,
+        },
+      });
+
+      if (otpResponse.data?.verifyOtp?.result) {
+        await completeEmailVerification();
+      } else {
+        showToast({
+          type: "error",
+          title: t("otp_error_label"),
+          message: t("please_enter_valid_otp_code_message"),
+        });
+      }
+    } catch {
+      showToast({
         type: "error",
-        title: t("Error"),
-        message: t("please_enter_valid_email_address_message"),
+        title: t("otp_error_label"),
+        message: t("invalid_otp"),
       });
     }
-    setIsResendingOtp(true);
-    await sendOtpToEmailAddress(formData.email);
-    setIsResendingOtp(false);
+  }, [
+    SKIP_EMAIL_VERIFICATION,
+    TEST_OTP,
+    completeEmailVerification,
+    emailOtp,
+    formData?.email,
+    isDevAutoFill,
+    isLoading,
+    setStoredOtp,
+    showToast,
+    t,
+    verifyOTP,
+  ]);
+
+  const handleOtpResend = async () => {
+    if (isResendingOtp) return;
+    if (!formData?.email) {
+      showToast({
+        type: "error",
+        title: t("error"),
+        message: t("please_enter_valid_email_address_message"),
+      });
+      return;
+    }
+    try {
+      setIsResendingOtp(true);
+      await sendOtpToEmailAddress(formData.email);
+    } finally {
+      setIsResendingOtp(false);
+    }
   };
 
-  // useEffect for displaying otp verification error
   useEffect(() => {
     if (error) {
       showToast({
@@ -170,24 +222,33 @@ export default function EmailVerification({
         message: t("invalid_otp"),
       });
     }
-  }, [error]);
+  }, [error, showToast, t]);
 
   useEffect(() => {
     if (!SKIP_EMAIL_VERIFICATION || autoSubmittedRef.current) return;
 
-    const otpDigits = demoOtp.slice(0, 6).split("");
-    const filledOtp = otpDigits.concat(Array(Math.max(0, 6 - otpDigits.length)).fill(""));
-
     autoSubmittedRef.current = true;
-    setOtp(filledOtp);
-    setEmailOtp(demoOtp);
+    if (isDevAutoFill && TEST_OTP) {
+      const otpDigits = TEST_OTP.slice(0, 6).split("");
+      const filledOtp = otpDigits.concat(
+        Array(Math.max(0, 6 - otpDigits.length)).fill("")
+      );
+      setOtp(filledOtp);
+      setEmailOtp(TEST_OTP);
+    }
 
     const timer = window.setTimeout(() => {
       void handleSubmit();
     }, 150);
 
     return () => window.clearTimeout(timer);
-  }, [SKIP_EMAIL_VERIFICATION, demoOtp]);
+  }, [
+    SKIP_EMAIL_VERIFICATION,
+    TEST_OTP,
+    handleSubmit,
+    isDevAutoFill,
+    setEmailOtp,
+  ]);
 
   return (
     <div className="flex flex-col items-start justify-start w-full h-full px-4 py-6 md:px-8 dark:bg-gray-900 dark:text-gray-100">
@@ -201,11 +262,6 @@ export default function EmailVerification({
         <p className="text-base text-gray-600 dark:text-gray-400 mb-6">
           {t("verify_your_email_label")}
         </p>
-        {SKIP_EMAIL_VERIFICATION && (
-          <p className="text-sm text-emerald-700 dark:text-emerald-400 mb-6">
-            {`Demo login mode is on. We're using test OTP ${demoOtp} and verifying it automatically for you.`}
-          </p>
-        )}
       </div>
 
       <div className="w-full mb-6">
@@ -218,13 +274,15 @@ export default function EmailVerification({
               }}
               type="text"
               inputMode="numeric"
+              autoComplete={i === 0 ? "one-time-code" : "off"}
+              aria-label={`OTP digit ${i + 1}`}
               maxLength={1}
               value={otp[i]}
               onChange={(e) => handleChange(e, i)}
               onKeyDown={(e) => handleKeyDown(e, i)}
               onPaste={i === 0 ? handlePaste : undefined}
               readOnly={SKIP_EMAIL_VERIFICATION}
-              className="w-9 h-10 sm:w-10 sm:h-12 md:w-14 md:h-16 text-xl text-center border border-gray-300 dark:bg-gray-800  rounded-lg focus:outline-none focus:border-primary-color focus:ring-2 focus:ring-primary-color focus:ring-opacity-20"
+              className="w-9 h-10 sm:w-10 sm:h-12 md:w-14 md:h-16 text-xl text-center border border-gray-300 dark:bg-gray-800 rounded-lg focus:outline-none focus:border-primary-color focus:ring-2 focus:ring-primary-color focus:ring-opacity-20"
               autoFocus={i === 0}
             />
           ))}

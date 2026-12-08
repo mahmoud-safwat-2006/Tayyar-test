@@ -1,7 +1,3 @@
-// Environment
-// import getEnv from "@/environment";
-
-// Apollo
 import {
   ApolloClient,
   ApolloLink,
@@ -15,13 +11,9 @@ import {
 } from "@apollo/client";
 import { WebSocketLink } from "@apollo/client/link/ws";
 import { getMainDefinition } from "@apollo/client/utilities";
-
-// GQL
 import { SubscriptionClient } from "subscriptions-transport-ws";
-
-// Utility imports
 import { Subscription } from "zen-observable-ts";
-// import { ENV } from "../utils/constants";
+import { print } from "graphql";
 
 import {
   initializeNonce,
@@ -31,7 +23,6 @@ import {
   shouldRefreshToken,
 } from "../utils/methods/security";
 import { METRICS_GENERAL } from "../api/graphql/mutations/metrics";
-import { print } from "graphql";
 import { getAccessToken, invalidateClientSession } from "../utils/methods/auth";
 import { getModeEnvironment, useAppMode, type AppMode } from "@/lib/mode";
 
@@ -40,24 +31,39 @@ let isAuthRedirecting = false;
 
 function getOperationMode(
   operation: Operation,
-  fallbackMode: AppMode,
+  fallbackMode: AppMode
 ): AppMode {
   return operation.getContext().appMode ?? fallbackMode;
 }
 
+function getSafeUserId(mode: AppMode): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return (
+      window.localStorage.getItem(
+        `@tayyar/${mode.toLowerCase()}/userId`
+      ) ?? ""
+    );
+  } catch {
+    return "";
+  }
+}
+
 function handleInvalidSession(mode: AppMode): void {
   if (typeof window === "undefined" || isAuthRedirecting) return;
-  isAuthRedirecting = true;
   invalidateClientSession(mode);
+  if (window.location.pathname.startsWith("/auth/")) return;
+  isAuthRedirecting = true;
   window.location.assign("/auth/login");
 }
 
 async function fetchMetricsToken(
   serverUrl: string,
-  mode: AppMode,
+  mode: AppMode
 ): Promise<string | null> {
   const existing = refreshPromises.get(mode);
   if (existing) return existing;
+
   const refreshPromise = (async () => {
     try {
       const nonce = getNonce(mode);
@@ -72,15 +78,16 @@ async function fetchMetricsToken(
         }),
       });
 
+      if (!response.ok) return null;
+
       const result = await response.json();
-      if (result.data?.metricsGeneral) {
+      if (result?.data?.metricsGeneral) {
         const { experience, hehe } = result.data.metricsGeneral;
         storeMetricsToken(experience, hehe, mode);
         return experience;
       }
       return null;
-    } catch (error) {
-      console.error("Failed to fetch metrics token:", error);
+    } catch {
       return null;
     } finally {
       refreshPromises.delete(mode);
@@ -91,16 +98,11 @@ async function fetchMetricsToken(
   return refreshPromise;
 }
 
-// One client per mode for the lifetime of the tab. Switching vendor mode
-// remounts the provider tree, so reusing the client keeps its cache: going
-// back to a mode renders instantly from cache while queries refresh, and data
-// prefetched for the inactive mode is already there when the user switches.
 const clientsByMode = new Map<AppMode, ApolloClient<NormalizedCacheObject>>();
 
 export const getApolloClient = (
-  mode: AppMode,
+  mode: AppMode
 ): ApolloClient<NormalizedCacheObject> => {
-  // Never share a cache between server requests.
   if (typeof window === "undefined") return createApolloClient(mode);
   let client = clientsByMode.get(mode);
   if (!client) {
@@ -116,13 +118,10 @@ export const useSetupApollo = (): ApolloClient<NormalizedCacheObject> => {
 };
 
 function createApolloClient(
-  mode: AppMode,
+  mode: AppMode
 ): ApolloClient<NormalizedCacheObject> {
   const environment = getModeEnvironment(mode);
-
-  // const { SERVER_URL, WS_SERVER_URL } = getEnv(ENV);
-  const SERVER_URL = environment.graphqlUrl;
-  const WS_SERVER_URL = environment.websocketUrl;
+  const wsServerUrl = environment.websocketUrl;
 
   initializeNonce(mode);
 
@@ -131,67 +130,65 @@ function createApolloClient(
   const httpLink = createHttpLink({
     uri: (operation) =>
       getModeEnvironment(getOperationMode(operation, mode)).graphqlUrl,
-    // useGETForQueries: true,
   });
 
-  // WebSocketLink with error handling
-  const wsClient = new SubscriptionClient(WS_SERVER_URL, {
-    reconnect: true,
-    timeout: 30000,
-    lazy: true,
-    // The client outlives mode switches, so let an idle socket close.
-    inactivityTimeout: 30000,
-    connectionParams: () => ({
-      authorization: getAccessToken(mode)
-        ? `Bearer ${getAccessToken(mode)}`
-        : "",
-    }),
-  });
-  const wsLink = new WebSocketLink(wsClient);
+  const wsLink =
+    typeof window !== "undefined" && wsServerUrl
+      ? new WebSocketLink(
+          new SubscriptionClient(wsServerUrl, {
+            reconnect: true,
+            timeout: 30000,
+            lazy: true,
+            inactivityTimeout: 30000,
+            connectionParams: () => {
+              const token = getAccessToken(mode);
+              return {
+                authorization: token ? `Bearer ${token}` : "",
+              };
+            },
+          })
+        )
+      : null;
 
   const errorLink = new ApolloLink(
     (operation, forward) =>
       new Observable((observer) => {
         let subscription: Subscription | undefined;
 
-        const run = () => {
-          subscription = forward(operation).subscribe({
-            next: observer.next.bind(observer),
-            complete: observer.complete.bind(observer),
-            error: (error) => {
-              const graphQLErrors = error?.graphQLErrors ?? [];
-              const hasInvalidSession = graphQLErrors.some(
+        subscription = forward(operation).subscribe({
+          next: observer.next.bind(observer),
+          complete: observer.complete.bind(observer),
+          error: (error) => {
+            const graphQLErrors = error?.graphQLErrors ?? [];
+            const hasInvalidSession =
+              error?.networkError?.statusCode === 401 ||
+              graphQLErrors.some(
                 (graphQLError: { extensions?: { code?: string } }) =>
                   graphQLError.extensions?.code === "TOKEN_EXPIRED" ||
-                  graphQLError.extensions?.code === "INVALID_TOKEN",
+                  graphQLError.extensions?.code === "INVALID_TOKEN"
               );
 
-              if (hasInvalidSession) {
-                handleInvalidSession(getOperationMode(operation, mode));
-              }
+            if (hasInvalidSession) {
+              handleInvalidSession(getOperationMode(operation, mode));
+            }
 
-              observer.error(error);
-            },
-          });
-        };
+            observer.error(error);
+          },
+        });
 
-        run();
         return () => subscription?.unsubscribe();
-      }),
+      })
   );
 
   const request = async (operation: Operation): Promise<void> => {
     const operationMode = getOperationMode(operation, mode);
     const operationServerUrl = getModeEnvironment(operationMode).graphqlUrl;
     initializeNonce(operationMode);
+
     const token = getAccessToken(operationMode);
-    const userId =
-      typeof window === "undefined"
-        ? ""
-        : localStorage.getItem(
-            `@tayyar/${operationMode.toLowerCase()}/userId`,
-          );
+    const userId = getSafeUserId(operationMode);
     const operationName = operation.operationName;
+
     if (
       operationName !== "MetricsGeneral" &&
       shouldRefreshToken(operationMode)
@@ -201,26 +198,30 @@ function createApolloClient(
 
     const nonce = getNonce(operationMode);
     const metricsToken = getMetricsToken(operationMode);
-    operation.setContext({
+
+    operation.setContext(({ headers = {} }: { headers?: Record<string, string> }) => ({
       headers: {
+        ...headers,
         authorization: token ? `Bearer ${token}` : "",
         nonce: nonce || "",
         "bop-auth": metricsToken ? `Bearer ${metricsToken}` : "",
-        userId: userId ?? "",
-        isAuth: !!token,
+        userId,
+        isAuth: String(Boolean(token)),
         "X-Client-Type": "web",
       },
-    });
+    }));
   };
 
-  // Request Link
   const requestLink = new ApolloLink(
     (operation, forward) =>
       new Observable((observer) => {
         let handle: Subscription | undefined;
+        let cancelled = false;
+
         Promise.resolve(operation)
           .then((oper) => request(oper))
           .then(() => {
+            if (cancelled) return;
             handle = forward(operation).subscribe({
               next: observer.next.bind(observer),
               error: observer.error.bind(observer),
@@ -230,28 +231,31 @@ function createApolloClient(
           .catch(observer.error.bind(observer));
 
         return () => {
-          if (handle) handle.unsubscribe();
+          cancelled = true;
+          handle?.unsubscribe();
         };
-      }),
+      })
   );
 
-  // Terminating Link for split between HTTP and WebSocket
-  const terminatingLink = split(({ query }) => {
-    const definition = getMainDefinition(query);
-    return (
-      definition.kind === "OperationDefinition" &&
-      definition.operation === "subscription"
+  const links: ApolloLink[] = [errorLink];
+  if (wsLink) {
+    links.push(
+      split(({ query }) => {
+        const definition = getMainDefinition(query);
+        return (
+          definition.kind === "OperationDefinition" &&
+          definition.operation === "subscription"
+        );
+      }, wsLink)
     );
-  }, wsLink);
+  }
+  links.push(requestLink);
 
-  const client = new ApolloClient({
-    link: concat(
-      ApolloLink.from([errorLink, terminatingLink, requestLink]),
-      httpLink,
-    ),
+  return new ApolloClient({
+    link: concat(ApolloLink.from(links), httpLink),
     cache,
-    connectToDevTools: process.env.NODE_ENV !== "production",
+    devtools: {
+      enabled: process.env.NODE_ENV !== "production",
+    },
   });
-
-  return client;
 }

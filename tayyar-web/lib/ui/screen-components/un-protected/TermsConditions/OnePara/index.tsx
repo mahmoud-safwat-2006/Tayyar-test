@@ -1,42 +1,54 @@
-import React from 'react'
-import Paragraph from '../Para'
-import Heading from '../Heading'
-import ListItem from '../ListItem'
+import React from "react";
+import Paragraph from "../Para";
+import Heading from "../Heading";
+import ListItem from "../ListItem";
 
-
-  interface OneParaProps {
-    number: string;
-    head: string;
-    paras: string[];
-  }
-  
-const OnePara = ({Para}) => {
-  return (
-    <div className='my-14'>
-        <div className='flex gap-3 items-center font-bold'>
-        <h3>{Para.number}</h3>
-        <Heading heading={Para.head}/>
-        </div>
-        {Para?.paras?.map((paragraph: OneParaProps)=>
-        { 
-           return <Paragraph 
-           key={paragraph.number}
-           paragraph={paragraph} />
-
-        })}
-        <ul className='list-disc list-inside mx-4'>
-        {
-            Para?.list?.map((item:OneParaProps)=>
-            {
-             return <ListItem 
-             key={item.number}
-             item={item}  />
-            })
-        }
-        </ul>
-      
-    </div>
-  )
+interface OneParaListItem {
+  number?: string;
+  text: string;
+  subList?: string[];
 }
 
-export default OnePara
+interface OneParaData {
+  number?: string;
+  head: string;
+  paras?: string[];
+  list?: OneParaListItem[];
+}
+
+interface OneParaProps {
+  Para: OneParaData;
+}
+
+const OnePara: React.FC<OneParaProps> = ({ Para }) => {
+  if (!Para) return null;
+
+  return (
+    <div className="my-14">
+      <div className="flex gap-3 items-center font-bold">
+        {Para.number ? <h3>{Para.number}</h3> : null}
+        <Heading heading={Para.head} />
+      </div>
+
+      {Para.paras?.map((paragraph, index) => (
+        <Paragraph
+          key={`${Para.number ?? Para.head}-para-${index}`}
+          paragraph={paragraph}
+        />
+      ))}
+
+      {Para.list && Para.list.length > 0 ? (
+        <ul className="list-disc list-inside mx-4">
+          {Para.list.map((item, index) => (
+            <ListItem
+              key={`${Para.number ?? Para.head}-list-${index}`}
+              item={item}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+};
+
+export default OnePara;

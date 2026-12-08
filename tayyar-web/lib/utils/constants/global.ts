@@ -6,9 +6,10 @@ import {
   faInfoCircle,
   faXmarkCircle,
 } from "@fortawesome/free-solid-svg-icons";
-import { ISeverityStyles } from "../interfaces/toast.interface";
+import type { ISeverityStyles } from "../interfaces/toast.interface";
+import type { TLocale } from "../types/locale";
 
-// Prices
+// Brand & Prices
 export const APP_NAME = "Tayyar";
 export const LOGO_URL = "/";
 
@@ -16,12 +17,13 @@ export const MIN_PRICE = 0.0;
 export const MAX_PRICE = 99999;
 
 // File Sizes
-export const MAX_LANSDCAPE_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
+export const MAX_LANDSCAPE_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
+export const MAX_LANSDCAPE_FILE_SIZE = MAX_LANDSCAPE_FILE_SIZE;
 export const MAX_SQUARE_FILE_SIZE = 500 * 1000; // 500 KB
 export const MAX_VIDEO_FILE_SIZE = 8 * 1024 * 1024; // 8 MB
 
 // Default Locale
-export const DEFAULT_LOCALE: string = "en";
+export const DEFAULT_LOCALE: TLocale = "en";
 
 // Severity Styles
 export const SEVERITY_STYLES: ISeverityStyles = {
@@ -68,38 +70,11 @@ export const PAYMENT_METHOD_LIST = [
 
 export const USER_CURRENT_LOCATION_LS_KEY = "user-current-location";
 
-
-export const languageTypes = [
-  { value: 'English', code: 'en', index: 0 },
-  { value: 'العربية', code: 'ar', index: 1 },
-  { value: 'français', code: 'fr', index: 2 },
-  { value: 'ភាសាខ្មែរ', code: 'km', index: 3 },
-  { value: '中文', code: 'zh', index: 4 },
-  { value: 'Deutsche', code: 'de', index: 5 },
-  { value: 'עִברִית', code: 'he', index: 6 },
-  { value: 'हिंदी', code: 'hi', index: 7 },
-  { value: 'español', code: 'es', index: 8 },
-  { value: 'বাংলা', code: 'bn', index: 9 },
-  { value: 'português', code: 'pt', index: 10 },
-  { value: 'русский', code: 'ru', index: 11 },
-  { value: 'اردو', code: 'ur', index: 12 },
-  { value: 'Bahasa Indonesia', code: 'id', index: 13 },
-  { value: '日本語', code: 'jp', index: 14 },
-  { value: 'Türkçe', code: 'tr', index: 15 },
-  { value: 'मराठी', code: 'mr', index: 16 },
-  { value: 'తెలుగు', code: 'te', index: 17 },
-  { value: 'Tiếng Việt', code: 'vi', index: 18 },
-  { value: '한국어', code: 'ko', index: 19 },
-  { value: 'italiano', code: 'it', index: 20 },
-  { value: 'ไทย', code: 'th', index: 21 },
-  { value: 'ગુજરાતી', code: 'gu', index: 22 },
-  { value: 'فارسی', code: 'fa', index: 23 },
-  { value: 'polski', code: 'pl', index: 24 },
-  { value: 'پښتو', code: 'ps', index: 25 },
-  { value: 'română', code: 'ro', index: 26 },
-  { value: 'کوردی', code: 'ku', index: 27 },
-  { value: 'ozbek', code: 'uz', index: 28 },
-  { value: 'azərbaycan', code: 'az', index: 29 },
-  { value: 'Nederlands', code: 'nl', index: 30 },
-  { value: 'Қазақша', code: 'kk', index: 31 }
-]
+export const languageTypes: Array<{
+  value: string;
+  code: TLocale;
+  index: number;
+}> = [
+  { value: "English", code: "en", index: 0 },
+  { value: "العربية", code: "ar", index: 1 },
+];

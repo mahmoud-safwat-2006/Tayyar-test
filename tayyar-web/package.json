@@ -8,12 +8,13 @@
     "yarn": "Please use npm instead."
   },
   "scripts": {
-    "dev": "cross-env NODE_OPTIONS='--inspect' next dev --webpack",
+    "dev": "next dev --webpack",
+    "dev:inspect": "cross-env NODE_OPTIONS='--inspect' next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
     "prettier": "prettier --write .",
-    "prepare": "husky",
     "cy:open": "cypress open",
     "cy:run": "cypress run",
     "test": "vitest run",
@@ -32,7 +33,6 @@
     "@stripe/react-stripe-js": "^3.9.0",
     "@stripe/stripe-js": "^7.9.0",
     "autosuggest-highlight": "^3.3.4",
-    "axios": "^1.8.4",
     "emailjs-com": "^3.2.0",
     "firebase": "^11.8.1",
     "formik": "^2.4.6",
@@ -48,7 +48,6 @@
     "react-chat-elements": "^12.0.18",
     "react-confetti": "^6.4.0",
     "react-dom": "^19.2.0",
-    "react-geocode": "^0.2.2",
     "react-icons": "^5.5.0",
     "react-phone-input-2": "^2.15.1",
     "react-tooltip": "^5.28.1",
@@ -71,10 +70,8 @@
     "@types/autosuggest-highlight": "^3.2.3",
     "@types/lodash": "^4.17.7",
     "@types/node": "^20.14.12",
-    "@types/prop-types": "^15.7.14",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/react-geocode": "^0.2.4",
     "@types/uuid": "^10.0.0",
     "@typescript-eslint/eslint-plugin": "^8.62.1",
     "@typescript-eslint/parser": "^8.62.1",
@@ -96,8 +93,7 @@
     "ts-node": "^10.9.2",
     "tslib": "^2.6.3",
     "typescript": "^5.6.2",
-    "vitest": "^3.2.4",
-    "webpack-bundle-analyzer": "^4.10.2"
+    "vitest": "^3.2.4"
   },
   "overrides": {
     "@types/react": "^19",

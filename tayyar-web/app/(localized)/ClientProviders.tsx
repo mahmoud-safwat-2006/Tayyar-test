@@ -25,30 +25,7 @@ function ModeProviders({
 }) {
   const { mode } = useAppMode();
   const client = useSetupApollo();
-  const hasRegistered = useRef(false);
   const primeReactConfig = useMemo(() => ({ ripple: true }), []);
-
-  useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
-
-    const registerServiceWorker = () => {
-      if (hasRegistered.current) return;
-      hasRegistered.current = true;
-
-      navigator.serviceWorker
-        .register("/sw.js")
-        .then((registration) => registration.update())
-        .catch((error) => {
-          console.error("Service worker registration failed:", error);
-        });
-    };
-
-    window.addEventListener("load", registerServiceWorker, { once: true });
-
-    return () => {
-      window.removeEventListener("load", registerServiceWorker);
-    };
-  }, []);
 
   return (
     <PrimeReactProvider value={primeReactConfig}>
@@ -80,12 +57,70 @@ function ModeProviders({
 function ReadyModeProviders({ children }: { children: React.ReactNode }) {
   const { mode, isModeReady } = useAppMode();
   if (!isModeReady) {
-    return <div className="min-h-screen bg-white dark:bg-gray-900" aria-busy="true" />;
+    return (
+      <div
+        className="min-h-screen bg-white dark:bg-gray-900"
+        aria-busy="true"
+      />
+    );
   }
   return <ModeProviders key={mode}>{children}</ModeProviders>;
 }
 
-export default function ClientProviders({ children }: { children: React.ReactNode }) {
+export default function ClientProviders({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const hasRegisteredRef = useRef(false);
+
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      !("serviceWorker" in navigator) ||
+      !window.isSecureContext
+    ) {
+      return;
+    }
+
+    const registerServiceWorker = async () => {
+      if (hasRegisteredRef.current) return;
+      hasRegisteredRef.current = true;
+
+      try {
+        // Remove legacy pre-built /sw.js registrations if present
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(
+          registrations
+            .filter((reg) => reg.active?.scriptURL?.endsWith("/sw.js"))
+            .map((reg) => reg.unregister()),
+        );
+
+        const registration = await navigator.serviceWorker.register(
+          "/serviceWorker.js",
+          { scope: "/" },
+        );
+        await registration.update();
+      } catch (error) {
+        console.error("Service worker registration failed:", error);
+      }
+    };
+
+    if (document.readyState === "complete") {
+      void registerServiceWorker();
+      return;
+    }
+
+    const onLoad = () => {
+      void registerServiceWorker();
+    };
+    window.addEventListener("load", onLoad, { once: true });
+
+    return () => {
+      window.removeEventListener("load", onLoad);
+    };
+  }, []);
+
   return (
     <AppModeProvider>
       <ReadyModeProviders>{children}</ReadyModeProviders>

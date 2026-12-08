@@ -1,1 +1,5 @@
-export const locales: string[] = ['ar', 'de', 'en', 'fr', 'km', 'zh', 'kk', 'ru'];
+export const locales: string[] = ["ar", "en"];
+
+export type SupportedLocale = "ar" | "en";
+
+export const defaultLocale: SupportedLocale = "en";

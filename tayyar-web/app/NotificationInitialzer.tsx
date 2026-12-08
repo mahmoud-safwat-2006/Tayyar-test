@@ -1,15 +1,13 @@
-
 "use client";
 
 import { useEffect } from "react";
-import { getToken } from "@/lib/config/firebase";
 import { useMutation } from "@apollo/client";
+import { getToken, setupFirebase } from "@/lib/config/firebase";
 import {
   updateNotificationStatus,
   saveNotificationTokenWeb,
 } from "@/lib/api/graphql";
 import { useConfig } from "@/lib/context/configuration/configuration.context";
-import { setupFirebase } from "@/lib/config/firebase";
 import { getAccessToken } from "@/lib/utils/methods/auth";
 import { modeStorage, useAppMode } from "@/lib/mode";
 
@@ -28,8 +26,30 @@ export default function NotificationInitializer() {
     FIREBASE_VAPID_KEY,
   } = useConfig();
 
-  useEffect( () => {
-   
+  useEffect(() => {
+    if (
+      typeof window === "undefined" ||
+      !("Notification" in window) ||
+      !("serviceWorker" in navigator) ||
+      !window.isSecureContext
+    ) {
+      return;
+    }
+
+    const isFirebaseConfigReady = Boolean(
+      FIREBASE_KEY &&
+        FIREBASE_AUTH_DOMAIN &&
+        FIREBASE_PROJECT_ID &&
+        FIREBASE_STORAGE_BUCKET &&
+        FIREBASE_MSG_SENDER_ID &&
+        FIREBASE_APP_ID &&
+        FIREBASE_VAPID_KEY,
+    );
+
+    if (!isFirebaseConfigReady) {
+      return;
+    }
+
     const firebaseConfig = {
       apiKey: FIREBASE_KEY,
       authDomain: FIREBASE_AUTH_DOMAIN,
@@ -39,47 +59,86 @@ export default function NotificationInitializer() {
       appId: FIREBASE_APP_ID,
     };
 
+    let isCancelled = false;
+
+    const sendConfigToServiceWorker = (
+      registration: ServiceWorkerRegistration,
+    ) => {
+      const targetWorker =
+        registration.active ||
+        registration.waiting ||
+        registration.installing ||
+        navigator.serviceWorker.controller;
+
+      targetWorker?.postMessage({
+        type: "INIT_FIREBASE",
+        config: firebaseConfig,
+      });
+    };
+
     const initNotifications = async () => {
-      const localToken = getAccessToken(mode);
-      const userId = modeStorage.get("userId", mode);
-    
-      if (
-        Notification.permission === "default" &&
-        localToken &&
-        userId
-      ) {
-        const permission = await Notification.requestPermission();
+      try {
+        const localToken = getAccessToken(mode);
+        const userId = modeStorage.get("userId", mode);
 
-
-        if (permission == "granted") {
-          await mutatePrefs({
-            variables: {
-              orderNotification: true,
-              offerNotification: true,
-            },
-          });
-
-          const { messaging } = setupFirebase(firebaseConfig);
-          const registration = await navigator.serviceWorker.ready;
-
-          const fcmToken = await getToken(messaging, {
-            vapidKey: FIREBASE_VAPID_KEY,
-            serviceWorkerRegistration: registration,
-          });
-          
-          if (fcmToken) {
-            modeStorage.set("messaging-token", fcmToken);
-            await saveNotify({ variables: { token: fcmToken } });
-          } else {
-            console.warn("❌ Failed to get FCM token");
-          }
-        } else {
-          console.warn("🔕 Notification permission denied");
+        if (!localToken || !userId) {
+          return;
         }
+
+        let permission: NotificationPermission = Notification.permission;
+
+        if (permission === "default") {
+          permission = await Notification.requestPermission();
+          if (isCancelled) return;
+
+          if (permission === "granted") {
+            await mutatePrefs({
+              variables: {
+                orderNotification: true,
+                offerNotification: true,
+              },
+            });
+          }
+        }
+
+        if (permission !== "granted" || isCancelled) {
+          return;
+        }
+
+        const registration = await navigator.serviceWorker.ready;
+        if (isCancelled) return;
+
+        sendConfigToServiceWorker(registration);
+
+        const existingToken = modeStorage.get("messaging-token", mode);
+        if (existingToken) {
+          return;
+        }
+
+        const { messaging } = setupFirebase(firebaseConfig);
+        const fcmToken = await getToken(messaging, {
+          vapidKey: FIREBASE_VAPID_KEY,
+          serviceWorkerRegistration: registration,
+        });
+
+        if (isCancelled) return;
+
+        if (fcmToken) {
+          modeStorage.set("messaging-token", fcmToken, mode);
+          await saveNotify({ variables: { token: fcmToken } });
+        } else {
+          console.warn("Failed to obtain FCM registration token.");
+        }
+      } catch (error) {
+        console.warn("Notification initialization failed:", error);
       }
     };
 
-    initNotifications();
+    void initNotifications();
+
+    return () => {
+      isCancelled = true;
+    };
   }, [
     FIREBASE_KEY,
     FIREBASE_AUTH_DOMAIN,

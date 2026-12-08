@@ -1,9 +1,11 @@
 import createNextIntlPlugin from "next-intl/plugin";
 
 const withNextIntl = createNextIntlPlugin();
+const isProd = process.env.NODE_ENV === "production";
 
 const configuredApiImagePatterns = [
   process.env.NEXT_PUBLIC_SERVER_URL,
+  process.env.NEXT_PUBLIC_REST_URL,
   process.env.NEXT_PUBLIC_SINGLE_VENDOR_SERVER_URL,
   process.env.NEXT_PUBLIC_SINGLE_VENDOR_REST_URL,
 ]
@@ -26,6 +28,19 @@ const configuredApiImagePatterns = [
   })
   .filter(Boolean);
 
+const scriptSrc = [
+  "'self'",
+  "'unsafe-inline'",
+  ...(isProd ? [] : ["'unsafe-eval'"]),
+  "https://maps.googleapis.com",
+  "https://accounts.google.com",
+  "https://apis.google.com",
+  "https://js.stripe.com",
+  "https://www.paypal.com",
+  "https://www.sandbox.paypal.com",
+  "https://www.gstatic.com",
+].join(" ");
+
 const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -35,15 +50,16 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https:",
   "style-src 'self' 'unsafe-inline' https:",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:",
-  "connect-src 'self' https: wss: ws:",
-  "frame-src 'self' https:",
+  `script-src ${scriptSrc}`,
+  `connect-src 'self' https: wss:${isProd ? "" : " http: ws:"}`,
+  "frame-src 'self' https://accounts.google.com https://js.stripe.com https://hooks.stripe.com https://www.paypal.com https://www.sandbox.paypal.com",
   "media-src 'self' data: blob: https:",
-  "upgrade-insecure-requests",
+  ...(isProd ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
   webpack: (config) => {
     config.module.rules.push({
       test: /\.(woff|woff2|eot|ttf|otf)$/i,
@@ -53,30 +69,52 @@ const nextConfig = {
     return config;
   },
   async headers() {
+    const securityHeaders = [
+      {
+        key: "Content-Security-Policy",
+        value: contentSecurityPolicy,
+      },
+      {
+        key: "X-Content-Type-Options",
+        value: "nosniff",
+      },
+      {
+        key: "X-Frame-Options",
+        value: "DENY",
+      },
+      {
+        key: "Referrer-Policy",
+        value: "strict-origin-when-cross-origin",
+      },
+      {
+        key: "Permissions-Policy",
+        value: "geolocation=(self), camera=(), microphone=()",
+      },
+      ...(isProd
+        ? [
+            {
+              key: "Strict-Transport-Security",
+              value: "max-age=31536000; includeSubDomains",
+            },
+          ]
+        : []),
+    ];
+
     return [
       {
         source: "/(.*)",
+        headers: securityHeaders,
+      },
+      {
+        source: "/serviceWorker.js",
         headers: [
           {
-            key: "Content-Security-Policy",
-            value: contentSecurityPolicy,
-          },
-          // Optional: Add other security headers
-          {
-            key: "Strict-Transport-Security",
-            value: "max-age=31536000; includeSubDomains",
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
           },
           {
-            key: "X-Content-Type-Options",
-            value: "nosniff",
-          },
-          {
-            key: "X-Frame-Options",
-            value: "DENY",
-          },
-          {
-            key: "Referrer-Policy",
-            value: "strict-origin-when-cross-origin",
+            key: "Service-Worker-Allowed",
+            value: "/",
           },
         ],
       },
@@ -115,35 +153,11 @@ const nextConfig = {
       },
       {
         protocol: "https",
-        hostname: "tayyar.com",
-      },
-      {
-        protocol: "https",
-        hostname: "www.lifcobooks.com",
-      },
-      {
-        protocol: "https",
         hostname: "images.pexels.com",
       },
       {
         protocol: "https",
         hostname: "upload.wikimedia.org",
-      },
-      {
-        hostname: "example.com",
-        protocol: "https",
-      },
-      {
-        protocol: "https",
-        hostname: "encrypted-tbn0.gstatic.com",
-      },
-      {
-        protocol: "https",
-        hostname: "t4.ftcdn.net",
-      },
-      {
-        protocol: "https",
-        hostname: "static.vecteezy.com",
       },
       {
         protocol: "https",
@@ -159,19 +173,11 @@ const nextConfig = {
       },
       {
         protocol: "https",
-        hostname: "tayyar-backend.s3.eu-north-1.amazonaws.com",
-      },
-      {
-        protocol: "https",
-        hostname: "assets.tayyar.com",
-      },
-      {
-        protocol: "https",
         hostname: "*.s3.*.amazonaws.com",
       },
       ...configuredApiImagePatterns,
     ],
   },
 };
-// export default withPWA(withNextIntl(nextConfig));
+
 export default withNextIntl(nextConfig);

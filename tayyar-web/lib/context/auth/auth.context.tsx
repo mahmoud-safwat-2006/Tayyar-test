@@ -1,6 +1,5 @@
 "use client";
 
-// Hooks
 import useToast from "@/lib/hooks/useToast";
 import { useTranslations } from "next-intl";
 import {
@@ -8,17 +7,17 @@ import {
   Dispatch,
   ReactNode,
   SetStateAction,
-  useContext,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useState,
 } from "react";
+import { ApolloError, useLazyQuery, useMutation } from "@apollo/client";
+import { GoogleOAuthProvider } from "@react-oauth/google";
+import { useRouter } from "next/navigation";
 
-// Context
 import { useConfig } from "../configuration/configuration.context";
-
-// GQL
 import {
   CREATE_USER,
   EMAIL_EXISTS,
@@ -31,8 +30,12 @@ import {
   SENT_OTP_TO_EMAIL,
   SENT_OTP_TO_PHONE,
 } from "@/lib/api/graphql";
-
-// Interface & Types
+import {
+  SINGLE_VENDOR_EMAIL_EXISTS,
+  SINGLE_VENDOR_LOGIN,
+  SINGLE_VENDOR_PHONE_EXISTS,
+  SINGLE_VENDOR_PROFILE,
+} from "@/lib/api/graphql/single-vendor";
 import {
   IAuthContextProps,
   IAuthFormData,
@@ -47,11 +50,6 @@ import {
   ISendOtpToPhoneResponse,
   IUserLoginArguments,
 } from "@/lib/utils/interfaces";
-
-// Apollo
-import { ApolloError, useLazyQuery, useMutation } from "@apollo/client";
-
-// Google API
 import { onUseLocalStorage } from "@/lib/utils/methods/local-storage";
 import {
   getAccessToken,
@@ -59,12 +57,10 @@ import {
   invalidateClientSession,
   setAuthTokens,
 } from "@/lib/utils/methods/auth";
-import { GoogleOAuthProvider } from "@react-oauth/google";
-import { useRouter } from "next/navigation";
 import { useAppMode } from "@/lib/mode";
-import { SINGLE_VENDOR_EMAIL_EXISTS, SINGLE_VENDOR_LOGIN, SINGLE_VENDOR_PHONE_EXISTS } from "@/lib/api/graphql/single-vendor";
 
 const AuthContext = createContext({} as IAuthContextProps);
+
 const SOCIAL_AUTH_MESSAGES = {
   missingToken:
     "Your social sign-in did not return a valid token. Please try again.",
@@ -76,7 +72,6 @@ const SOCIAL_AUTH_MESSAGES = {
 
 export default function AuthProvider({ children }: { children: ReactNode }) {
   const { isSingleVendor } = useAppMode();
-  // States
   const [activePanel, setActivePanel] = useState(0);
   const [authToken, setAuthToken] = useState("");
   const [user, setUser] = useState<ILoginProfile | null>(null);
@@ -86,7 +81,6 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   const [isRegistering, setIsRegistering] = useState(false);
   const [refetchProfileData, setRefetchProfileData] = useState(false);
 
-  // Hooks
   const {
     GOOGLE_CLIENT_ID,
     SKIP_EMAIL_VERIFICATION,
@@ -97,19 +91,130 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   const t = useTranslations();
   const router = useRouter();
 
-  // Mutations
+  const getLoginErrorMessage = useCallback(
+    (error: ApolloError, loginType?: string) => {
+      const rawMessage =
+        error.graphQLErrors?.[0]?.message ||
+        error.networkError?.message ||
+        error.message ||
+        "";
+      const normalizedMessage = rawMessage.toLowerCase();
+
+      if (
+        normalizedMessage.includes("not configured") ||
+        normalizedMessage.includes("not supported") ||
+        normalizedMessage.includes("social login is not configured")
+      ) {
+        return SOCIAL_AUTH_MESSAGES.notConfigured;
+      }
+
+      if (
+        normalizedMessage.includes("idtoken") ||
+        normalizedMessage.includes("identity token") ||
+        normalizedMessage.includes("missing token")
+      ) {
+        return SOCIAL_AUTH_MESSAGES.missingToken;
+      }
+
+      if (
+        (loginType === "google" || loginType === "apple") &&
+        (normalizedMessage.includes("invalid token") ||
+          normalizedMessage.includes("expired token") ||
+          normalizedMessage.includes("jwt") ||
+          normalizedMessage.includes("token"))
+      ) {
+        return SOCIAL_AUTH_MESSAGES.invalidToken;
+      }
+
+      if (
+        normalizedMessage.includes("invalid token") ||
+        normalizedMessage.includes("expired token")
+      ) {
+        return SOCIAL_AUTH_MESSAGES.invalidToken;
+      }
+
+      return rawMessage || t("invalid_credentials");
+    },
+    [t]
+  );
+
+  const [fetchProfile] = useLazyQuery(
+    isSingleVendor ? SINGLE_VENDOR_PROFILE : GET_USER_PROFILE,
+    {
+      fetchPolicy: "cache-and-network",
+    }
+  );
+
+  async function onLoginCompleted(data: ILoginProfileResponse) {
+    try {
+      if (!data?.login?.token) {
+        showToast({
+          type: "error",
+          title: t("login_error"),
+          message: t("invalid_credentials"),
+        });
+        return;
+      }
+
+      setUser(data.login);
+      setAuthTokens({
+        userId: data.login.userId,
+        token: data.login.token,
+        tokenExpiration: data.login.tokenExpiration,
+        userType: "USER",
+      });
+      setAuthToken(data.login.token);
+      await fetchProfile();
+
+      if (!data.login.emailIsVerified) {
+        setActivePanel(5);
+      } else if (!data.login.phoneIsVerified) {
+        setActivePanel(4);
+      } else {
+        setActivePanel(0);
+        setIsAuthModalVisible(false);
+        showToast({
+          type: "success",
+          title: t("login_success"),
+          message: t("login_success_message"),
+        });
+        router.push("/");
+      }
+    } catch {
+      showToast({
+        type: "error",
+        title: t("login_error"),
+        message: t("invalid_credentials"),
+      });
+    }
+  }
+
+  function onLoginError(error: ApolloError) {
+    showToast({
+      type: "error",
+      title: t("login_error"),
+      message: getLoginErrorMessage(error),
+    });
+  }
+
   const [checkEmailExistsMutation] = useMutation<
     IEmailExistsResponse,
     undefined | { email: string }
   >(isSingleVendor ? SINGLE_VENDOR_EMAIL_EXISTS : EMAIL_EXISTS);
+
   const [checkPhoneExistsMutation] = useMutation<
     IPhoneExistsResponse,
     undefined | { phone: string }
   >(isSingleVendor ? SINGLE_VENDOR_PHONE_EXISTS : PHONE_EXISTS);
+
   const [mutateLogin] = useMutation<
     ILoginProfileResponse,
     undefined | IUserLoginArguments
-  >(isSingleVendor ? SINGLE_VENDOR_LOGIN : LOGIN, { onCompleted: onLoginCompleted, onError: onLoginError });
+  >(isSingleVendor ? SINGLE_VENDOR_LOGIN : LOGIN, {
+    onCompleted: onLoginCompleted,
+    onError: onLoginError,
+  });
+
   const [sendOtpToPhone] =
     useMutation<ISendOtpToPhoneResponse>(SENT_OTP_TO_PHONE);
   const [sendOtpToEmail] =
@@ -131,359 +236,244 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     undefined | { password: string; email: string; token: string }
   >(RESET_PASSWORD_WITH_TOKEN);
 
-  // Checkers
-  const checkEmailExists = useCallback(async (email: string): Promise<boolean> => {
-    try {
-      setIsLoading(true);
-      const emailResponse = await checkEmailExistsMutation({
-        variables: { email: email },
-      });
-      return Boolean(emailResponse.data?.emailExist);
-    } catch (err) {
-      const error = err as ApolloError;
-      console.error("Error while checking email:", error);
-      showToast({
-        type: "error",
-        title: t("email_check_error"),
-        message: error.cause?.message || t("error_checking_email"),
-        duration: 3000
-      });
-      return false;
-    } finally {
-      setIsLoading(false);
-    }
-  }, [checkEmailExistsMutation, showToast, t]);
+  const checkEmailExists = useCallback(
+    async (email: string): Promise<boolean> => {
+      try {
+        setIsLoading(true);
+        const normalizedEmail = email.trim().toLowerCase();
+        const emailResponse = await checkEmailExistsMutation({
+          variables: { email: normalizedEmail },
+        });
+        return Boolean(emailResponse.data?.emailExist);
+      } catch (err) {
+        const error = err as ApolloError;
+        showToast({
+          type: "error",
+          title: t("email_check_error"),
+          message: error.cause?.message || t("error_checking_email"),
+          duration: 3000,
+        });
+        return false;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [checkEmailExistsMutation, showToast, t]
+  );
 
-  const checkPhoneExists = useCallback(async (phone: string): Promise<boolean> => {
-    try {
-      setIsLoading(true);
+  const checkPhoneExists = useCallback(
+    async (phone: string): Promise<boolean> => {
+      try {
+        setIsLoading(true);
+        const resp = await checkPhoneExistsMutation({
+          variables: { phone: phone.trim() },
+        });
+        return Boolean(resp.data?.phoneExist);
+      } catch (err) {
+        const error = err as ApolloError;
+        showToast({
+          type: "error",
+          title: t("phone_check_error"),
+          message: error.cause?.message || t("error_checking_phone"),
+          duration: 3000,
+        });
+        return true;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [checkPhoneExistsMutation, showToast, t]
+  );
 
-      const resp = await checkPhoneExistsMutation({ variables: { phone } });
-      const exists = Boolean(resp.data?.phoneExist);
+  const handlePasswordReset = useCallback(
+    async (
+      password: string,
+      email: string,
+      token?: string,
+      setFormData?: Dispatch<SetStateAction<IAuthFormData>>
+    ) => {
+      try {
+        setIsLoading(true);
+        const normalizedEmail = email.trim().toLowerCase();
+        const resetPasswordResponse = token
+          ? await mutateResetPasswordWithToken({
+              variables: { password, email: normalizedEmail, token },
+            })
+          : await mutateResetPassword({
+              variables: { password, email: normalizedEmail },
+            });
 
-      // if (exists) {
-      // showToast({
-      //   type: "error",
-      //   title: t("phone_check_error"),
-      //   message: t("phone_already_registered"), // fix punctuation in translations file
-      //   sticky: true,
-      // });
-      //}
-      return exists; // true = already registered, false = not registered
-    } catch (err) {
-      const error = err as ApolloError;
-      console.error("Error while checking phone:", error);
-
-      showToast({
-        type: "error",
-        title: t("phone_check_error"),
-        message: error.cause?.message || t("error_checking_phone"),
-        duration: 3000
-      });
-
-      // Safer fallback: treat as "exists" so the flow stops on error
-      return true;
-    } finally {
-      setIsLoading(false);
-    }
-  }, [checkPhoneExistsMutation, showToast, t]);
-  // handlers
-
-  const handlePasswordReset = useCallback(async (
-    password: string,
-    email: string,
-    token?: string,
-    setFormData?: Dispatch<SetStateAction<IAuthFormData>>
-  ) => {
-    try {
-      setIsLoading(true);
-      const resetPasswordResponse = token
-        ? await mutateResetPasswordWithToken({
-            variables: { password, email, token },
-          })
-        : await mutateResetPassword({
-            variables: { password, email },
+        if (resetPasswordResponse?.data?.resetPassword?.result === true) {
+          showToast({
+            type: "success",
+            title: t("password_reset"),
+            message: t("password_reset_success"),
           });
-      if (resetPasswordResponse?.data?.resetPassword?.result === true) {
+          setFormData?.({} as IAuthFormData);
+          setActivePanel(0);
+        }
+      } catch (err) {
+        const error = err as ApolloError;
+        showToast({
+          type: "error",
+          title: t("password_reset_error"),
+          message: error.cause?.message || t("error_resetting_password"),
+          duration: 3000,
+        });
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [mutateResetPassword, mutateResetPasswordWithToken, showToast, t]
+  );
+
+  const handleForgotPassword = useCallback(
+    async (email: string) => {
+      try {
+        setIsLoading(true);
+        await mutateForgotPassword({
+          variables: { email: email.trim().toLowerCase() },
+        });
         showToast({
           type: "success",
-          title: t("password_reset"),
-          message: t("password_reset_success"),
+          title: t("please_check_your_inbox_message"),
+          message: t("reset_password_email_sent_generic_message"),
         });
-        setFormData?.({} as IAuthFormData);
-        setActivePanel(0);
-        // setIsAuthModalVisible(false);
+      } catch (err) {
+        const error = err as ApolloError;
+        showToast({
+          type: "error",
+          title: t("password_reset_error"),
+          message: error.cause?.message || t("error_resetting_password"),
+          duration: 3000,
+        });
+      } finally {
+        setIsLoading(false);
       }
-    } catch (err) {
-      const error = err as ApolloError;
-      console.error("Error while resetting password:", error);
-      showToast({
-        type: "error",
-        title: t("password_reset_error"),
-        message: error.cause?.message || t("error_resetting_password"),
-        duration: 3000
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [mutateResetPassword, mutateResetPasswordWithToken, showToast, t]);
+    },
+    [mutateForgotPassword, showToast, t]
+  );
 
-  const handleForgotPassword = useCallback(async (email: string) => {
-    try {
-      setIsLoading(true);
-      await mutateForgotPassword({
-        variables: { email: email.trim().toLowerCase() },
-      });
-      showToast({
-        type: "success",
-        title: t("please_check_your_inbox_message"),
-        message: t("reset_password_email_sent_generic_message"),
-      });
-    } catch (err) {
-      const error = err as ApolloError;
-      console.error("Error while requesting password reset:", error);
-      showToast({
-        type: "error",
-        title: t("password_reset_error"),
-        message: error.cause?.message || t("error_resetting_password"),
-        duration: 3000,
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [mutateForgotPassword, showToast, t]);
+  const handleUserLogin = useCallback(
+    async (userArgs: IUserLoginArguments) => {
+      try {
+        setIsLoading(true);
+        if (
+          (userArgs.type === "google" || userArgs.type === "apple") &&
+          !userArgs.idToken
+        ) {
+          showToast({
+            type: "error",
+            title: t("login_error"),
+            message: SOCIAL_AUTH_MESSAGES.missingToken,
+          });
+          return;
+        }
 
-  const handleUserLogin = useCallback(async (user: IUserLoginArguments) => {
-    try {
-      setIsLoading(true);
-      if (
-        (user.type === "google" || user.type === "apple") &&
-        !user.idToken
-      ) {
+        const userResponse = await mutateLogin({
+          variables: { ...userArgs },
+        });
+
+        const { data } = userResponse;
+        if (data?.login?.token) {
+          setAuthTokens({
+            userId: data.login.userId,
+            token: data.login.token,
+            tokenExpiration: data.login.tokenExpiration,
+            userType: "USER",
+          });
+          setAuthToken(data.login.token);
+        }
+
+        return data;
+      } catch (err) {
+        const error = err as ApolloError;
         showToast({
           type: "error",
           title: t("login_error"),
-          message: SOCIAL_AUTH_MESSAGES.missingToken,
+          message: getLoginErrorMessage(error, userArgs.type),
         });
-        return;
+      } finally {
+        setIsLoading(false);
+        setRefetchProfileData(true);
       }
-      const userResponse = await mutateLogin({
-        variables: { ...user },
-      });
+    },
+    [getLoginErrorMessage, mutateLogin, showToast, t]
+  );
 
-      const { data } = userResponse;
-      setAuthTokens({
-        userId: data?.login.userId,
-        token: data?.login.token,
-        tokenExpiration: data?.login.tokenExpiration,
-        userType: 'USER',
-      });
-      setAuthToken(data?.login.token ?? "");
-
-      return data;
-    } catch (err) {
-      const error = err as ApolloError;
-      console.error(
-        "An error occured while performing login of type:",
-        user.type,
-        "ERROR:",
-        error
-      );
-      showToast({
-        type: "error",
-        title: t("login_error"),
-        message: getLoginErrorMessage(error, user.type),
-        // sticky: true,
-      });
-    } finally {
-      setIsLoading(false);
-      setRefetchProfileData(true);
-    }
-  }, [mutateLogin, router, setAuthToken, showToast, t]);
-
-  const handleCreateUser = useCallback(async (
-    user: ICreateUserArguments
-  ): Promise<ICreateUserData> => {
-    try {
-      setIsLoading(true);
-      const userData = await createUser({
-        variables: {
-          ...user,
-          isPhoneExists: user.isPhoneExists,
-        },
-      });
-      if (userData.data?.createUser && userData.data.createUser.userId) {
-        setAuthTokens({
-          userId: userData.data.createUser.userId,
-          token: userData.data.createUser.token,
-          tokenExpiration: userData.data.createUser.tokenExpiration,
-          userType: 'USER',
+  const handleCreateUser = useCallback(
+    async (userArgs: ICreateUserArguments): Promise<ICreateUserData> => {
+      try {
+        setIsLoading(true);
+        const userData = await createUser({
+          variables: {
+            ...userArgs,
+            email: userArgs.email?.trim().toLowerCase(),
+            isPhoneExists: userArgs.isPhoneExists,
+          },
         });
-        setAuthToken(userData.data.createUser.token ?? "");
-        const {
-          userId,
-          email,
-          emailIsVerified,
-          phoneIsVerified,
-          name,
-          phone,
-          token,
-          isNewUser,
-          picture,
-          userTypeId,
-        } = userData.data.createUser;
-        setUser(() => ({
-          userId,
-          email,
-          emailIsVerified,
-          phoneIsVerified,
-          name,
-          phone,
-          token,
-          isNewUser,
-          picture,
-          userTypeId,
-        }));
-        showToast({
-          type: "success",
-          title: t("create_user_label"),
-          message: t("registration_success"),
-        });
-        setAuthTokens({
-          userId: userData.data.createUser.userId,
-          token: userData.data.createUser.token,
-          tokenExpiration: userData.data.createUser.tokenExpiration,
-          userType: 'USER',
-        });
-        return userData.data.createUser as ICreateUserData;
-      } else {
-        return {} as ICreateUserData;
-      }
-    } catch (err) {
-      const error = err as ApolloError;
-      console.error("An error occured while creating the user", error);
-      showToast({
-        type: "error",
-        title: t("create_user_label"),
-        message: t("phone_number_already_associated_with_different_account"),
-        duration: 3000
-      });
-      return {} as ICreateUserData;
-    } finally {
-      setIsLoading(false);
-      setRefetchProfileData(true);
-    }
-  }, [createUser, showToast, t]);
-  const [fetchProfile] = useLazyQuery(GET_USER_PROFILE, {
-    fetchPolicy: "cache-and-network",
-  });
-  // GQL Handlers
-  async function onLoginCompleted(data: ILoginProfileResponse) {
-    try {
-      setUser(data.login);
 
-      setAuthTokens({
-        userId: data?.login?.userId,
-        token: data?.login?.token,
-        tokenExpiration: data?.login?.tokenExpiration,
-        userType: 'USER',
-      });
-      setAuthToken(data?.login?.token ?? "");
-      await fetchProfile();
-      if (!data.login.emailIsVerified) {
-        setActivePanel(5);
-      } else if (!data.login.phoneIsVerified) {
-        setActivePanel(4);
-      } else {
-        if (data.login?.phoneIsVerified && data.login?.emailIsVerified) {
-          setActivePanel(0);
-          setIsAuthModalVisible(false);
+        if (userData.data?.createUser && userData.data.createUser.userId) {
+          const created = userData.data.createUser;
+          setAuthTokens({
+            userId: created.userId,
+            token: created.token,
+            tokenExpiration: created.tokenExpiration,
+            userType: "USER",
+          });
+          setAuthToken(created.token ?? "");
+          setUser({
+            userId: created.userId,
+            email: created.email,
+            emailIsVerified: created.emailIsVerified,
+            phoneIsVerified: created.phoneIsVerified,
+            name: created.name,
+            phone: created.phone,
+            token: created.token,
+            isNewUser: created.isNewUser,
+            picture: created.picture,
+            userTypeId: created.userTypeId,
+          });
           showToast({
             type: "success",
-            title: t("login_success"),
-            message: t("login_success_message"),
+            title: t("create_user_label"),
+            message: t("registration_success"),
           });
-        } else {
-          setActivePanel(4);
+          return created as ICreateUserData;
         }
-        router.push("/");
+        return {} as ICreateUserData;
+      } catch {
+        showToast({
+          type: "error",
+          title: t("create_user_label"),
+          message: t("phone_number_already_associated_with_different_account"),
+          duration: 3000,
+        });
+        return {} as ICreateUserData;
+      } finally {
+        setIsLoading(false);
+        setRefetchProfileData(true);
       }
-    } catch (err) {
-      const error = err as ApolloError;
-      console.error("Error while logging in:", error);
-      showToast({
-        type: "error",
-        title: t("login_error"),
-        message: t("invalid_credentials"),
-      });
-    }
-  }
+    },
+    [createUser, showToast, t]
+  );
 
-  function onLoginError(error: ApolloError) {
-    console.error("Error while logging in:", error);
-    showToast({
-      type: "error",
-      title: t("login_error"),
-      message: getLoginErrorMessage(error),
-    });
-  }
-
-  const getLoginErrorMessage = useCallback((error: ApolloError, loginType?: string) => {
-    const rawMessage =
-      error.graphQLErrors[0]?.message ||
-      error.networkError?.message ||
-      error.message;
-    const normalizedMessage = rawMessage.toLowerCase();
-
-    if (
-      normalizedMessage.includes("not configured") ||
-      normalizedMessage.includes("not supported") ||
-      normalizedMessage.includes("social login is not configured")
-    ) {
-      return SOCIAL_AUTH_MESSAGES.notConfigured;
-    }
-
-    if (
-      normalizedMessage.includes("idtoken") ||
-      normalizedMessage.includes("identity token") ||
-      normalizedMessage.includes("missing token")
-    ) {
-      return SOCIAL_AUTH_MESSAGES.missingToken;
-    }
-
-    if (
-      (loginType === "google" || loginType === "apple") &&
-      (normalizedMessage.includes("invalid token") ||
-        normalizedMessage.includes("expired token") ||
-        normalizedMessage.includes("jwt") ||
-        normalizedMessage.includes("token"))
-    ) {
-      return SOCIAL_AUTH_MESSAGES.invalidToken;
-    }
-
-    if (
-      normalizedMessage.includes("invalid token") ||
-      normalizedMessage.includes("expired token")
-    ) {
-      return SOCIAL_AUTH_MESSAGES.invalidToken;
-    }
-
-    return rawMessage || t("invalid_credentials");
-  }, [t]);
-
-  // OTP Handlers
-  const sendOtpToEmailAddress = useCallback(async (email: string, type?: string) => {
-    try {
-      setIsLoading(true);
-      if (SKIP_EMAIL_VERIFICATION) {
-        setOtp(TEST_OTP);
-        if (type && type !== "password-recovery") {
-          setActivePanel(5);
+  const sendOtpToEmailAddress = useCallback(
+    async (email: string, type?: string) => {
+      try {
+        setIsLoading(true);
+        if (SKIP_EMAIL_VERIFICATION) {
+          if (process.env.NODE_ENV !== "production" && TEST_OTP) {
+            setOtp(TEST_OTP);
+          }
+          if (type && type !== "password-recovery") {
+            setActivePanel(5);
+          }
+          return;
         }
-        return;
-      } else {
+
         const otpResponse = await sendOtpToEmail({
-          variables: { email: email },
+          variables: { email: email.trim().toLowerCase() },
         });
         if (otpResponse.data?.sendOtpToEmail?.result) {
           if (type && type !== "password-recovery") {
@@ -494,78 +484,81 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
             title: t("email_verification_label"),
             message: t("please_enter_valid_otp_code_message"),
           });
-          return;
         } else {
           showToast({
             type: "error",
-            title: t("Error Sending OTP"),
-            message: t("An error occurred while sending the OTP"),
-            duration: 3000
+            title: t("error_sending_otp"),
+            message: t("error_sending_otp_message"),
+            duration: 3000,
           });
+        }
+      } catch (err) {
+        const error = err as ApolloError;
+        showToast({
+          type: "error",
+          title: t("email_otp_error"),
+          message: error.cause?.message || t("error_sending_otp_to_email"),
+          duration: 3000,
+        });
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [SKIP_EMAIL_VERIFICATION, TEST_OTP, sendOtpToEmail, showToast, t]
+  );
+
+  const sendOtpToPhoneNumber = useCallback(
+    async (phone: string) => {
+      try {
+        setIsLoading(true);
+        if (SKIP_MOBILE_VERIFICATION) {
+          if (process.env.NODE_ENV !== "production" && TEST_OTP) {
+            setOtp(TEST_OTP);
+          }
+          setActivePanel(6);
           return;
         }
-      }
-    } catch (err) {
-      const error = err as ApolloError;
-      console.error("Error while sending OTP to email:", error);
-      showToast({
-        type: "error",
-        title: t("email_otp_error"),
-        message: error.cause?.message || t("error_sending_otp_to_email"),
-       duration: 3000
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [SKIP_EMAIL_VERIFICATION, TEST_OTP, sendOtpToEmail, setActivePanel, setOtp, showToast, t]);
 
-  const sendOtpToPhoneNumber = useCallback(async (phone: string) => {
-    try {
-      setIsLoading(true);
-      if (SKIP_MOBILE_VERIFICATION) {
-        setOtp(TEST_OTP);
-        setActivePanel(6);
-        return;
-      } else {
+        const normalizedPhone = phone.trim();
         const otpResponse = await sendOtpToPhone({
-          variables: { phone: phone },
+          variables: { phone: normalizedPhone },
         });
+
         if (!otpResponse.data?.sendOtpToPhoneNumber?.result) {
           showToast({
             type: "error",
             title: t("error_sending_otp"),
             message: t("error_sending_otp_message"),
-            duration: 3000
+            duration: 3000,
           });
           return;
-        } else {
-          showToast({
-            type: "info",
-            title: t("phone_verification_label"),
-            message: t(
-              `${t("otp_sent_phone_verify_number")} ${phone} ${t("please_verify_your_phone_number")}`
-            ),
-          });
-          setActivePanel(6);
         }
-      }
-    } catch (err) {
-      const error = err as ApolloError;
-      console.error("Error while sending OTP to phone:", error);
-      showToast({
-        type: "error",
-        title: t("phone_otp_error"),
-        message: error.cause?.message || t("error_sending_otp_to_phone"),
-        duration: 3000
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [SKIP_MOBILE_VERIFICATION, TEST_OTP, sendOtpToPhone, setActivePanel, setOtp, showToast, t]);
 
-  // Use Effects
+        showToast({
+          type: "info",
+          title: t("phone_verification_label"),
+          message: `${t("otp_sent_phone_verify_number", {
+            phone: normalizedPhone,
+          })} ${t("please_verify_your_phone_number")}`,
+        });
+        setActivePanel(6);
+      } catch (err) {
+        const error = err as ApolloError;
+        showToast({
+          type: "error",
+          title: t("phone_otp_error"),
+          message: error.cause?.message || t("error_sending_otp_to_phone"),
+          duration: 3000,
+        });
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [SKIP_MOBILE_VERIFICATION, TEST_OTP, sendOtpToPhone, showToast, t]
+  );
+
   useEffect(() => {
-    if (typeof window === "undefined") return; // ⛔ Prevent SSR execution
+    if (typeof window === "undefined") return;
 
     if (hasValidAuthToken()) {
       const token = getAccessToken();
@@ -580,10 +573,10 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (typeof user?.token !== "undefined" && !!user?.token) {
+    if (user?.token) {
       onUseLocalStorage("save", "userToken", user.token);
     }
-    if (typeof user?.addresses !== "undefined" && !!user?.addresses) {
+    if (user?.addresses) {
       onUseLocalStorage("save", "userAddress", JSON.stringify(user.addresses));
     }
   }, [user]);
@@ -617,28 +610,20 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     }),
     [
       authToken,
-      setAuthToken,
       user,
-      setUser,
       checkEmailExists,
       checkPhoneExists,
       handleUserLogin,
       activePanel,
-      setActivePanel,
       isAuthModalVisible,
-      setIsAuthModalVisible,
       otp,
-      setOtp,
       sendOtpToEmailAddress,
       sendOtpToPhoneNumber,
       handleForgotPassword,
       handleCreateUser,
-      setIsLoading,
       isLoading,
       isRegistering,
-      setIsRegistering,
       refetchProfileData,
-      setRefetchProfileData,
       handlePasswordReset,
     ]
   );

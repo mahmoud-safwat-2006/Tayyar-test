@@ -1,44 +1,36 @@
+import type { Metadata } from 'next';
 import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getMessages } from 'next-intl/server';
-import Script from 'next/script';
 import { ThemeProvider } from 'next-themes';
 
-// ✅ Add metadata export for favicon
-export const metadata = {
+export const metadata: Metadata = {
   title: 'Tayyar Admin Dashboard',
+  description:
+    'Tayyar Administration Portal — Manage orders, stores, riders, and delivery zones.',
   icons: {
     icon: '/favsicons.png',
-    // You can add more like:
-    // shortcut: "/favicon.png",
-    // apple: "/apple-touch-icon.png"
+    shortcut: '/favicon.png',
   },
 };
 
 export default async function RootLayout({
   children,
-}: {
+}: Readonly<{
   children: React.ReactNode;
-}) {
-  const locale = await getLocale();
+}>) {
+  const rawLocale = await getLocale();
+  const locale = rawLocale === 'ar' ? 'ar' : 'en';
   const messages = await getMessages({ locale });
 
   return (
-    <html lang={locale}>
-      <head>
-        {/* Microsoft Clarity */}
-        <Script id="microsoft-clarity" strategy="afterInteractive">
-          {`
-            (function(c,l,a,r,i,t,y){
-        c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-        t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-        y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-    })(window, document, "clarity", "script", "tjqxrz689j");
-          `}
-        </Script>
-      </head>
+    <html
+      lang={locale}
+      dir={locale === 'ar' ? 'rtl' : 'ltr'}
+      suppressHydrationWarning
+    >
       <body>
-        <ThemeProvider attribute={'class'}>
-          <NextIntlClientProvider messages={messages}>
+        <ThemeProvider attribute="class" defaultTheme="light">
+          <NextIntlClientProvider locale={locale} messages={messages}>
             {children}
           </NextIntlClientProvider>
         </ThemeProvider>

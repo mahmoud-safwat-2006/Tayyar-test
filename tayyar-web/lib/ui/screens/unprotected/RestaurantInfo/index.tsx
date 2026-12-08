@@ -1,19 +1,19 @@
 "use client";
 
-import React from 'react';
-import { useTranslations } from 'next-intl';
+import React from "react";
+import { useTranslations } from "next-intl";
 
 // components
-import EmailForm from '@/lib/ui/useable-components/RiderandRestaurantsInfos/Form';
-import Heading from '@/lib/ui/useable-components/RiderandRestaurantsInfos/Heading/Heading';
-import SideContainers from '@/lib/ui/useable-components/RiderandRestaurantsInfos/SideContainers/SideCard';
-import WhyCardsList from '@/lib/ui/useable-components/RiderandRestaurantsInfos/WhyCards/WhyCardsList';
-import WhyChoose from '@/lib/ui/useable-components/RiderandRestaurantsInfos/WhyChoose';
-import StartingImage from '@/lib/ui/useable-components/RiderandRestaurantsInfos/StartingImage/StartingImage';
+import EmailForm from "@/lib/ui/useable-components/RiderandRestaurantsInfos/Form";
+import Heading from "@/lib/ui/useable-components/RiderandRestaurantsInfos/Heading/Heading";
+import SideContainers from "@/lib/ui/useable-components/RiderandRestaurantsInfos/SideContainers/SideCard";
+import WhyCardsList from "@/lib/ui/useable-components/RiderandRestaurantsInfos/WhyCards/WhyCardsList";
+import WhyChoose from "@/lib/ui/useable-components/RiderandRestaurantsInfos/WhyChoose";
+import StartingImage from "@/lib/ui/useable-components/RiderandRestaurantsInfos/StartingImage/StartingImage";
 
 // images
 import WorldClassCustomers from "@/public/assets/images/png/WorldClassCustomer.webp";
-import tayyarApp from "@/public/assets/images/png/tayyarApp.png";
+import restaurantApp from "@/public/assets/images/png/restaurantApp.png";
 import growth from "@/public/assets/images/png/Growth.png";
 import getMoreOrders from "@/public/assets/images/png/GetMoreOrders.png";
 import deliverMoreCustomers from "@/public/assets/images/png/deliverToCustomer.png";
@@ -27,39 +27,39 @@ const RestInfo = () => {
       heading: t("grow_with_Tayyar"),
       text: t("access_active_customer_base"),
       image: growth,
-      color: "#f7fbfe"
+      color: "#f7fbfe",
     },
     {
       heading: t("get_more_orders"),
       text: t("increase_orders_reaching_customers"),
       image: getMoreOrders,
-      color: "#faf7fc"
+      color: "#faf7fc",
     },
     {
       heading: t("deliver_to_more_customers"),
       text: t("rider_partners_deliver_in_30_minutes"),
       image: deliverMoreCustomers,
-      color: "#fbfbfb"
-    }
+      color: "#fbfbfb",
+    },
   ];
 
   const sideCards = [
     {
-      image: tayyarApp,
+      image: restaurantApp,
       heading: t("how_Tayyar_works"),
       subHeading: t("how_Tayyar_works_desc"),
-      right: false
+      right: false,
     },
     {
       image: WorldClassCustomers,
       heading: t("world_class_customer_support"),
       subHeading: t("world_class_customer_support_desc"),
-      right: true
-    }
+      right: true,
+    },
   ];
 
   return (
-    <div className='w-screen h-auto'>
+    <div className="w-full h-auto overflow-x-hidden">
       <Heading
         heading={t("reach_more_customers_and_grow_your_business_with_Tayyar")}
         subHeading={t("partner_with_Tayyar_to_create_more_sales")}
@@ -71,7 +71,7 @@ const RestInfo = () => {
       />
       <WhyCardsList cards={cards} />
       <SideContainers sideCards={sideCards} />
-      <hr className='w-[30%] ml-12 border-4 border-primary-color my-12 rounded' />
+      <hr className="w-[30%] ms-12 border-4 border-primary-color my-12 rounded" />
       <EmailForm
         heading={t("become_a_restaurant")}
         role={t("vendor_registration")}

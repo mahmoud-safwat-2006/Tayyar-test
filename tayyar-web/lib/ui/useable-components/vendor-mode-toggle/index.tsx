@@ -5,7 +5,7 @@ import useUser from "@/lib/hooks/useUser";
 import { prefetchSingleVendorDiscovery } from "@/lib/ui/single-vendor/prefetchDiscovery";
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 function ModeIcon({ mode }: { mode: AppMode }) {
   if (mode === APP_MODES.MULTI) {
@@ -55,6 +55,11 @@ function ModeIcon({ mode }: { mode: AppMode }) {
   );
 }
 
+const getIsArabic = () =>
+  typeof document !== "undefined" &&
+  (document.documentElement.dir === "rtl" ||
+    document.documentElement.lang?.toLowerCase().startsWith("ar"));
+
 export default function VendorModeToggle({
   compact = false,
   landing = false,
@@ -73,6 +78,9 @@ export default function VendorModeToggle({
   const t = useTranslations();
   const router = useRouter();
   const { cartCount, orders = [] } = useUser();
+  const [pendingMode, setPendingMode] = useState<AppMode | null>(null);
+  const [showBlockedNotice, setShowBlockedNotice] = useState(false);
+
   const canPrefetchSingle =
     isModeToggleEnabled && singleVendorAvailable && mode === APP_MODES.MULTI;
 
@@ -82,11 +90,11 @@ export default function VendorModeToggle({
     void prefetchSingleVendorDiscovery();
   };
 
-  // Warm single-vendor data and images in the background so toggling to it
-  // renders Discovery from cache instead of waiting on the network.
   useEffect(() => {
     if (!canPrefetchSingle) return;
-    const idle = window.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 1500));
+    const idle =
+      window.requestIdleCallback ??
+      ((cb: () => void) => window.setTimeout(cb, 1500));
     const cancelIdle = window.cancelIdleCallback ?? window.clearTimeout;
     const handle = idle(() => {
       router.prefetch(getModeHomeRoute(APP_MODES.SINGLE));
@@ -95,108 +103,165 @@ export default function VendorModeToggle({
     return () => cancelIdle(handle);
   }, [canPrefetchSingle, router]);
 
+  useEffect(() => {
+    if (!showBlockedNotice) return;
+    const timer = window.setTimeout(() => setShowBlockedNotice(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [showBlockedNotice]);
+
   if (!isModeToggleEnabled || !singleVendorAvailable) return null;
+
   const activeStatuses = new Set(["PENDING", "PICKED", "ACCEPTED", "ASSIGNED"]);
   const hasActiveOrder = orders.some((order) =>
     activeStatuses.has(order?.orderStatus),
   );
+  const isArabic = getIsArabic();
 
   const requestSwitch = async (next: AppMode) => {
     if (next === mode || isSwitchingMode) return;
     if (isModeSwitchBlocked) {
-      window.alert(
-        "Please wait until the payment or order request finishes before switching services.",
-      );
+      setShowBlockedNotice(true);
       return;
     }
-    if (
-      (cartCount > 0 || hasActiveOrder) &&
-      !window.confirm(
-        "Your cart and active orders will remain in this service. Switch back to continue checkout or tracking. Switch now?",
-      )
-    )
+    if (cartCount > 0 || hasActiveOrder) {
+      setPendingMode(next);
       return;
+    }
     await switchMode(next);
   };
 
+  const confirmSwitch = async () => {
+    if (!pendingMode) return;
+    const targetMode = pendingMode;
+    setPendingMode(null);
+    await switchMode(targetMode);
+  };
+
   return (
-    <div
-      role="radiogroup"
-      aria-label={t("delivery_label")}
-      aria-busy={isSwitchingMode}
-      className={`grid items-stretch gap-1 rounded-xl bg-dispatch-map p-1 dark:bg-gray-800 ${
-        landing
-          ? "w-[260px] max-w-full grid-cols-2 md:w-[380px]"
-          : compact
-          ? "w-[260px] max-w-full grid-cols-2"
-          : "w-full max-w-[480px] grid-cols-2"
-      }`}
-    >
-      {([APP_MODES.MULTI, APP_MODES.SINGLE] as const).map((itemMode) => {
-        const selected = itemMode === mode;
-        const label =
-          itemMode === APP_MODES.MULTI
-            ? t("multi_vendor_label")
-            : t("single_vendor_label");
+    <div className="relative inline-block">
+      <div
+        role="radiogroup"
+        aria-label={t("delivery_label")}
+        aria-busy={isSwitchingMode}
+        className={`grid items-stretch gap-1 rounded-xl bg-dispatch-map p-1 dark:bg-gray-800 ${
+          landing
+            ? "w-[260px] max-w-full grid-cols-2 md:w-[380px]"
+            : compact
+              ? "w-[260px] max-w-full grid-cols-2"
+              : "w-full max-w-[480px] grid-cols-2"
+        }`}
+      >
+        {([APP_MODES.MULTI, APP_MODES.SINGLE] as const).map((itemMode) => {
+          const selected = itemMode === mode;
+          const label =
+            itemMode === APP_MODES.MULTI
+              ? t("multi_vendor_label")
+              : t("single_vendor_label");
 
-        return (
-          <button
-            key={itemMode}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            aria-label={label}
-            disabled={isSwitchingMode || isModeSwitchBlocked}
-            onClick={() => void requestSwitch(itemMode)}
-            onPointerEnter={
-              itemMode === APP_MODES.SINGLE ? prefetchSingle : undefined
-            }
-            onFocus={itemMode === APP_MODES.SINGLE ? prefetchSingle : undefined}
-            onTouchStart={
-              itemMode === APP_MODES.SINGLE ? prefetchSingle : undefined
-            }
-            className={`group relative flex min-w-0 items-center justify-center overflow-hidden rounded-lg text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-color disabled:cursor-not-allowed disabled:opacity-60 ${
-              landing
-                ? "h-9 gap-1.5 px-2 md:h-12 md:px-4"
-                : compact
-                  ? "h-9 gap-1.5 px-2"
-                  : "gap-2 px-3 py-2.5"
-            } ${
-              selected
-                ? "bg-primary-light text-primary-dark ring-1 ring-primary-color/35 dark:bg-primary-color/15"
-                : "text-dispatch-muted hover:bg-dispatch-surface hover:text-dispatch-ink dark:hover:bg-gray-700"
-            }`}
-          >
-            <span
-              aria-hidden="true"
-              className={`shrink-0 items-center justify-center transition-colors ${compact || landing ? "hidden" : "flex h-5 w-5"} ${selected ? "text-primary-dark" : "text-dispatch-muted"}`}
+          return (
+            <button
+              key={itemMode}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={label}
+              disabled={isSwitchingMode || isModeSwitchBlocked}
+              onClick={() => void requestSwitch(itemMode)}
+              onPointerEnter={
+                itemMode === APP_MODES.SINGLE ? prefetchSingle : undefined
+              }
+              onFocus={
+                itemMode === APP_MODES.SINGLE ? prefetchSingle : undefined
+              }
+              onTouchStart={
+                itemMode === APP_MODES.SINGLE ? prefetchSingle : undefined
+              }
+              className={`group relative flex min-w-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-color disabled:cursor-not-allowed disabled:opacity-60 ${
+                landing
+                  ? "h-9 gap-1.5 px-2 md:h-12 md:px-4"
+                  : compact
+                    ? "h-9 gap-1.5 px-2"
+                    : "gap-2 px-3 py-2.5"
+              } ${
+                selected
+                  ? "bg-primary-light text-primary-dark ring-1 ring-primary-color/35 dark:bg-primary-color/15"
+                  : "text-dispatch-muted hover:bg-dispatch-surface hover:text-dispatch-ink dark:hover:bg-gray-700"
+              }`}
             >
-              <ModeIcon mode={itemMode} />
-            </span>
-
-            <span className={compact ? "min-w-0" : "min-w-0 flex-1"}>
-              <span
-                className={`block truncate font-medium ${
-                  landing
-                    ? "text-[11px] leading-none md:text-sm md:leading-5"
-                    : compact
-                      ? "text-[11px] leading-none"
-                      : "text-sm leading-5"
-                }`}
-              >
-                {label}
-              </span>
-            </span>
-
-            {isSwitchingMode && selected && (
               <span
                 aria-hidden="true"
-                className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-primary-color/30 border-t-primary-dark"
-              />
-            )}
-          </button>
-        );
-      })}
+                className={`shrink-0 items-center justify-center transition-colors ${compact || landing ? "hidden" : "flex h-5 w-5"} ${selected ? "text-primary-dark" : "text-dispatch-muted"}`}
+              >
+                <ModeIcon mode={itemMode} />
+              </span>
+
+              <span className={compact ? "min-w-0" : "min-w-0 flex-1"}>
+                <span
+                  className={`block truncate font-medium ${
+                    landing
+                      ? "text-[11px] leading-none md:text-sm md:leading-5"
+                      : compact
+                        ? "text-[11px] leading-none"
+                        : "text-sm leading-5"
+                  }`}
+                >
+                  {label}
+                </span>
+              </span>
+
+              {isSwitchingMode && selected && (
+                <span
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-primary-color/30 border-t-primary-dark"
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {showBlockedNotice && (
+        <div
+          role="status"
+          className="absolute start-0 top-full z-50 mt-2 w-72 rounded-xl border border-amber-200 bg-white p-3 text-xs text-gray-700 shadow-lg dark:border-amber-800 dark:bg-gray-900 dark:text-gray-200"
+        >
+          {isArabic
+            ? "يرجى الانتظار حتى يكتمل الدفع أو الطلب قبل التبديل بين الخدمات."
+            : "Please wait until the payment or order request finishes before switching services."}
+        </div>
+      )}
+
+      {pendingMode && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-5 shadow-xl dark:border-gray-700 dark:bg-gray-900">
+            <p className="text-sm leading-6 text-gray-700 dark:text-gray-200">
+              {isArabic
+                ? "ستبقى سلة التسوق والطلبات النشطة محفوظة في هذه الخدمة، ويمكنك العودة إليها لاحقاً لإتمام الدفع أو المتابعة. هل تريد التبديل الآن؟"
+                : "Your cart and active orders will remain in this service. Switch back to continue checkout or tracking. Switch now?"}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingMode(null)}
+                className="cursor-pointer rounded-lg border border-gray-300 px-4 py-2 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800"
+              >
+                {isArabic ? "إلغاء" : "Cancel"}
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmSwitch()}
+                className="cursor-pointer rounded-lg bg-primary-color px-4 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
+              >
+                {isArabic ? "تبديل" : "Switch"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,4 +1,19 @@
-export const STRIPE_ALLOWED_CURRENCIES = [
+export interface ICurrencyConfig {
+  currency: string;
+  currency_symbol: string;
+  type: "STRIPE" | "PAYPAL";
+}
+
+export interface IStripeCurrencyConfig extends ICurrencyConfig {
+  multiplier: number;
+  type: "STRIPE";
+}
+
+export interface IPayPalCurrencyConfig extends ICurrencyConfig {
+  type: "PAYPAL";
+}
+
+export const STRIPE_ALLOWED_CURRENCIES: IStripeCurrencyConfig[] = [
   { currency: "USD", currency_symbol: "$", multiplier: 100, type: "STRIPE" },
   { currency: "AED", currency_symbol: "د.إ", multiplier: 100, type: "STRIPE" },
   { currency: "AFN", currency_symbol: "؋", multiplier: 100, type: "STRIPE" },
@@ -35,7 +50,7 @@ export const STRIPE_ALLOWED_CURRENCIES = [
   { currency: "DKK", currency_symbol: "kr", multiplier: 100, type: "STRIPE" },
   { currency: "DOP", currency_symbol: "$", multiplier: 100, type: "STRIPE" },
   { currency: "DZD", currency_symbol: "د.ج", multiplier: 100, type: "STRIPE" },
-  { currency: "EGP", currency_symbol: "£", multiplier: 100, type: "STRIPE" },
+  { currency: "EGP", currency_symbol: "ج.م", multiplier: 100, type: "STRIPE" },
   { currency: "ETB", currency_symbol: "Br", multiplier: 100, type: "STRIPE" },
   { currency: "EUR", currency_symbol: "€", multiplier: 100, type: "STRIPE" },
   { currency: "FJD", currency_symbol: "$", multiplier: 100, type: "STRIPE" },
@@ -53,7 +68,7 @@ export const STRIPE_ALLOWED_CURRENCIES = [
   { currency: "HTG", currency_symbol: "G", multiplier: 100, type: "STRIPE" },
   { currency: "HUF", currency_symbol: "Ft", multiplier: 100, type: "STRIPE" },
   { currency: "IDR", currency_symbol: "Rp", multiplier: 100, type: "STRIPE" },
-  { currency: "ILS", currency_symbol: "ع.د", multiplier: 100, type: "STRIPE" },
+  { currency: "ILS", currency_symbol: "₪", multiplier: 100, type: "STRIPE" },
   { currency: "INR", currency_symbol: "₹", multiplier: 100, type: "STRIPE" },
   { currency: "ISK", currency_symbol: "kr", multiplier: 100, type: "STRIPE" },
   { currency: "JMD", currency_symbol: "$", multiplier: 100, type: "STRIPE" },
@@ -136,7 +151,7 @@ export const STRIPE_ALLOWED_CURRENCIES = [
   { currency: "ZMW", currency_symbol: "ZK", multiplier: 100, type: "STRIPE" },
 ];
 
-export const PAYPAL_ALLOWED_CURRENCIES = [
+export const PAYPAL_ALLOWED_CURRENCIES: IPayPalCurrencyConfig[] = [
   { currency: "AUD", currency_symbol: "$", type: "PAYPAL" },
   { currency: "BRL", currency_symbol: "R$", type: "PAYPAL" },
   { currency: "CAD", currency_symbol: "$", type: "PAYPAL" },
@@ -146,7 +161,7 @@ export const PAYPAL_ALLOWED_CURRENCIES = [
   { currency: "HKD", currency_symbol: "$", type: "PAYPAL" },
   { currency: "HUF", currency_symbol: "Ft", type: "PAYPAL" },
   { currency: "INR", currency_symbol: "₹", type: "PAYPAL" },
-  { currency: "ILS", currency_symbol: "ع.د", type: "PAYPAL" },
+  { currency: "ILS", currency_symbol: "₪", type: "PAYPAL" },
   { currency: "JPY", currency_symbol: "¥", type: "PAYPAL" },
   { currency: "MYR", currency_symbol: "RM", type: "PAYPAL" },
   { currency: "MXN", currency_symbol: "$", type: "PAYPAL" },

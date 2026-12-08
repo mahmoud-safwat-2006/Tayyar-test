@@ -1,22 +1,22 @@
 "use client";
+import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+import { Dropdown, DropdownChangeEvent } from "primereact/dropdown";
 import CustomDialog from "@/lib/ui/useable-components/custom-dialog";
 import CustomButton from "@/lib/ui/useable-components/button";
 import { LaptopSvg } from "@/lib/utils/assets/svg";
-import { Dropdown, DropdownChangeEvent } from "primereact/dropdown";
 import { IDeleteAccountDialogProps } from "@/lib/utils/interfaces";
-import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
 
 export default function DeleteAccountDialog({
   visible,
   onHide,
   onConfirm,
-  userName = "Faizan",
+  userName = "",
   deleteReason,
   setDeleteReason,
   loading = false,
 }: IDeleteAccountDialogProps) {
-  const [screenWidth, setScreenWidth] = useState(1024); // Default to desktop size
+  const [screenWidth, setScreenWidth] = useState(1024);
 
   const t = useTranslations();
   const reasonOptions = [
@@ -31,18 +31,18 @@ export default function DeleteAccountDialog({
   ];
 
   useEffect(() => {
-    // Only run in browser environment
-    if (typeof window !== "undefined") {
+    if (typeof window === "undefined") return;
+
+    setScreenWidth(window.innerWidth);
+    const handleResize = () => {
       setScreenWidth(window.innerWidth);
+    };
 
-      const handleResize = () => {
-        setScreenWidth(window.innerWidth);
-      };
-
-      window.addEventListener("resize", handleResize);
-      return () => window.removeEventListener("resize", handleResize);
-    }
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, []);
+
+  const displayName = userName.trim() || t("user_default_name");
 
   return (
     <CustomDialog
@@ -67,59 +67,59 @@ export default function DeleteAccountDialog({
         </h2>
 
         {/* Message */}
-        <p className="text-gray-700 dark:text-gray-300 text-start mb-6 text-xl">
-          {userName} {t("delete_account_message")}
+        <p className="text-gray-700 dark:text-gray-300 text-start mb-6 text-xl w-full">
+          {`${displayName}${t("delete_account_message")}`}
         </p>
+
         <div className="w-full mb-6">
-        <Dropdown
-  value={deleteReason}
-  onChange={(e: DropdownChangeEvent) => setDeleteReason?.(e.value)}
-  options={reasonOptions}
-  placeholder={t("choose_a_reason_placeholder")}
-  className="w-full p-0"
-  panelClassName="rounded-md"
-  pt={{
-    root: {
-      className: `
-        w-full border border-gray-300 dark:border-transparent
-        bg-white dark:bg-gray-800 
-        text-gray-700 dark:text-gray-300 
-        rounded-md 
-        focus:ring-2 focus:ring-primary-color focus:border-primary-color
-      `,
-    },
-    input: {
-      className: `
-        p-4 rounded-md 
-        bg-white dark:bg-gray-800 
-        text-gray-700 dark:text-gray-300 
-        placeholder-gray-400 dark:placeholder-gray-500
-        border-none
-      `,
-    },
-    panel: {
-      className: `
-        rounded-md border-x border-b border-gray-200 dark:border-transparent
-        bg-white dark:bg-gray-800 
-        text-gray-700 dark:text-gray-300
-      `,
-    },
-    item: {
-      className: `
-        px-4 py-2 cursor-pointer 
-        text-gray-700 dark:text-gray-300 
-        hover:bg-gray-100 dark:hover:bg-gray-700 
-        transition-colors duration-150
+          <Dropdown
+            value={deleteReason}
+            onChange={(e: DropdownChangeEvent) => setDeleteReason?.(e.value)}
+            options={reasonOptions}
+            placeholder={t("choose_a_reason_placeholder")}
+            className="w-full p-0"
+            panelClassName="rounded-md"
+            pt={{
+              root: {
+                className: `
+                  w-full border border-gray-300 dark:border-transparent
+                  bg-white dark:bg-gray-800 
+                  text-gray-700 dark:text-gray-300 
+                  rounded-md 
+                  focus:ring-2 focus:ring-primary-color focus:border-primary-color
+                `,
+              },
+              input: {
+                className: `
+                  p-4 rounded-md 
+                  bg-white dark:bg-gray-800 
+                  text-gray-700 dark:text-gray-300 
+                  placeholder-gray-400 dark:placeholder-gray-500
+                  border-none
+                `,
+              },
+              panel: {
+                className: `
+                  rounded-md border-x border-b border-gray-200 dark:border-transparent
+                  bg-white dark:bg-gray-800 
+                  text-gray-700 dark:text-gray-300
+                `,
+              },
+              item: {
+                className: `
+                  px-4 py-2 cursor-pointer 
+                  text-gray-700 dark:text-gray-300 
+                  hover:bg-gray-100 dark:hover:bg-gray-700 
+                  transition-colors duration-150
 
-        [&.p-highlight]:bg-primary-color [&.p-highlight]:text-white 
-        dark:[&.p-highlight]:bg-primary-color dark:[&.p-highlight]:text-white 
+                  [&.p-highlight]:bg-primary-color [&.p-highlight]:text-white 
+                  dark:[&.p-highlight]:bg-primary-color dark:[&.p-highlight]:text-white 
 
-        [&.p-focus]:bg-gray-100 dark:[&.p-focus]:bg-gray-700
-      `,
-    },
-  }}
-/>
-
+                  [&.p-focus]:bg-gray-100 dark:[&.p-focus]:bg-gray-700
+                `,
+              },
+            }}
+          />
         </div>
 
         {/* Buttons */}

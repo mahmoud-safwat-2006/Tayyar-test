@@ -13,14 +13,14 @@ import { SubscriptionClient } from 'subscriptions-transport-ws';
 import { getMainDefinition } from '@apollo/client/utilities';
 import { WebSocketLink } from '@apollo/client/link/ws';
 import { useEffect, useRef } from 'react';
-
-// Utility imports
+import { print } from 'graphql';
 import { Subscription } from 'zen-observable-ts';
 
-
+// GraphQL
 import { METRICS_GENERAL } from '../api/graphql/mutations/metrics';
 import { REFRESH_TOKEN } from '../api/graphql/mutations/authentication/refresh';
-import { print } from 'graphql';
+
+// Utility imports
 import {
   clearMetricsData,
   getMetricsToken,
@@ -48,6 +48,23 @@ type GraphQLErrorLike = {
   message?: string;
   extensions?: { code?: string };
 };
+
+function normalizeEndpoint(rawUrl: string | undefined, fallback: string): string {
+  const value = (rawUrl || fallback).trim();
+  return value.endsWith('/') ? value : `${value}/`;
+}
+
+async function safeParseJson(response: Response): Promise<Record<string, any> | null> {
+  try {
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return null;
+    }
+    return (await response.json()) as Record<string, any>;
+  } catch {
+    return null;
+  }
+}
 
 function getGraphQLErrors(error: unknown): GraphQLErrorLike[] {
   if (typeof error !== 'object' || error === null) return [];
@@ -120,7 +137,7 @@ function isOperationAlreadyRetried(operation: Operation, key: string): boolean {
 }
 
 function markOperationRetried(operation: Operation, key: string): void {
-  operation.setContext({ [key]: true });
+  operation.setContext((prev) => ({ ...prev, [key]: true }));
 }
 
 function isGraphQLResponseError(result: unknown): result is {
@@ -137,6 +154,8 @@ function isGraphQLResponseError(result: unknown): result is {
 
 function handleInvalidSession(): void {
   if (typeof window === 'undefined' || isAuthRedirecting) return;
+  if (window.location.pathname.startsWith('/authentication')) return;
+
   isAuthRedirecting = true;
   clearStoredSessionState();
   clearMetricsData();
@@ -151,9 +170,7 @@ async function fetchMetricsToken(serverUrl?: string): Promise<string | null> {
   isRefreshing = true;
   refreshPromise = (async () => {
     try {
-      if (!serverUrl) {
-        throw new Error('NEXT_PUBLIC_SERVER_URL is not configured');
-      }
+      if (!serverUrl) return null;
 
       const nonce = getNonce();
       const response = await fetch(`${serverUrl}graphql`, {
@@ -169,12 +186,9 @@ async function fetchMetricsToken(serverUrl?: string): Promise<string | null> {
         }),
       });
 
-      const result = await response.json();
-      if (!response.ok || isGraphQLResponseError(result)) {
-        const message = isGraphQLResponseError(result)
-          ? result.errors[0]?.message
-          : `Metrics request failed with status ${response.status}`;
-        throw new Error(message || 'Unable to initialize request security');
+      const result = await safeParseJson(response);
+      if (!response.ok || !result || isGraphQLResponseError(result)) {
+        return null;
       }
 
       if (result.data?.metricsGeneral) {
@@ -185,11 +199,11 @@ async function fetchMetricsToken(serverUrl?: string): Promise<string | null> {
         }
 
         storeMetricsToken(experience, hehe);
-        return experience;
+        return experience as string;
       }
+
       return null;
-    } catch (error) {
-      console.error('Failed to fetch metrics token:', error);
+    } catch {
       return null;
     } finally {
       isRefreshing = false;
@@ -237,7 +251,7 @@ async function refreshAccessToken(serverUrl?: string): Promise<string | null> {
 
         return {
           response,
-          result: await response.json(),
+          result: await safeParseJson(response),
         };
       };
 
@@ -250,9 +264,14 @@ async function refreshAccessToken(serverUrl?: string): Promise<string | null> {
         ({ response, result } = await executeRefresh());
       }
 
-      const refreshedSession = result.data?.refreshToken;
+      const refreshedSession = result?.data?.refreshToken;
 
-      if (!response.ok || isGraphQLResponseError(result) || !refreshedSession?.token) {
+      if (
+        !response.ok ||
+        !result ||
+        isGraphQLResponseError(result) ||
+        !refreshedSession?.token
+      ) {
         return null;
       }
 
@@ -266,8 +285,7 @@ async function refreshAccessToken(serverUrl?: string): Promise<string | null> {
       }
 
       return refreshedSession.token as string;
-    } catch (error) {
-      console.error('Failed to refresh access token:', error);
+    } catch {
       return null;
     } finally {
       accessTokenRefreshPromise = null;
@@ -279,26 +297,25 @@ async function refreshAccessToken(serverUrl?: string): Promise<string | null> {
 
 export const useSetupApollo = (): ApolloClient<NormalizedCacheObject> => {
   const clientRef = useRef<ApolloClient<NormalizedCacheObject> | null>(null);
-  const wsClientRef = useRef<SubscriptionClient | null>(null);
+
+  const SERVER_URL = normalizeEndpoint(
+    process.env.NEXT_PUBLIC_SERVER_URL,
+    'http://localhost:8001/'
+  );
+  const WS_SERVER_URL = normalizeEndpoint(
+    process.env.NEXT_PUBLIC_WS_SERVER_URL,
+    'ws://localhost:8001/'
+  );
 
   useEffect(() => {
     if (shouldRefreshToken()) {
-      void fetchMetricsToken(process.env.NEXT_PUBLIC_SERVER_URL);
+      void fetchMetricsToken(SERVER_URL);
     }
-
-    return () => {
-      wsClientRef.current?.close(false, false);
-      wsClientRef.current = null;
-      clientRef.current = null;
-    };
-  }, []);
+  }, [SERVER_URL]);
 
   if (clientRef.current) {
     return clientRef.current;
   }
-
-  const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL;
-  const WS_SERVER_URL = process.env.NEXT_PUBLIC_WS_SERVER_URL;
 
   initializeNonce();
 
@@ -308,59 +325,90 @@ export const useSetupApollo = (): ApolloClient<NormalizedCacheObject> => {
     uri: `${SERVER_URL}graphql`,
   });
 
-  const wsClient = new SubscriptionClient(`${WS_SERVER_URL}graphql`, {
-    reconnect: true,
-    timeout: 30000,
-    lazy: true,
-    connectionParams: () => ({
-      authorization: getAccessToken() ? `Bearer ${getAccessToken()}` : '',
-    }),
-  });
-  wsClientRef.current = wsClient;
-  const wsLink = new WebSocketLink(wsClient);
+  const wsLink =
+    typeof window !== 'undefined'
+      ? new WebSocketLink(
+          new SubscriptionClient(`${WS_SERVER_URL}graphql`, {
+            reconnect: true,
+            timeout: 30000,
+            lazy: true,
+            connectionParams: () => ({
+              authorization: getAccessToken() ? `Bearer ${getAccessToken()}` : '',
+            }),
+          })
+        )
+      : httpLink;
 
-  const errorLink = new ApolloLink((operation, forward) =>
-    new Observable((observer) => {
-      let handle: Subscription | undefined;
+  const errorLink = new ApolloLink(
+    (operation, forward) =>
+      new Observable((observer) => {
+        let handle: Subscription | undefined;
+        let isUnsubscribed = false;
 
-      const run = () => {
-        handle = forward(operation).subscribe({
-          next: observer.next.bind(observer),
-          complete: observer.complete.bind(observer),
-          error: async (error) => {
-            if (
-              hasExpiredAccessToken(error) &&
-              !isOperationAlreadyRetried(operation, 'accessTokenRetry')
-            ) {
-              markOperationRetried(operation, 'accessTokenRetry');
-              const refreshedToken = await refreshAccessToken(SERVER_URL);
+        const handleAuthFailure = async (payload: unknown): Promise<boolean> => {
+          if (
+            hasExpiredAccessToken(payload) &&
+            !isOperationAlreadyRetried(operation, 'accessTokenRetry')
+          ) {
+            markOperationRetried(operation, 'accessTokenRetry');
+            const refreshedToken = await refreshAccessToken(SERVER_URL);
 
-              if (refreshedToken) {
-                run();
+            if (refreshedToken && !isUnsubscribed) {
+              run();
+              return true;
+            }
+          }
+
+          if (
+            hasExpiredAccessToken(payload) ||
+            hasInvalidAccessToken(payload)
+          ) {
+            handleInvalidSession();
+          }
+
+          return false;
+        };
+
+        const run = () => {
+          handle?.unsubscribe();
+          handle = forward(operation).subscribe({
+            next: async (result) => {
+              if (await handleAuthFailure(result)) {
                 return;
               }
-            }
+              if (!isUnsubscribed) {
+                observer.next(result);
+              }
+            },
+            complete: () => {
+              if (!isUnsubscribed) {
+                observer.complete();
+              }
+            },
+            error: async (error) => {
+              if (await handleAuthFailure(error)) {
+                return;
+              }
+              if (!isUnsubscribed) {
+                observer.error(error);
+              }
+            },
+          });
+        };
 
-            if (
-              hasExpiredAccessToken(error) ||
-              hasInvalidAccessToken(error)
-            ) {
-              handleInvalidSession();
-            }
+        run();
 
-            observer.error(error);
-          },
-        });
-      };
-
-      run();
-      return () => handle?.unsubscribe();
-    })
+        return () => {
+          isUnsubscribed = true;
+          handle?.unsubscribe();
+        };
+      })
   );
 
   const request = async (operation: Operation): Promise<void> => {
     const token = getAccessToken();
-    const userId = typeof window === 'undefined' ? '' : localStorage.getItem('userId');
+    const userId =
+      typeof window === 'undefined' ? '' : localStorage.getItem('userId');
     const operationName = operation.operationName;
 
     if (operationName !== 'MetricsGeneral' && shouldRefreshToken()) {
@@ -369,8 +417,11 @@ export const useSetupApollo = (): ApolloClient<NormalizedCacheObject> => {
 
     const nonce = getNonce();
     const metricsToken = getMetricsToken();
-    operation.setContext({
+
+    operation.setContext((prev) => ({
+      ...prev,
       headers: {
+        ...(prev.headers || {}),
         authorization: token ? `Bearer ${token}` : '',
         nonce: nonce || '',
         'bop-auth': metricsToken ? `Bearer ${metricsToken}` : '',
@@ -379,13 +430,14 @@ export const useSetupApollo = (): ApolloClient<NormalizedCacheObject> => {
         'X-Client-Type': 'web',
         'x-platform': 'web',
       },
-    });
+    }));
   };
 
   const requestLink = new ApolloLink(
     (operation, forward) =>
       new Observable((observer) => {
         let handle: Subscription | undefined;
+        let isUnsubscribed = false;
 
         const retryWithFreshMetricsToken = async (): Promise<boolean> => {
           if (
@@ -399,7 +451,7 @@ export const useSetupApollo = (): ApolloClient<NormalizedCacheObject> => {
           clearMetricsData();
           initializeNonce();
           const metricsToken = await fetchMetricsToken(SERVER_URL);
-          if (!metricsToken) return false;
+          if (!metricsToken || isUnsubscribed) return false;
 
           await request(operation);
           handle = forward(operation).subscribe({
@@ -413,6 +465,8 @@ export const useSetupApollo = (): ApolloClient<NormalizedCacheObject> => {
         Promise.resolve(operation)
           .then((oper) => request(oper))
           .then(() => {
+            if (isUnsubscribed) return;
+
             handle = forward(operation).subscribe({
               next: async (result) => {
                 if (
@@ -422,7 +476,9 @@ export const useSetupApollo = (): ApolloClient<NormalizedCacheObject> => {
                   return;
                 }
 
-                observer.next(result);
+                if (!isUnsubscribed) {
+                  observer.next(result);
+                }
               },
               error: async (error) => {
                 if (
@@ -432,15 +488,26 @@ export const useSetupApollo = (): ApolloClient<NormalizedCacheObject> => {
                   return;
                 }
 
-                observer.error(error);
+                if (!isUnsubscribed) {
+                  observer.error(error);
+                }
               },
-              complete: observer.complete.bind(observer),
+              complete: () => {
+                if (!isUnsubscribed) {
+                  observer.complete();
+                }
+              },
             });
           })
-          .catch(observer.error.bind(observer));
+          .catch((error) => {
+            if (!isUnsubscribed) {
+              observer.error(error);
+            }
+          });
 
         return () => {
-          if (handle) handle.unsubscribe();
+          isUnsubscribed = true;
+          handle?.unsubscribe();
         };
       })
   );

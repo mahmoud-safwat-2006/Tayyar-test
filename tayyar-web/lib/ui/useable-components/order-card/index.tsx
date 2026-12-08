@@ -2,22 +2,49 @@
 
 import { useCallback, useState, type FC } from "react";
 import { Rating } from "primereact/rating";
-import Image from "@/lib/ui/useable-components/safe-image";
+import Image, {
+  FALLBACK_IMAGE_SRC,
+} from "@/lib/ui/useable-components/safe-image";
 import { twMerge } from "tailwind-merge";
 import {
+  IAddon,
+  IAddonOption,
+  IItem,
   IOrder,
   IOrderCardProps,
 } from "@/lib/utils/interfaces/orders.interface";
 import { formatDate, formatDateAndTime } from "@/lib/utils/methods/helpers";
 import CustomIconButton from "../custom-icon-button";
 import OrderItems from "../order-items";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import CustomDialog from "../custom-dialog";
 import useUser from "@/lib/hooks/useUser";
 import { CartItem } from "@/lib/context/User/User.context";
 import { useConfig } from "@/lib/context/configuration/configuration.context";
 import { formatEtaWindow } from "@/lib/utils/methods/order-eta";
-import { useAppMode } from "@/lib/mode";
+import { modeStorage, useAppMode } from "@/lib/mode";
+
+type ReorderItem = IItem & {
+  specialInstructions?: string;
+};
+
+const generateCartKey = (): string => {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+};
+
+const getItemKey = (item: IItem, index: number): string =>
+  item._id || item.id || `order-item-${index}`;
+
+const toSafeNumber = (value: unknown): number => {
+  const num = Number(value);
+  return Number.isFinite(num) ? Math.max(num, 0) : 0;
+};
 
 const OrderCard: FC<IOrderCardProps> = ({
   order,
@@ -28,22 +55,43 @@ const OrderCard: FC<IOrderCardProps> = ({
   handleRateOrderClicked,
 }) => {
   const t = useTranslations();
+  const locale = useLocale();
+  const isArabic = locale === "ar";
   const { CURRENCY_SYMBOL } = useConfig();
-  const { isSingleVendor } = useAppMode();
+  const { mode, isSingleVendor } = useAppMode();
+  const currencySymbol = CURRENCY_SYMBOL || "EGP";
+
   const etaWindow = formatEtaWindow(order.eta);
   const activeStatusText = (() => {
-    if (order.isPickedUp) return "Collection order";
+    if (order.isPickedUp) {
+      return isArabic ? "طلب استلام من الفرع" : "Collection order";
+    }
     switch (order.orderStatus) {
       case "PENDING":
-        return "Waiting for store confirmation";
+        return isArabic
+          ? "في انتظار تأكيد المتجر"
+          : "Waiting for store confirmation";
       case "ACCEPTED":
-        return etaWindow ? `Preparing · ${etaWindow}` : "Preparing your order";
+        if (etaWindow) {
+          return isArabic
+            ? `جارٍ التحضير · ${etaWindow}`
+            : `Preparing · ${etaWindow}`;
+        }
+        return isArabic ? "جارٍ تحضير طلبك" : "Preparing your order";
       case "ASSIGNED":
-        return etaWindow ? `Rider assigned · ${etaWindow}` : "Rider assigned";
+        if (etaWindow) {
+          return isArabic
+            ? `تم تعيين المندوب · ${etaWindow}`
+            : `Rider assigned · ${etaWindow}`;
+        }
+        return isArabic ? "تم تعيين المندوب" : "Rider assigned";
       case "PICKED":
-        return etaWindow
-          ? `On the way · ${etaWindow}`
-          : "Your order is on the way";
+        if (etaWindow) {
+          return isArabic
+            ? `في الطريق إليك · ${etaWindow}`
+            : `On the way · ${etaWindow}`;
+        }
+        return isArabic ? "طلبك في الطريق" : "Your order is on the way";
       default:
         return null;
     }
@@ -53,138 +101,110 @@ const OrderCard: FC<IOrderCardProps> = ({
   const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<IOrder | null>(null);
   const [showClearCartDialog, setShowClearCartDialog] = useState(false);
-  const [pendingReorderItems, setPendingReorderItems] = useState<any[]>([]);
+  const [pendingReorderItems, setPendingReorderItems] = useState<ReorderItem[]>(
+    [],
+  );
 
-  const handleTrackOrder = (order: IOrder) => {
-    handleTrackOrderClicked?.(isSingleVendor ? order?.orderId : order?._id);
+  const handleTrackOrder = (targetOrder: IOrder) => {
+    handleTrackOrderClicked?.(
+      isSingleVendor ? targetOrder?.orderId : targetOrder?._id,
+    );
   };
 
-  const { cart, setCart, transformCartWithFoodInfo, setCartRestaurant } =
-    useUser();
+  const { cart, setCart, setCartRestaurant } = useUser();
 
-  const handleReorder = useCallback((order: IOrder) => {
-    setSelectedOrder(order);
-    // ✅ Prefill all item IDs so all checkboxes are checked initially
+  const handleReorder = useCallback((targetOrder: IOrder) => {
+    setSelectedOrder(targetOrder);
     setSelectedItems(
-      order.items
-        ?.map((item) => item._id)
-        .filter((id): id is string => Boolean(id)) || [],
+      targetOrder.items?.map((item, idx) => getItemKey(item, idx)) || [],
     );
-
     setIsDialogVisible(true);
   }, []);
 
-  function cleanReorderItems(items: any[]): CartItem[] {
+  function cleanReorderItems(items: ReorderItem[]): CartItem[] {
     return items.map((item) => {
-      // Calculate option titles from addons
       const optionTitles: string[] = [];
-      let totalPrice = item.variation?.price ?? 0;
+      let totalPrice = toSafeNumber(item.variation?.price);
 
-      (item.addons ?? []).forEach((addon: any) => {
-        (addon.options ?? []).forEach((option: any) => {
+      (item.addons ?? []).forEach((addon: IAddon) => {
+        (addon.options ?? []).forEach((option: IAddonOption) => {
           if (option.title) {
             optionTitles.push(option.title);
           }
-          // Add option price to total
-          totalPrice += option.price ?? 0;
+          totalPrice += toSafeNumber(option.price);
         });
       });
 
+      const variationTitle = item.variation?.title ?? "";
+
       return {
-        _id: item.food ?? "",
-        key: crypto.randomUUID(), // or any unique string generator
-        quantity: item.quantity ?? 1,
+        _id: item.food ?? item._id ?? "",
+        key: generateCartKey(),
+        quantity: Math.max(toSafeNumber(item.quantity), 1),
         variation: {
           _id:
             item.variation?._id ?? item.variation?.id ?? "defaultVariationId",
         },
-        addons: (item.addons ?? []).map((addon: any) => ({
-          _id: addon._id,
-          options: (addon.options ?? []).map((opt: any) => ({
-            _id: opt._id,
-            title: opt.title, // Include title for display purposes
+        addons: (item.addons ?? []).map((addon: IAddon) => ({
+          _id: addon._id ?? addon.id ?? "",
+          options: (addon.options ?? []).map((opt: IAddonOption) => ({
+            _id: opt._id ?? opt.id ?? "",
+            title: opt.title,
           })),
         })),
-        image: item.image ?? "/default-image.jpg",
+        image: item.image || FALLBACK_IMAGE_SRC,
         foodTitle: item.title ?? "",
-        variationTitle: item.variation?.title ?? "",
-        optionTitles, // Include option titles
-        price: totalPrice.toFixed(2), // Include addon prices in total
+        variationTitle,
+        optionTitles,
+        price: totalPrice.toFixed(2),
         specialInstructions: item.specialInstructions ?? "",
-        title: `${item.title ?? ""}(${item.variation?.title ?? ""})`,
+        title: variationTitle
+          ? `${item.title ?? ""} (${variationTitle})`
+          : (item.title ?? ""),
       };
     });
   }
 
-  const handleConfirmReorder = () => {
-    if (!selectedOrder) return;
-
-    const itemsToReorder = (selectedOrder.items ?? []).filter((item) =>
-      selectedItems.includes(item._id ?? ""),
-    );
-
-    // Check if cart has items from a different restaurant
-    if (
-      cart.length > 0 &&
-      selectedOrder.restaurant?._id !== localStorage.getItem("restaurant")
-    ) {
-      // Show confirmation dialog to clear cart
-      setPendingReorderItems(itemsToReorder);
-      setShowClearCartDialog(true);
-      return;
-    }
-    // Process reorder directly if same restaurant or cart is empty
-    processReorder(itemsToReorder);
+  const handleCloseDialog = () => {
+    setIsDialogVisible(false);
+    setSelectedOrder(null);
+    setSelectedItems([]);
   };
 
-  const processReorder = (itemsToReorder: any[]) => {
-    if (!selectedOrder) return;
+  const processReorder = (itemsToReorder: ReorderItem[]) => {
+    if (!selectedOrder || itemsToReorder.length === 0) return;
 
-    console.log("Selected items raw:", itemsToReorder);
-
-    // Clean items first to match CartItem structure exactly
     const cleanedItems = cleanReorderItems(itemsToReorder);
 
-    // Then transform with food info if needed
-    const transformed = transformCartWithFoodInfo(
-      cleanedItems,
-      selectedOrder as any,
-    );
-
     setCart((prevCart) => {
-      const updatedCart = [...(prevCart || []), ...transformed];
+      const updatedCart = [...(prevCart || []), ...cleanedItems];
       if (typeof window !== "undefined") {
         if (updatedCart.length === 0) {
-          localStorage.removeItem("cartItems");
-          localStorage.removeItem("restaurant");
+          modeStorage.remove("cartItems", mode);
+          modeStorage.remove("restaurant", mode);
         } else {
-          localStorage.setItem("cartItems", JSON.stringify(updatedCart));
-          // localStorage.setItem(
-          //   "restaurant",
-          //   selectedOrder.restaurant?._id ?? ""
-          // );
+          modeStorage.set("cartItems", JSON.stringify(updatedCart), mode);
           setCartRestaurant(selectedOrder.restaurant?._id ?? "");
-          localStorage.setItem(
+          modeStorage.set(
             "restaurant-slug",
             selectedOrder.restaurant?.slug || "",
+            mode,
           );
-          localStorage.setItem(
+          modeStorage.set(
             "currentShopType",
             selectedOrder.restaurant?.shopType === "grocery"
               ? "store"
               : "restaurant",
+            mode,
           );
-          // Save restaurant data for checkout page
           try {
-            localStorage.setItem(
+            modeStorage.set(
               "restaurantData",
               JSON.stringify(selectedOrder.restaurant || {}),
+              mode,
             );
           } catch (error) {
-            console.error(
-              "Error saving restaurant data to localStorage:",
-              error,
-            );
+            console.error("Error saving restaurant data to storage:", error);
           }
         }
       }
@@ -200,29 +220,47 @@ const OrderCard: FC<IOrderCardProps> = ({
     handleCloseDialog();
   };
 
-  const handleClearCartAndReorder = () => {
-    // Clear the cart
-    setCart([]);
-    if (typeof window !== "undefined") {
-      localStorage.removeItem("cartItems");
+  const handleConfirmReorder = () => {
+    if (!selectedOrder) return;
+
+    const itemsToReorder = (selectedOrder.items ?? []).filter((item, idx) =>
+      selectedItems.includes(getItemKey(item, idx)),
+    );
+
+    if (itemsToReorder.length === 0) return;
+
+    const currentCartRestaurant = modeStorage.get("restaurant", mode);
+    if (
+      cart.length > 0 &&
+      currentCartRestaurant &&
+      selectedOrder.restaurant?._id !== currentCartRestaurant
+    ) {
+      setPendingReorderItems(itemsToReorder);
+      setShowClearCartDialog(true);
+      return;
     }
 
-    // Save restaurant data before processing reorder
-    if (typeof window !== "undefined" && selectedOrder) {
-      try {
-        localStorage.setItem(
-          "restaurantData",
-          JSON.stringify(selectedOrder.restaurant || {}),
-        );
-      } catch (error) {
-        console.error("Error saving restaurant data to localStorage:", error);
+    processReorder(itemsToReorder);
+  };
+
+  const handleClearCartAndReorder = () => {
+    setCart([]);
+    if (typeof window !== "undefined") {
+      modeStorage.remove("cartItems", mode);
+      if (selectedOrder) {
+        try {
+          modeStorage.set(
+            "restaurantData",
+            JSON.stringify(selectedOrder.restaurant || {}),
+            mode,
+          );
+        } catch (error) {
+          console.error("Error saving restaurant data to storage:", error);
+        }
       }
     }
 
-    // Process the reorder
     processReorder(pendingReorderItems);
-
-    // Close the confirmation dialog
     setShowClearCartDialog(false);
     setPendingReorderItems([]);
   };
@@ -232,38 +270,30 @@ const OrderCard: FC<IOrderCardProps> = ({
     setPendingReorderItems([]);
   };
 
-  const handleCloseDialog = () => {
-    setIsDialogVisible(false);
-    setSelectedOrder(null);
-    setSelectedItems([]);
-  };
-
   const handleRateOrder = () => {
     handleRateOrderClicked?.(order?._id);
   };
 
-  // ✅ Calculate total based only on selected items including addons
   const calculateSelectedTotal = (
-    order: IOrder,
+    targetOrder: IOrder,
     selected: string[],
   ): string => {
     return (
-      order.items
-        ?.filter((item) => selected.includes(item._id ?? ""))
+      targetOrder.items
+        ?.filter((item, idx) => selected.includes(getItemKey(item, idx)))
         .reduce((sum, item) => {
-          // Calculate addon total for this item
           const addonTotal = (item.addons ?? []).reduce((addonSum, addon) => {
             return (
               addonSum +
               (addon.options ?? []).reduce((optionSum, option) => {
-                return optionSum + (option.price ?? 0);
+                return optionSum + toSafeNumber(option.price);
               }, 0)
             );
           }, 0);
-          // Add item variation price + addon total, multiplied by quantity
           return (
             sum +
-            ((item.variation?.price ?? 0) + addonTotal) * (item.quantity ?? 0)
+            (toSafeNumber(item.variation?.price) + addonTotal) *
+              toSafeNumber(item.quantity)
           );
         }, 0)
         .toFixed(2) ?? "0.00"
@@ -282,8 +312,8 @@ const OrderCard: FC<IOrderCardProps> = ({
         <div className="flex items-start gap-4 flex-1">
           <div className="w-16 h-16 relative flex-shrink-0">
             <Image
-              src={order?.restaurant?.image || "https://placehold.co/400"}
-              alt={order?.restaurant?.name || "Restaurant"}
+              src={order?.restaurant?.image || FALLBACK_IMAGE_SRC}
+              alt={order?.restaurant?.name || t("restaurant_label")}
               width={64}
               height={64}
               className="rounded-md object-cover w-full h-full"
@@ -294,19 +324,22 @@ const OrderCard: FC<IOrderCardProps> = ({
               {order?.restaurant?.name}
             </h3>
             {type === "active" && (
-              <h1 className="text-gray-600 dark:text-gray-300 text-sm">
-                {(order?.items && order?.items[0]?.title) || ""}
-              </h1>
+              <p className="text-gray-600 dark:text-gray-300 text-sm">
+                {(order?.items && order.items[0]?.title) || ""}
+              </p>
             )}
             {type === "active" ? (
-              <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400  mt-1">
-                <i className="fa-solid fa-clock text-gray-400 dark:text-gray-500"></i>
+              <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 mt-1">
+                <i
+                  aria-hidden
+                  className="fa-solid fa-clock text-gray-400 dark:text-gray-500"
+                />
                 {activeStatusText && <span>{activeStatusText}</span>}
               </div>
             ) : (
               <>
-                <div className="flex items-center text-sm text-gray-600 dark:text-white mt-1">
-                  <i className="fa-solid fa-calendar-alt text-gray-400"></i>
+                <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-white mt-1">
+                  <i aria-hidden className="fa-solid fa-calendar-alt text-gray-400" />
                   <span>
                     {order?.deliveredAt
                       ? `${t("delivered_on")} ${formatDateAndTime(order.deliveredAt)}`
@@ -327,8 +360,8 @@ const OrderCard: FC<IOrderCardProps> = ({
         {/* Price and Action */}
         <div className="flex md:flex-col md:items-end justify-between gap-2">
           <div className="font-semibold text-lg dark:text-gray-100">
-            {CURRENCY_SYMBOL}
-            {order.orderAmount?.toFixed(2)}
+            {currencySymbol}
+            {toSafeNumber(order.orderAmount).toFixed(2)}
           </div>
 
           {(type === "active" || type === "past") && (
@@ -339,7 +372,7 @@ const OrderCard: FC<IOrderCardProps> = ({
                   : t("select_item_to_reorder")
               }
               iconColor="black"
-              classNames="bg-primary-color  w-[content] px-4 gap-x-0 text-[12px] font-medium m-0"
+              classNames="bg-primary-color w-[content] px-4 gap-x-0 text-[12px] font-medium m-0"
               handleClick={
                 type === "active"
                   ? () => handleTrackOrder(order)
@@ -381,54 +414,53 @@ const OrderCard: FC<IOrderCardProps> = ({
             {/* Restaurant Info */}
             <div className="flex flex-col sm:flex-row sm:items-center gap-4">
               <Image
-                src={
-                  selectedOrder.restaurant?.image || "https://placehold.co/100"
-                }
-                alt={selectedOrder.restaurant?.name || "Restaurant"}
+                src={selectedOrder.restaurant?.image || FALLBACK_IMAGE_SRC}
+                alt={selectedOrder.restaurant?.name || t("restaurant_label")}
                 width={70}
-                height={90}
-                className="rounded-lg object-cover flex-shrink-0 border border-gray-200"
+                height={70}
+                className="rounded-lg object-cover flex-shrink-0 border border-gray-200 dark:border-gray-700"
               />
               <div className="flex flex-col">
                 <h2 className="text-lg md:text-xl font-bold text-gray-900 dark:text-white">
                   {selectedOrder.restaurant?.name}
                 </h2>
-                <p className="text-sm text-gray-500 dark:text-white ">
+                <p className="text-sm text-gray-500 dark:text-gray-300">
                   {selectedOrder.restaurant?.address}
                 </p>
               </div>
             </div>
 
             {/* Order Info with Checkboxes */}
-            <div className="border-t pt-4">
+            <div className="border-t dark:border-gray-700 pt-4">
               <h3 className="font-semibold text-gray-800 dark:text-white mb-2">
                 {t("order_details_subheading")} #{selectedOrder.orderId}
               </h3>
-              <ul className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                {selectedOrder.items?.map((item) => {
-                  const id = item._id ?? "";
-                  // Calculate addon total for this item
+              <ul className="space-y-2 max-h-48 overflow-y-auto pe-1">
+                {selectedOrder.items?.map((item, idx) => {
+                  const id = getItemKey(item, idx);
                   const addonTotal = (item.addons ?? []).reduce(
                     (sum, addon) => {
                       return (
                         sum +
                         (addon.options ?? []).reduce((addonSum, option) => {
-                          return addonSum + (option.price ?? 0);
+                          return addonSum + toSafeNumber(option.price);
                         }, 0)
                       );
                     },
                     0,
                   );
-                  const itemTotal = (item.variation?.price ?? 0) + addonTotal;
+                  const itemTotal =
+                    toSafeNumber(item.variation?.price) + addonTotal;
+
                   return (
                     <li
                       key={id}
-                      className="flex flex-col p-2 rounded-lg dark:text-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-600 transition"
+                      className="flex flex-col p-2 rounded-lg dark:text-white hover:bg-gray-50 dark:bg-gray-800 dark:hover:bg-gray-700 transition"
                     >
                       <div className="flex items-center gap-3 w-full">
                         <input
                           type="checkbox"
-                          className="w-5 h-5 rounded border-gray-300 text-primary-color focus:ring-primary-color bg-white"
+                          className="w-5 h-5 rounded border-gray-300 text-primary-color focus:ring-primary-color bg-white cursor-pointer"
                           checked={selectedItems.includes(id)}
                           onChange={() => {
                             if (selectedItems.includes(id)) {
@@ -446,38 +478,39 @@ const OrderCard: FC<IOrderCardProps> = ({
                           <span className="text-gray-800 font-medium text-sm dark:text-white">
                             {item.title}
                           </span>
-                          <span className="text-gray-500 text-xs dark:text-white">
-                            {t("Qty:")} {item.quantity}
+                          <span className="text-gray-500 text-xs dark:text-gray-300">
+                            {t("Qty:")} {toSafeNumber(item.quantity)}
                           </span>
                         </div>
                         <span className="text-gray-700 font-medium text-sm dark:text-white">
-                          {CURRENCY_SYMBOL}
+                          {currencySymbol}
                           {itemTotal.toFixed(2)}
                         </span>
                       </div>
+
                       {/* Display addons for this item */}
                       {(item.addons ?? []).length > 0 && (
-                        <div className="ml-8 mt-1 space-y-1">
+                        <div className="ms-8 mt-1 space-y-1">
                           {item.addons?.map((addon, addonIndex) => (
                             <div
-                              key={addonIndex}
-                              className="text-xs text-gray-600 dark:text-white"
+                              key={addon._id || addonIndex}
+                              className="text-xs text-gray-600 dark:text-gray-300"
                             >
                               <span className="font-medium">
                                 {addon.title}:
                               </span>
-                              <ul className="ml-2 list-disc list-inside">
+                              <ul className="ms-2 list-disc list-inside">
                                 {addon.options?.map((option, optionIndex) => (
                                   <li
-                                    key={optionIndex}
+                                    key={option._id || optionIndex}
                                     className="flex justify-between"
                                   >
                                     <span className="dark:text-white">
                                       {option.title}
                                     </span>
                                     <span className="dark:text-white">
-                                      {CURRENCY_SYMBOL}
-                                      {(option.price ?? 0).toFixed(2)}
+                                      {currencySymbol}
+                                      {toSafeNumber(option.price).toFixed(2)}
                                     </span>
                                   </li>
                                 ))}
@@ -490,35 +523,26 @@ const OrderCard: FC<IOrderCardProps> = ({
                   );
                 })}
               </ul>
-              <p className="mt-3 font-semibold text-gray-900">
-                {t("order_details_total_label")}: {CURRENCY_SYMBOL}
+              <p className="mt-3 font-semibold text-gray-900 dark:text-white">
+                {t("order_details_total_label")}: {currencySymbol}
                 {calculateSelectedTotal(selectedOrder, selectedItems)}
               </p>
             </div>
 
             {/* Confirmation */}
-            <div className="flex flex-col sm:flex-row justify-end gap-3 pt-4 border-t">
+            <div className="flex flex-col sm:flex-row justify-end gap-3 pt-4 border-t dark:border-gray-700">
               <button
-                className="px-5 py-2 text-sm rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 w-full sm:w-auto transition"
+                type="button"
+                className="px-5 py-2 text-sm rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 w-full sm:w-auto transition cursor-pointer"
                 onClick={handleCloseDialog}
               >
                 {t("cancel_label")}
               </button>
               <button
-                className="px-5 py-2 text-sm rounded-lg bg-primary-color hover:bg-[#4bb126] text-white w-full sm:w-auto disabled:opacity-50 transition"
+                type="button"
+                className="px-5 py-2 text-sm rounded-lg bg-primary-color hover:bg-[#4bb126] text-white w-full sm:w-auto disabled:opacity-50 transition cursor-pointer"
                 disabled={selectedItems.length === 0}
-                onClick={
-                  handleConfirmReorder
-                  // const itemsToReorder = (selectedOrder?.items ?? []).filter((item) =>
-                  //   selectedItems.includes(item._id ?? "")
-                  // );
-                  // handleReOrderClicked?.(
-                  //   selectedOrder.restaurant?._id ?? "",
-                  //   selectedOrder.restaurant?.slug ?? "",
-                  //   selectedOrder.restaurant?.shopType ?? "",
-                  // );
-                  // handleCloseDialog();
-                }
+                onClick={handleConfirmReorder}
               >
                 {t("confirm_reorder_button")}
               </button>
@@ -526,33 +550,34 @@ const OrderCard: FC<IOrderCardProps> = ({
           </div>
         )}
       </CustomDialog>
+
       {/* Clear Cart Confirmation Dialog */}
       <CustomDialog
         visible={showClearCartDialog}
         onHide={handleCloseClearCartDialog}
-        className="p-4 sm:p-6 max-w-sm sm:max-w-md w-full rounded-xl"
+        className="p-4 sm:p-6 max-w-sm sm:max-w-md w-full rounded-xl dark:bg-gray-900"
       >
         <div className="space-y-5">
-          <h2 className="text-lg md:text-xl font-bold text-gray-900">
-            Clear Cart Confirmation
+          <h2 className="text-lg md:text-xl font-bold text-gray-900 dark:text-white">
+            {t("clear_cart_button")}
           </h2>
-          <p className="text-gray-600">
-            Your cart contains items from a different restaurant. To reorder
-            these items, your current cart will be cleared. Do you want to
-            continue?
+          <p className="text-gray-600 dark:text-gray-300">
+            {t("clear_cart_warning_message")}
           </p>
-          <div className="flex flex-col sm:flex-row justify-end gap-3 pt-4 border-t">
+          <div className="flex flex-col sm:flex-row justify-end gap-3 pt-4 border-t dark:border-gray-700">
             <button
-              className="px-5 py-2 text-sm rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 w-full sm:w-auto transition"
+              type="button"
+              className="px-5 py-2 text-sm rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 w-full sm:w-auto transition cursor-pointer"
               onClick={handleCloseClearCartDialog}
             >
-              Cancel
+              {t("cancel_label")}
             </button>
             <button
-              className="px-5 py-2 text-sm rounded-lg bg-primary-color hover:bg-[#4bb126] text-white w-full sm:w-auto transition"
+              type="button"
+              className="px-5 py-2 text-sm rounded-lg bg-primary-color hover:bg-[#4bb126] text-white w-full sm:w-auto transition cursor-pointer"
               onClick={handleClearCartAndReorder}
             >
-              Clear Cart & Reorder
+              {t("clear_cart_button")}
             </button>
           </div>
         </div>

@@ -1,2 +1,1 @@
-
-  export type TLocale = "en" | "kk" | "ru";
+export type TLocale = "ar" | "en";

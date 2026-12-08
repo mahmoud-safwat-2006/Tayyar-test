@@ -1,12 +1,42 @@
-
 "use client";
 
 import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useLocale } from "next-intl";
 import { useConfig } from "@/lib/context/configuration/configuration.context";
 import { setupFirebase, onMessage } from "./firebase";
 import { isAppMode, modeStorage, useAppMode } from "@/lib/mode";
+import useToast from "@/lib/hooks/useToast";
+
+const sanitizeNotificationTarget = (
+  redirectUrl?: unknown,
+  orderId?: unknown,
+): string => {
+  if (typeof redirectUrl === "string" && redirectUrl.trim()) {
+    try {
+      const parsed = new URL(redirectUrl.trim(), window.location.origin);
+      if (parsed.origin === window.location.origin) {
+        return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+    } catch {
+      // Ignore malformed redirect URLs and fall back below
+    }
+  }
+
+  if (
+    (typeof orderId === "string" || typeof orderId === "number") &&
+    String(orderId).trim()
+  ) {
+    return `/order/${encodeURIComponent(String(orderId).trim())}/tracking`;
+  }
+
+  return "/profile/order-history";
+};
 
 export default function FirebaseForegroundHandler() {
+  const router = useRouter();
+  const locale = useLocale();
+  const { showToast } = useToast();
   const { mode, switchMode } = useAppMode();
   const {
     FIREBASE_KEY,
@@ -18,17 +48,20 @@ export default function FirebaseForegroundHandler() {
   } = useConfig();
 
   useEffect(() => {
-    // Ensure all required keys are present
-    const isReady =
+    if (typeof window === "undefined" || !window.isSecureContext) {
+      return;
+    }
+
+    const isReady = Boolean(
       FIREBASE_KEY &&
-      FIREBASE_AUTH_DOMAIN &&
-      FIREBASE_PROJECT_ID &&
-      FIREBASE_STORAGE_BUCKET &&
-      FIREBASE_MSG_SENDER_ID &&
-      FIREBASE_APP_ID;
+        FIREBASE_AUTH_DOMAIN &&
+        FIREBASE_PROJECT_ID &&
+        FIREBASE_STORAGE_BUCKET &&
+        FIREBASE_MSG_SENDER_ID &&
+        FIREBASE_APP_ID,
+    );
 
     if (!isReady) {
-      console.warn("⚠️ Firebase config not ready yet.");
       return;
     }
 
@@ -41,36 +74,61 @@ export default function FirebaseForegroundHandler() {
       appId: FIREBASE_APP_ID,
     };
 
-    const { messaging } = setupFirebase(firebaseConfig);
+    let unsubscribe: (() => void) | undefined;
 
-    const unsubscribe = onMessage(messaging, (payload) => {
-      console.log("📩 Message received:", payload);
+    try {
+      const { messaging } = setupFirebase(firebaseConfig);
 
-      if (Notification.permission === "granted") {
-        const { title, body } = payload.notification || {};
+      unsubscribe = onMessage(messaging, (payload) => {
+        const defaultTitle = locale === "ar" ? "إشعار جديد" : "Notification";
+        const defaultBody =
+          locale === "ar"
+            ? "لديك تحديث جديد بخصوص طلبك."
+            : "You have a new message!";
+
+        const notificationTitle = payload.notification?.title || defaultTitle;
+        const notificationBody = payload.notification?.body || defaultBody;
         const { redirectUrl, vendorMode, orderId } = payload.data || {};
+        const target = sanitizeNotificationTarget(redirectUrl, orderId);
+        const targetMode = isAppMode(vendorMode) ? vendorMode : mode;
 
-        const notification = new Notification(title || "Notification", {
-          body: body || "You have a new message!",
-          icon: "/192.png",
+        const navigateToTarget = async () => {
+          if (targetMode !== mode) {
+            modeStorage.set("pendingOrderNavigation", target);
+            const switched = await switchMode(targetMode);
+            if (!switched) return;
+          }
+          router.push(target);
+        };
+
+        showToast({
+          type: "info",
+          title: notificationTitle,
+          message: notificationBody,
         });
 
-        notification.onclick = async () => {
-          const targetMode = isAppMode(vendorMode) ? vendorMode : mode;
-          const target = redirectUrl || (orderId ? `/order/${orderId}/tracking` : "/profile/order-history");
-          if (targetMode !== mode) {
-            if (!window.confirm("This order belongs to your other delivery service. Switch and open it?")) return;
-            modeStorage.set("pendingOrderNavigation", target);
-            if (!await switchMode(targetMode)) return;
-          }
-          window.location.assign(target);
-        };
-      } else {
-        console.warn("❌ Notification permission not granted.");
-      }
-    });
+        if ("Notification" in window && Notification.permission === "granted") {
+          try {
+            const notification = new Notification(notificationTitle, {
+              body: notificationBody,
+              icon: "/192.png",
+            });
 
-    // Optional: Cleanup on unmount
+            notification.onclick = () => {
+              window.focus();
+              notification.close();
+              void navigateToTarget();
+            };
+          } catch {
+            // Mobile browsers (e.g. Android Chrome) restrict `new Notification()`
+            // in favor of ServiceWorkerRegistration.showNotification; toast above still displays.
+          }
+        }
+      });
+    } catch (error) {
+      console.warn("Foreground messaging unavailable:", error);
+    }
+
     return () => {
       unsubscribe?.();
     };
@@ -81,7 +139,10 @@ export default function FirebaseForegroundHandler() {
     FIREBASE_STORAGE_BUCKET,
     FIREBASE_MSG_SENDER_ID,
     FIREBASE_APP_ID,
+    locale,
     mode,
+    router,
+    showToast,
     switchMode,
   ]);
 

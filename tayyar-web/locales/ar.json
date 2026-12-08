@@ -36,7 +36,7 @@
     "subHeading": "كل شيء تقريبًا يوصل إليك – بسرعة، بموثوقية وبأسعار مناسبة",
     "Title1": "دعم حقيقي من أشخاص حقيقيين",
     "SubText1": "فريق الدعم العالمي لدينا مستعد لمساعدتك بسرعة وبأسلوب ودود",
-    "Title2": "رسوم توصيل 0€ مع Tayyar",
+    "Title2": "رسوم توصيل 0 ج.م مع Tayyar",
     "SubText2": "استمتع بالتوصيل المجاني من أفضل المطاعم والمتاجر في مدينتك"
   },
   "Apps": {
@@ -173,8 +173,8 @@
   "email_otp_error": "خطأ في رمز البريد الإلكتروني",
   "error_sending_otp_to_email": "حدث خطأ أثناء إرسال رمز التحقق إلى البريد الإلكتروني",
   "phone_verification": "التحقق من الهاتف",
-  "otp_sent_phone_verify_number": "تم إرسال رمز التحقق إلى {phone}، يرجى التحقق من هاتفك",
-  "please_verify_your_phone_number": "يرجى التحقق من رقم هاتفك",
+  "otp_sent_phone_verify_number": "تم إرسال رمز التحقق إلى {phone}،",
+  "please_verify_your_phone_number": "يرجى التحقق من رقم هاتفك.",
   "phone_otp_error": "خطأ في رمز الهاتف",
   "error_sending_otp_to_phone": "حدث خطأ أثناء إرسال رمز التحقق إلى الهاتف",
   "toast_success": "نجاح",
@@ -185,8 +185,8 @@
   "tab_discovery": "اكتشاف",
   "tab_restaurants": "المطاعم",
   "tab_store": "المتجر",
-  "multi_vendor_label": "Multi Vendor",
-  "single_vendor_label": "Single Vendor",
+  "multi_vendor_label": "متعدد المتاجر",
+  "single_vendor_label": "متجر واحد",
   "near_you": "بالقرب منك",
   "generic_listing_heading": "مطاعم بالقرب منك",
   "generic_listing_cuisine_section": "أنواع المطاعم",
@@ -431,7 +431,7 @@
   "password_recovery_label": "استعادة كلمة المرور",
   "update_your_password_now_message": "قم بتحديث كلمة المرور الآن",
   "invalid_otp": "رمز التحقق غير صالح",
-  "minimum_amount": " الحد الأدنى 6 أحرف",
+  "minimum_amount": "الحد الأدنى للمبلغ",
   "The_minimum_amount_of_(": "الحد الأدنى للمبلغ (",
   ")_for_your_order_has_not_been_reached": ") لطلبك لم يتم الوصول إليه.",
   "missing_address": " العنوان مفقود",
@@ -530,11 +530,11 @@
   "cookies_and_google_analytics": "ملفات تعريف الارتباط وتحليلات جوجل",
   "privacy_policy_cookies_explanation": "ملفات تعريف الارتباط هي ملفات نصية صغيرة توضع على جهاز الكمبيوتر الخاص بك بواسطة المواقع التي تزورها. تُستخدم على نطاق واسع لجعل المواقع تعمل بكفاءة أكبر، وكذلك لتوفير المعلومات لمالكي الموقع.",
   "privacy_policy_google_analytics_explanation": "يستخدم هذا الموقع Google Analytics، وهي خدمة تحليلات ويب تقدمها Google. يستخدم Google Analytics ملفات تعريف الارتباط لمساعدة الموقع في تحليل كيفية استخدامك له. سيتم نقل المعلومات التي تم جمعها بواسطة ملف تعريف الارتباط حول استخدامك للموقع وتخزينها بواسطة Google على خوادم في الولايات المتحدة. إذا كان هذا الموقع يخفي عناوين IP، فسيتم اختصار عنوان IP الخاص بك بواسطة Google داخل دولة عضو في الاتحاد الأوروبي أو في منطقة اقتصادية أوروبية أخرى قبل نقله إلى الولايات المتحدة. فقط في الحالات الاستثنائية سيتم نقل عنوان IP الكامل إلى خوادم Google في الولايات المتحدة واختصاره هناك. ستستخدم Google هذه المعلومات لغرض تقييم استخدامك للموقع، وإعداد تقارير عن نشاط الموقع لمشغلي الموقع، وتقديم خدمات أخرى تتعلق بنشاط الموقع واستخدام الإنترنت. لن تربط Google عنوان IP الخاص بك بأي بيانات أخرى تحتفظ بها Google. يمكنك رفض استخدام ملفات تعريف الارتباط عن طريق تحديد الإعدادات المناسبة في متصفحك، ولكن يرجى ملاحظة أنه إذا قمت بذلك، فقد لا تتمكن من استخدام جميع وظائف هذا الموقع. باستخدامك لهذا الموقع، فإنك توافق على معالجة البيانات عنك بواسطة Google بالطريقة والأغراض الموضحة أعلاه. يمكنك أيضًا منع Google من جمع المعلومات (بما في ذلك عنوان IP الخاص بك) عبر ملفات تعريف الارتباط ومعالجة هذه المعلومات عن طريق تنزيل وتثبيت هذا البرنامج الإضافي للمتصفح: https://tools.google.com/dlpage/gaoptout",
-  "privacy_policy_cookies_control": "تسمح معظم متصفحات الويب بالتحكم في معظم ملفات تعريف الارتباط من خلال إعدادات المتصفح. لمعرفة المزيد حول ملفات تعريف الارتباط، بما في ذلك كيفية رؤية ما تم تعيينه وكيفية إدارتها وحذفها، قم بزيارة www.allaboutcookies.org",
+  "privacy_policy_cookies_control": "تسمح معظم متصفحات الويب بالتحكم في معظم ملفات تعريف الارتباط من خلال إعدادات المتصفح. لمعرفة المزيد حول ملفات تعريف الارتباط، بما في ذلك كيفية رؤية ما تم تعيينه وكيفية إدارتها وحذفها، قم بزيارة www.allaboutcookies.org.",
   "how_will_we_use_the_information_we_collect_from_you": "كيف سنستخدم المعلومات التي نجمعها منك؟",
-  "privacy_policy_use_of_info": "تُستخدم المعلومات التي نجمعها منك لمعالجة طلبك وإدارة حسابك. قد نستخدم معلوماتك أيضًا لإرسال رسائل بريد إلكتروني حول منتجات أو خدمات أخرى قد تهمك. أثناء معالجة طلبك، قد نرسل معلوماتك إلى وكالات مرجعية الائتمان ومنع الاحتيال. من وقت لآخر، قد نرسل معلوماتك إلى أطراف ثالثة نعتقد أن لديها سلعًا أو خدمات قد تهمك. إذا كنت لا ترغب في أن يتم الاتصال بك من قبل أطراف ثالثة، يرجى مراسلتنا عبر البريد الإلكتروني info@Tayyar.com",
+  "privacy_policy_use_of_info": "تُستخدم المعلومات التي نجمعها منك لمعالجة طلبك وإدارة حسابك. قد نستخدم معلوماتك أيضًا لإرسال رسائل بريد إلكتروني حول منتجات أو خدمات أخرى قد تهمك. أثناء معالجة طلبك، قد نرسل معلوماتك إلى وكالات مرجعية الائتمان ومنع الاحتيال. من وقت لآخر، قد نرسل معلوماتك إلى أطراف ثالثة نعتقد أن لديها سلعًا أو خدمات قد تهمك. إذا كنت لا ترغب في أن يتم الاتصال بك من قبل أطراف ثالثة، يرجى مراسلتنا عبر البريد الإلكتروني mahmoudsafwat118@gmail.com",
   "access_to_your_information": "الوصول إلى معلوماتك",
-  "privacy_policy_access_info": "لديك الحق في طلب نسخة من المعلومات التي نحتفظ بها عنك في أي وقت. يرجى مراسلتنا عبر البريد الإلكتروني إذا كنت ترغب في الحصول على نسخة من هذه المعلومات – info@Tayyar.com. سيكون هناك رسوم بسيطة لمعالجة هذا الطلب.",
+  "privacy_policy_access_info": "لديك الحق في طلب نسخة من المعلومات التي نحتفظ بها عنك في أي وقت. يرجى مراسلتنا عبر البريد الإلكتروني إذا كنت ترغب في الحصول على نسخة من هذه المعلومات – mahmoudsafwat118@gmail.com. سيكون هناك رسوم بسيطة لمعالجة هذا الطلب.",
   "other_websites": "مواقع أخرى",
   "privacy_policy_other_websites": "قد يحتوي موقعنا على روابط لمواقع أخرى. تنطبق سياسة الخصوصية هذه فقط على هذا الموقع. لذلك يجب عليك قراءة سياسات الخصوصية للمواقع الأخرى عند استخدامها.",
   "grow_with_Tayyar": "نم مع Tayyar",
@@ -583,8 +583,8 @@
   "ok_label": "موافق",
   "coming_soon": "قريبًا",
   "coming_soon_in_your_area_label": "قريبًا في منطقتك",
-  "explore_restaurants_in_islamabad_pakistan": "استكشف المطاعم والمتاجر في إسلام أباد، باكستان",
-  "coming_soon_in_your_area_message": "نحن نعمل بجد لجلب Tayyar إلى منطقتك قريبًا. في غضون ذلك، استكشف المطاعم والمتاجر في يركا، إسرائيل.",
+  "explore_restaurants_in_dakahlia": "استكشف المطاعم والمتاجر في المنصورة، الدقهلية",
+  "coming_soon_in_your_area_message": "نحن نعمل بجد لتوفير Tayyar في منطقتك قريبًا. ترقبوا — ستتوفر مطاعمكم ومتاجركم المفضلة هنا قريبًا!",
   "see_all": "عرض الكل",
   "decrease": "-",
   "increase": "+",
@@ -825,7 +825,7 @@
   "tayyar_rider_page_name_card1_heading": "نم مع Tayyar",
   "tayyar_rider_page_name_card1_text": "احصل على قاعدة عملاء نشطة من خلال تقديم الاستلام والتوصيل عبر تطبيق Tayyar.",
   "tayyar_rider_page_name_card2_heading": "احصل على المزيد من الطلبات",
-  "tayyar_rider_page_name_card2_text": "مع Tayyar، يمكنك زيادة طلباتك",
+  "tayyar_rider_page_name_card2_text": "مع Tayyar، يمكنك زيادة طلباتك من خلال الوصول إلى عملائنا النشطين. الانضمام مجاني والتسعير يعتمد على العمولة.",
   "tayyar_rider_page_name_form_heading": "كن سائقًا",
   "tayyar_rider_page_name_card3_heading": "قُم بالتوصيل إلى المزيد من العملاء",
   "tayyar_rider_page_name_card3_text": "بعد تقديم الطلب، يقوم شركاء التوصيل من Tayyar بتوصيل الطلبات إلى عملائك خلال حوالي 30 دقيقة.",
@@ -846,7 +846,7 @@
   "confirm_password_required": "يرجى تأكيد كلمة المرور",
   "terms_required": "يجب قبول الشروط للمتابعة",
   "cash": "نقداً",
-  "card": "",
+  "card": "بطاقة بنكية",
   "restaurant_unavailable": "المطعم غير متاح حالياً",
   "restaurant_data_not_loaded": "لم يتم تحميل بيانات المطعم",
   "AboutUsPage_title": "معلومات عنا",
@@ -921,7 +921,7 @@
   "no_active_orders_delete_allowed": "ليس لديك أي طلبات نشطة حاليًا. يمكنك متابعة حذف حسابك",
   "cancel": "إلغاء",
   "continue": "متابعة",
-  "active_orders_message": "لديك حالياً {{count}} {{orderText}} نشطة. يمكنك حذف حسابك فقط بعد اكتمال جميع طلباتك.",
+  "active_orders_message": "لديك حاليًا {count} {orderText} نشطة. يمكنك حذف حسابك فقط بعد اكتمال جميع طلباتك.",
   "order": "طلب",
   "orders": "طلبات",
   "ok": "موافق",
@@ -942,11 +942,11 @@
       "food": "الطعام",
       "groceries": "البقالة",
       "essentials": "الأساسيات",
-      "show": "Show {category}",
+      "show": "عرض {category}",
       "orbit": {
-        "food": "Eat",
-        "groceries": "Shop",
-        "essentials": "Essentials"
+        "food": "طعام",
+        "groceries": "بقالة",
+        "essentials": "أساسيات"
       }
     },
     "search": {
@@ -985,35 +985,63 @@
         "action": "انضم كشريك"
       },
       "rider": {
-        "eyebrow": "للركاب",
-        "title": "اركب مع Tayyar.",
-        "body": "قم بالتوصيل في الموعد المحدد لك.",
-        "action": "انضم كراكب"
+        "eyebrow": "للسائقين",
+        "title": "وصّل مع Tayyar.",
+        "body": "قم بالتوصيل وفق الجدول المناسب لك.",
+        "action": "انضم كسائق"
       }
     },
     "footer": {
       "rights": "جميع الحقوق محفوظة."
     },
     "more": {
-      "title": "More than",
-      "accent": "delivery.",
+      "title": "أكثر من",
+      "accent": "مجرد توصيل.",
       "items": {
         "customer": {
-          "title": "For customers",
-          "body": "A smooth, reliable experience from discovery to doorstep."
+          "title": "للعملاء",
+          "body": "تجربة سلسة وموثوقة من لحظة الطلب حتى باب منزلك."
         },
         "business": {
-          "title": "For businesses",
-          "body": "Tools to grow, manage and delight your customers."
+          "title": "للشركات",
+          "body": "أدوات للنمو والإدارة وإرضاء عملائك."
         },
         "rider": {
-          "title": "For riders",
-          "body": "Flexible earning with clear support every step."
+          "title": "للسائقين",
+          "body": "دخل مرن مع دعم واضح في كل خطوة."
         }
       }
     }
   },
   "favorite_products_empty_title": "لا توجد مفضلات بعد",
   "favorite_products_empty_description": "اضغط على القلب في أي منتج لحفظه هنا وإعادة طلبه بسرعة.",
-  "favorite_products_empty_cta": "تصفح المنتجات"
+  "favorite_products_empty_cta": "تصفح المنتجات",
+  "email_already_registered": "هذا البريد الإلكتروني مسجل بالفعل. يرجى استخدام بريد إلكتروني آخر أو تسجيل الدخول إلى حسابك الحالي.",
+  "reset_password_email_sent_generic_message": "إذا كان البريد الإلكتروني مسجلاً، فقد أرسلنا تعليمات إعادة تعيين كلمة المرور.",
+  "reset_link_invalid_or_expired_message": "رابط إعادة التعيين غير صالح أو منتهي الصلاحية. يرجى طلب رابط جديد.",
+  "request_new_reset_link_label": "طلب رابط إعادة تعيين جديد",
+  "open_login_label": "فتح تسجيل الدخول",
+  "AcceptedRestaurantJustnow": "قبل المطعم طلبك للتو ويقوم بتحضير طعامك. {riderMessage}",
+  "AcceptedStoreJustnow": "قبل المتجر طلبك للتو ويحضّره للشحن. {riderMessage}",
+  "back_to_home": "العودة إلى الرئيسية",
+  "verified": "موثق",
+  "not_verified": "غير موثق",
+  "coupon_is_not_valid_message_with_title": "القسيمة غير صالحة.",
+  "km_unit": "كم",
+  "you_currently_have": "لديك حاليًا",
+  "active": "نشط",
+  "you_can_only_delete_account": "يمكنك حذف حسابك فقط بعد اكتمال جميع طلباتك.",
+  "Confirm Password": "تأكيد كلمة المرور",
+  "Error Sending OTP": "خطأ في إرسال الرمز",
+  "An error occurred while sending the OTP": "حدث خطأ أثناء إرسال رمز التحقق",
+  "Login": "تسجيل الدخول",
+  "Error": "خطأ",
+  "You have logged in successfully": "تم تسجيل الدخول بنجاح",
+  "An error occurred while saving the phone number": "حدث خطأ أثناء حفظ رقم الهاتف",
+  "coupon_removed_title": "تمت إزالة القسيمة",
+  "coupon_removed_different_restaurant": "تمت إزالة القسيمة لأنها غير صالحة لهذا المطعم.",
+  "home": "الرئيسية",
+  "No Data Available": "لا توجد بيانات متاحة",
+  "There's nothing to display at the moment": "لا يوجد شيء لعرضه في الوقت الحالي",
+  "load_more": "عرض المزيد"
 }
