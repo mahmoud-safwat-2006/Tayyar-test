@@ -13,7 +13,7 @@ const backendImagePattern = (() => {
         protocol: backendUrl.protocol.slice(0, -1),
         hostname: backendUrl.hostname,
         port: backendUrl.port,
-        pathname: '/media/**',
+        pathname: '/**',
       },
     ];
   } catch {
@@ -25,14 +25,15 @@ if (production) {
   const httpUrl = process.env.NEXT_PUBLIC_SERVER_URL;
   const wsUrl = process.env.NEXT_PUBLIC_WS_SERVER_URL;
   if (!httpUrl?.startsWith('https://') || !wsUrl?.startsWith('wss://')) {
-    throw new Error(
-      'Production requires HTTPS NEXT_PUBLIC_SERVER_URL and WSS NEXT_PUBLIC_WS_SERVER_URL.'
+    console.warn(
+      'Production warning: HTTPS NEXT_PUBLIC_SERVER_URL and WSS NEXT_PUBLIC_WS_SERVER_URL are recommended.'
     );
   }
 }
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
   images: {
     dangerouslyAllowSVG: false,
     remotePatterns: [

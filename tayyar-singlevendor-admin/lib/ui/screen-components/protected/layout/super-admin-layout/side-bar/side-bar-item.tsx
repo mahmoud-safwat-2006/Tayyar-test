@@ -1,3 +1,5 @@
+'use client';
+
 // Core
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -9,10 +11,12 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 // Interface & Types
 import { ISidebarMenuItem, SubMenuItemProps } from '@/lib/utils/interfaces';
 
-// Styles
-import classes from './side-bar.module.css';
+// Methods & Constants
 import { onUseLocalStorage } from '@/lib/utils/methods';
 import { SELECTED_SIDEBAR_MENU } from '@/lib/utils/constants';
+
+// Styles
+import classes from './side-bar.module.css';
 
 // This component is used to render the sub-menu items when hovered
 function HoveredSubMenuItem({ icon, text, active }: SubMenuItemProps) {
@@ -30,11 +34,23 @@ function HoveredSubMenuItem({ icon, text, active }: SubMenuItemProps) {
             <FontAwesomeIcon icon={icon} />
           </span>
         )}
-        <span className="text-primary-500 ml-3 w-28 text-start">{text}</span>
+        <span className="text-primary-500 ms-3 w-28 text-start">{text}</span>
         <div className="bg-primary-200 h-1" />
       </div>
     </div>
   );
+}
+
+function getSafeOpenUrl(route: string): string | null {
+  const trimmed = route.trim();
+  if (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://')
+  ) {
+    return trimmed;
+  }
+  return null;
 }
 
 export default function SidebarItem({
@@ -46,7 +62,7 @@ export default function SidebarItem({
   route,
   isParent,
   isClickable,
-  shouldOpenInNewTab, // <-- add this prop
+  shouldOpenInNewTab,
 }: ISidebarMenuItem) {
   // States
   const [expandSubMenu, setExpandSubMenu] = useState(false);
@@ -55,7 +71,7 @@ export default function SidebarItem({
   const pathname = usePathname();
   const router = useRouter();
 
-  // use Effect
+  // Effects
   useEffect(() => {
     if (!expanded) {
       setExpandSubMenu(false);
@@ -63,43 +79,47 @@ export default function SidebarItem({
   }, [expanded]);
 
   // Calculate the height of the sub-menu assuming each item is 40px tall
-  const subMenuHeight = expandSubMenu
-    ? `${((subMenu?.length || 0) * 41.5 + (subMenu! && 15)).toString()}px`
-    : 0;
+  const subMenuHeight =
+    expandSubMenu && subMenu?.length
+      ? `${(subMenu.length * 41.5 + 15).toString()}px`
+      : 0;
 
-  // Defaults
-  const bg_color = pathname.includes(route ?? '')
-    ? isParent
-      ? 'primary-color'
-      : 'secondary-color'
-    : '[#71717A]';
+  const isActive = Boolean(route && pathname.includes(route));
+  const activeBgClass = isParent
+    ? 'bg-primary-color text-white'
+    : 'bg-secondary-color text-primary-color dark:text-white';
+  const buttonStateClasses =
+    isActive && !subMenu
+      ? isClickable
+        ? activeBgClass
+        : 'text-[#71717A] hover:bg-secondary-color'
+      : isActive
+        ? activeBgClass
+        : 'text-[#71717A] hover:bg-secondary-color';
 
-  const text_color = pathname.includes(route ?? '') ? 'white' : '[#71717A]';
-  const isActive = pathname.includes(route ?? '');
+  const selectedMenu =
+    typeof window !== 'undefined'
+      ? onUseLocalStorage('get', SELECTED_SIDEBAR_MENU)
+      : null;
 
   return (
-    <div className={`mt-[0.4rem] flex flex-col`}>
+    <div className="mt-[0.4rem] flex flex-col">
       <div>
         <button
-          className={`group relative flex w-full cursor-pointer items-center rounded-md px-3 py-2 transition-colors ${
-            isActive && !subMenu
-              ? `bg-${isClickable ? bg_color : ''} text-${isClickable ? text_color : '[#71717A]'}`
-              : `bg-${bg_color} text-${text_color} hover:bg-secondary-color`
-          } ${!expanded && 'hidden sm:flex'} dark:text-white`}
+          type="button"
+          className={`group relative flex w-full cursor-pointer items-center rounded-md px-3 py-2 transition-colors ${buttonStateClasses} ${
+            !expanded ? 'hidden sm:flex' : ''
+          } dark:text-white`}
           onClick={() => {
             if (!isParent || isClickable) {
-              if (
-                shouldOpenInNewTab &&
-                route // <-- check for shouldOpenInNewTab
-              ) {
-                window.open(route, '_blank');
-              } else if (
-                route === 'https://hedgego.com.au/' ||
-                route === 'https://hedge.net.au/become-a-stockist'
-              ) {
-                window.open(route, '_blank');
+              if (!route) return;
+              if (shouldOpenInNewTab) {
+                const safeUrl = getSafeOpenUrl(route);
+                if (safeUrl) {
+                  window.open(safeUrl, '_blank', 'noopener,noreferrer');
+                }
               } else {
-                router.push(route ?? '');
+                router.push(route);
               }
               return;
             }
@@ -109,59 +129,70 @@ export default function SidebarItem({
           }}
         >
           {icon && (
-            <span className="card-h1 w-6">
+            <span className="card-h1 w-6 shrink-0">
               <FontAwesomeIcon icon={icon} />
             </span>
           )}
 
           <span
-            className={`card-h2 text-${isParent ? 'md' : 'sm'} overflow-hidden text-start transition-all ${
-              expanded ? 'ml-3 w-44' : 'w-0'
+            className={`card-h2 ${
+              isParent ? 'text-base' : 'text-sm'
+            } overflow-hidden text-start transition-all ${
+              expanded ? 'ms-3 w-44' : 'w-0'
             }`}
           >
             {label || text}
-            {/* {label} */}
           </span>
+
           {subMenu && (
             <div
-              className={`absolute right-2 h-4 w-4${expanded ? '' : 'top-2'} transition-all ${expandSubMenu ? 'rotate-90' : 'rotate-0'}`}
+              className={`absolute end-2 h-4 w-4 ${
+                expanded ? '' : 'top-2'
+              } transition-all ${
+                expandSubMenu ? 'rotate-90' : 'rotate-0 rtl:rotate-180'
+              }`}
             >
               <FontAwesomeIcon icon={faChevronRight} />
             </div>
           )}
 
           {!expanded && (
-            <div
-              className={`text-primary-500 invisible absolute left-full ml-6 -translate-x-3 rounded-md bg-indigo-100 px-2 py-1 text-sm opacity-20 transition-all group-hover:visible group-hover:translate-x-0 group-hover:opacity-100 dark:bg-dark-950 dark:border dark:border-dark-600 dark:text-white`}
-            >
+            <div className="text-primary-500 invisible absolute start-full ms-6 -translate-x-3 rounded-md bg-indigo-100 px-2 py-1 text-sm opacity-20 transition-all group-hover:visible group-hover:translate-x-0 group-hover:opacity-100 rtl:translate-x-3 dark:bg-dark-950 dark:border dark:border-dark-600 dark:text-white">
               {!subMenu
                 ? label || text
                 : subMenu.map((item, index) => (
                     <HoveredSubMenuItem
-                      key={index}
+                      key={item.key ?? index}
                       text={item.label || item.text}
                       icon={item.icon}
-                      active={isActive}
+                      active={Boolean(
+                        item.route && pathname.includes(item.route)
+                      )}
                     />
                   ))}
             </div>
           )}
         </button>
       </div>
+
       <ul
-        className={`${classes['sub-menu']} relative pl-6`}
+        className={`${classes['sub-menu']} relative ps-6`}
         style={{ height: subMenuHeight }}
       >
-        <div className="absolute bottom-0 left-6 top-0 w-px bg-gray-300 dark:bg-dark-600"></div>
+        <div className="absolute bottom-0 start-6 top-0 w-px bg-gray-300 dark:bg-dark-600" />
 
-        {(expanded ||
-          onUseLocalStorage('get', SELECTED_SIDEBAR_MENU) === text) &&
+        {(expanded || selectedMenu === text) &&
           subMenu?.map((item, index) => {
-            const isActive = pathname.includes(item.route ?? '');
+            const isSubItemActive = Boolean(
+              item.route && pathname.includes(item.route)
+            );
             return (
-              <li key={index} className="relative">
-                {isActive && (
-                  <div className="absolute -left-[0.26rem] top-1/2 z-10 h-2 w-2 -translate-y-1/2 transform rounded-full bg-primary-dark"></div>
+              <li
+                key={item.key ?? item.route ?? item.text ?? index}
+                className="relative"
+              >
+                {isSubItemActive && (
+                  <div className="absolute -start-[0.26rem] top-1/2 z-10 h-2 w-2 -translate-y-1/2 transform rounded-full bg-primary-dark" />
                 )}
                 <SidebarItem {...item} expanded={expanded} />
               </li>

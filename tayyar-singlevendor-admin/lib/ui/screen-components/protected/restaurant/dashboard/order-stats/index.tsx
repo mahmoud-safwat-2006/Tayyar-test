@@ -1,24 +1,30 @@
-// Component
-import { GET_DASHBOARD_RESTAURANT_ORDERS } from '@/lib/api/graphql/queries/dashboard';
-import { useQueryGQL } from '@/lib/hooks/useQueryQL';
-import {
-  IDashboardOrderStatsComponentsProps,
-  IDashboardRestaurantOrdersSalesStatsResponseGraphQL,
-  IQueryResult,
-} from '@/lib/utils/interfaces';
-import StatsCard from '@/lib/ui/useable-components/stats-card';
+'use client';
 
-// Interface & Types
+// Core
+import { useContext, useMemo } from 'react';
+import { useTranslations } from 'next-intl';
+
+// Icons
 import {
   faCashRegister,
   faCreditCard,
   faMoneyBillWave,
   faShoppingCart,
 } from '@fortawesome/free-solid-svg-icons';
-import { useContext, useMemo } from 'react';
+
+// GraphQL & Hooks & Context
+import { GET_DASHBOARD_RESTAURANT_ORDERS } from '@/lib/api/graphql/queries/dashboard';
+import { useQueryGQL } from '@/lib/hooks/useQueryQL';
 import { RestaurantLayoutContext } from '@/lib/context/restaurant/layout-restaurant.context';
 import { useConfiguration } from '@/lib/hooks/useConfiguration';
-import { useTranslations } from 'next-intl';
+
+// Interfaces & Components
+import {
+  IDashboardOrderStatsComponentsProps,
+  IDashboardRestaurantOrdersSalesStatsResponseGraphQL,
+  IQueryResult,
+} from '@/lib/utils/interfaces';
+import StatsCard from '@/lib/ui/useable-components/stats-card';
 
 export default function UserStats({
   dateFilter,
@@ -30,7 +36,6 @@ export default function UserStats({
   const {
     restaurantLayoutContextData: { restaurantId },
   } = useContext(RestaurantLayoutContext);
-  // COntext
   const { CURRENCY_CODE } = useConfiguration();
 
   const { data, loading } = useQueryGQL(
@@ -42,6 +47,7 @@ export default function UserStats({
       ending_date: dateFilter?.endDate,
     },
     {
+      enabled: Boolean(restaurantId),
       fetchPolicy: 'network-only',
       debounceMs: 300,
     }
@@ -63,6 +69,8 @@ export default function UserStats({
     };
   }, [data]);
 
+  const currency = CURRENCY_CODE || 'EGP';
+
   return (
     <div className="p-3 grid grid-cols-1 items-center gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
       <StatsCard
@@ -71,7 +79,7 @@ export default function UserStats({
         icon={faShoppingCart}
         route="/admin/store/orders"
         loading={loading}
-        amountConfig={{ format: 'number', currency: 'USD' }}
+        amountConfig={{ format: 'number', currency }}
       />
 
       <StatsCard
@@ -80,7 +88,7 @@ export default function UserStats({
         icon={faMoneyBillWave}
         route="/admin/store/orders"
         loading={loading}
-        amountConfig={{ format: 'number', currency: 'USD' }}
+        amountConfig={{ format: 'number', currency }}
       />
 
       <StatsCard
@@ -89,7 +97,7 @@ export default function UserStats({
         icon={faCreditCard}
         route="/admin/store/orders"
         loading={loading}
-        amountConfig={{ format: 'number', currency: 'USD' }}
+        amountConfig={{ format: 'number', currency }}
       />
 
       <StatsCard
@@ -98,7 +106,7 @@ export default function UserStats({
         icon={faCashRegister}
         route="/admin/store/orders"
         loading={loading}
-        amountConfig={{ format: 'currency', currency: CURRENCY_CODE ?? 'USD' }}
+        amountConfig={{ format: 'currency', currency }}
       />
     </div>
   );

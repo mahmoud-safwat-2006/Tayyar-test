@@ -23,15 +23,15 @@ import {
   faCreditCard,
   faGift,
 } from '@fortawesome/free-solid-svg-icons';
+import { faHeadset } from '@fortawesome/free-solid-svg-icons/faHeadset';
 
-// Constants and Utiils
+// Hooks
 import useCheckAllowedRoutes from '@/lib/hooks/useCheckAllowedRoutes';
+import { useConfiguration } from '@/lib/hooks/useConfiguration';
+import { useTranslations } from 'next-intl';
 
 // Components
 import SidebarItem from './side-bar-item';
-import { useTranslations } from 'next-intl';
-import { faHeadset } from '@fortawesome/free-solid-svg-icons/faHeadset';
-import { useConfiguration } from '@/lib/hooks/useConfiguration';
 
 function SuperAdminSidebar({ children }: IGlobalComponentProps) {
   // Contexts
@@ -42,12 +42,20 @@ function SuperAdminSidebar({ children }: IGlobalComponentProps) {
     <div className="relative dark:text-white">
       <aside
         id="app-sidebar"
-        className={`box-border transform overflow-hidden transition-all duration-300 ease-in-out ${isSuperAdminSidebarVisible ? 'w-64 translate-x-0' : 'w-0 -translate-x-full'}`}
+        className={`box-border transform overflow-hidden transition-all duration-300 ease-in-out ${
+          isSuperAdminSidebarVisible
+            ? 'w-64 translate-x-0'
+            : 'w-0 -translate-x-full rtl:translate-x-full'
+        }`}
       >
         <nav
-          className={`flex h-full flex-col border-r bg-white dark:bg-dark-950 dark:border-dark-600 dark:text-white shadow-sm transition-opacity duration-300 ${isSuperAdminSidebarVisible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+          className={`flex h-full flex-col border-e bg-white dark:bg-dark-950 dark:border-dark-600 dark:text-white shadow-sm transition-opacity duration-300 ${
+            isSuperAdminSidebarVisible
+              ? 'opacity-100'
+              : 'pointer-events-none opacity-0'
+          }`}
         >
-          <ul className="flex-1 pl-2">{children}</ul>
+          <ul className="flex-1 ps-2">{children}</ul>
         </nav>
       </aside>
     </div>
@@ -58,6 +66,7 @@ export default function MakeSidebar() {
   // Hooks
   const t = useTranslations();
   const { IS_MULTIVENDOR, SINGLE_VENDOR_WEB_URL } = useConfiguration();
+
   const websiteUrl = (() => {
     try {
       const url = new URL(SINGLE_VENDOR_WEB_URL || '');
@@ -80,6 +89,7 @@ export default function MakeSidebar() {
       icon: faUpRightFromSquare,
       isClickable: Boolean(websiteUrl),
       shouldOpenInNewTab: true,
+      shouldShow: () => Boolean(websiteUrl),
     },
     {
       text: 'Home',
@@ -189,7 +199,6 @@ export default function MakeSidebar() {
           isParent: false,
           isAllowed: IS_MULTIVENDOR === true,
         },
-
         {
           text: 'Notification',
           label: t('Notification'),
@@ -213,15 +222,15 @@ export default function MakeSidebar() {
         return this.subMenu ? this.subMenu.length > 0 : false;
       },
     },
-
     {
-      text: t('Wallet'),
+      text: 'Wallet',
+      label: t('Wallet'),
       route: '/wallet',
       isParent: true,
       icon: faWallet,
       subMenu: useCheckAllowedRoutes([
         {
-          text: t('Transaction History'),
+          text: 'Transaction History',
           label: t('Transaction History'),
           route: '/wallet/transaction-history',
           isParent: false,
@@ -233,7 +242,7 @@ export default function MakeSidebar() {
           isParent: false,
         },
         {
-          text: t('Earnings'),
+          text: 'Earnings',
           label: t('Earnings'),
           route: '/wallet/earnings',
           isParent: false,
@@ -270,20 +279,18 @@ export default function MakeSidebar() {
   ];
 
   return (
-    <>
-      <SuperAdminSidebar>
-        <div className="h-[90vh] pb-4 overflow-y-auto overflow-x-hidden pr-2">
-          {navBarItems.map((item, index) =>
-            item.shouldShow && !item.shouldShow() ? null : (
-              <SidebarItem
-                key={index}
-                expanded={isSuperAdminSidebarVisible}
-                {...item}
-              />
-            )
-          )}
-        </div>
-      </SuperAdminSidebar>
-    </>
+    <SuperAdminSidebar>
+      <div className="h-[90vh] pb-4 overflow-y-auto overflow-x-hidden pe-2">
+        {navBarItems.map((item, index) =>
+          item.shouldShow && !item.shouldShow() ? null : (
+            <SidebarItem
+              key={item.key ?? index}
+              expanded={isSuperAdminSidebarVisible}
+              {...item}
+            />
+          )
+        )}
+      </div>
+    </SuperAdminSidebar>
   );
 }

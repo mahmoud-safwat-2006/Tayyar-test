@@ -1,9 +1,10 @@
 'use client';
 
 // Core
+import { useMemo } from 'react';
 import { ApolloProvider } from '@apollo/client';
 
-// Prime React
+// PrimeReact
 import { PrimeReactProvider } from 'primereact/api';
 
 // Providers
@@ -22,46 +23,33 @@ import { FontawesomeConfig } from '@/lib/config';
 import 'primereact/resources/primereact.css';
 import 'primeicons/primeicons.css';
 import 'primereact/resources/themes/lara-light-cyan/theme.css';
-import 'primeicons/primeicons.css';
 import './global.css';
 
 // Apollo
 import { useSetupApollo } from '@/lib/hooks/useSetApollo';
 
-export default function RootLayout({
+export default function LocalizedLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Apollo
   const client = useSetupApollo();
-
-  // Constants
-  const value = {
-    ripple: true,
-  };
+  const primeReactValue = useMemo(() => ({ ripple: true }), []);
 
   return (
-    <html lang="en">
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <FontawesomeConfig />
-      </head>
-      <body className={'flex flex-col flex-wrap'}>
-        <PrimeReactProvider value={value}>
-          <ApolloProvider client={client}>
-            <ConfigurationProvider>
-              <LayoutProvider>
-                <UserProvider>
-                  <SidebarProvider>
-                    <ToastProvider>{children}</ToastProvider>
-                  </SidebarProvider>
-                </UserProvider>
-              </LayoutProvider>
-            </ConfigurationProvider>
-          </ApolloProvider>
-        </PrimeReactProvider>
-      </body>
-    </html>
+    <PrimeReactProvider value={primeReactValue}>
+      <FontawesomeConfig />
+      <ApolloProvider client={client}>
+        <ConfigurationProvider>
+          <LayoutProvider>
+            <UserProvider>
+              <SidebarProvider>
+                <ToastProvider>{children}</ToastProvider>
+              </SidebarProvider>
+            </UserProvider>
+          </LayoutProvider>
+        </ConfigurationProvider>
+      </ApolloProvider>
+    </PrimeReactProvider>
   );
 }

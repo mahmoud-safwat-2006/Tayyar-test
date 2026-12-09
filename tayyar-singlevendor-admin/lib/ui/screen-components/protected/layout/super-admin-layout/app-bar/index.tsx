@@ -1,6 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
 'use client';
 
 // Core
@@ -30,6 +27,7 @@ import {
   faFaceFrown,
   faGear,
   faArrowUpRightFromSquare,
+  faUser,
 } from '@fortawesome/free-solid-svg-icons';
 import { useTheme } from 'next-themes';
 
@@ -37,8 +35,9 @@ import { useTheme } from 'next-themes';
 import TextIconClickable from '@/lib/ui/useable-components/text-icon-clickable';
 import CustomDialog from '@/lib/ui/useable-components/delete-dialog';
 
-// Prime Reat
+// PrimeReact
 import { Menu } from 'primereact/menu';
+import { MenuItem } from 'primereact/menuitem';
 import { Skeleton } from 'primereact/skeleton';
 
 // Layout
@@ -56,13 +55,15 @@ import { languageTypes } from '@/lib/utils/constants';
 
 // Methods
 import { timeAgo } from '@/lib/utils/methods/timeAgo';
+import { setUserLocale } from '@/lib/utils/methods/locale';
+import { clearStoredSessionState } from '@/lib/utils/methods/auth';
+import { clearMetricsData } from '@/lib/utils/methods/security';
 
 // Styles
 import classes from './app-bar.module.css';
 import { AppLogo } from '@/lib/utils/assets/svgs/logo';
 import { useLocale, useTranslations } from 'next-intl';
 import { TLocale } from '@/lib/utils/types/locale';
-import { setUserLocale } from '@/lib/utils/methods/locale';
 
 // GraphQL
 import {
@@ -76,20 +77,41 @@ import {
   GET_WEB_NOTIFICATIONS,
   MARK_WEB_NOTIFICATIONS_AS_READ,
 } from '@/lib/api/graphql';
-import ThemeToggle from '@/lib/ui/useable-components/theme-button';
-import { clearStoredSessionState } from '@/lib/utils/methods/auth';
-import { clearMetricsData } from '@/lib/utils/methods/security';
 import { OWNER_LOGOUT } from '@/lib/api/graphql/mutations/authentication';
+import ThemeToggle from '@/lib/ui/useable-components/theme-button';
 
-const multivendorAdminUrl =
-  process.env.NEXT_PUBLIC_MULTIVENDOR_ADMIN_URL ??
-  'https://multivendor-admin-backup.netlify.app';
+function getSafeExternalUrl(rawUrl: string | undefined): string | null {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('/')
+  ) {
+    return trimmed;
+  }
+  return null;
+}
+
+function getSafeInternalRoute(
+  rawRoute: string | null | undefined,
+  fallback: string
+): string {
+  if (typeof rawRoute === 'string' && rawRoute.startsWith('/')) {
+    return rawRoute;
+  }
+  return fallback;
+}
+
+const multivendorAdminUrl = getSafeExternalUrl(
+  process.env.NEXT_PUBLIC_MULTIVENDOR_ADMIN_URL
+);
 
 const AppTopbar = () => {
   // States
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isNtfnOpen, setIsNtfnOpen] = useState(false);
-  const [isLogoutModalVisible, setLogoutModalVisible] = useState(false); // New state for the modal
+  const [isLogoutModalVisible, setLogoutModalVisible] = useState(false);
   const [notifications, setNotifications] = useState<IWebNotification[]>([]);
 
   // Hooks
@@ -102,11 +124,12 @@ const AppTopbar = () => {
   const isDarkMode = resolvedTheme === 'dark';
   const apolloClient = useApolloClient();
 
-  // Ref
+  // Refs
   const containerRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<Menu>(null);
+  const userMenuRef = useRef<Menu>(null);
   const ntfnDropdownRef = useRef<HTMLDivElement>(null);
-  const languageMenuRef = useRef<Menu>(null);
+  const desktopLanguageMenuRef = useRef<Menu>(null);
+  const mobileLanguageMenuRef = useRef<Menu>(null);
 
   // Context
   const { showSuperAdminSidebar } =
@@ -117,7 +140,7 @@ const AppTopbar = () => {
   const { loading, refetch } = useQuery(GET_WEB_NOTIFICATIONS, {
     fetchPolicy: 'network-only',
     onCompleted: (data) => {
-      setNotifications(data?.webNotifications);
+      setNotifications(data?.webNotifications ?? []);
     },
   });
 
@@ -125,8 +148,12 @@ const AppTopbar = () => {
   useSubscription(RIDER_UPDATED_SUBSCRIPTION, {
     fetchPolicy: 'network-only',
     onData: async () => {
-      const result = await refetch();
-      setNotifications(result?.data?.webNotifications);
+      try {
+        const result = await refetch();
+        setNotifications(result?.data?.webNotifications ?? []);
+      } catch {
+        // Ignore transient notification refresh errors
+      }
     },
   });
 
@@ -134,14 +161,21 @@ const AppTopbar = () => {
   const [markAllAsRead] = useMutation(MARK_WEB_NOTIFICATIONS_AS_READ, {
     refetchQueries: [{ query: GET_WEB_NOTIFICATIONS }],
     onCompleted: (data) => {
-      setNotifications(data?.markWebNotificationsAsRead);
+      setNotifications(data?.markWebNotificationsAsRead ?? []);
     },
   });
 
+  const unreadCount = notifications.filter((ntfn) => !ntfn.read).length;
+
   // Handlers
   const toggleDropdown = () => {
-    markAllAsRead();
-    setIsNtfnOpen((prevState) => !prevState);
+    setIsNtfnOpen((prevState) => {
+      const nextState = !prevState;
+      if (nextState && unreadCount > 0) {
+        void markAllAsRead();
+      }
+      return nextState;
+    });
   };
 
   const onDevicePixelRatioChange = useCallback(() => {
@@ -151,8 +185,9 @@ const AppTopbar = () => {
 
   const shouldShow = (permission: string) => {
     if (user && user.userType === 'STAFF') {
-      return user?.permissions?.includes(permission);
-    } else return true;
+      return Boolean(user.permissions?.includes(permission));
+    }
+    return true;
   };
 
   const handleClickOutside = (event: MouseEvent) => {
@@ -165,26 +200,35 @@ const AppTopbar = () => {
   };
 
   const onRedirectToPage = (_route: string) => {
+    setIsMenuOpen(false);
     router.push(_route);
   };
 
   const onConfirmLogout = async () => {
-    await apolloClient
-      .mutate({ mutation: OWNER_LOGOUT })
-      .catch(() => undefined);
-    setUser(null);
-    clearStoredSessionState();
-    clearMetricsData();
-    await apolloClient.clearStore();
-    router.replace('/authentication/login');
+    try {
+      await apolloClient
+        .mutate({ mutation: OWNER_LOGOUT })
+        .catch(() => undefined);
+      setUser(null);
+      clearStoredSessionState();
+      clearMetricsData();
+      await apolloClient.clearStore();
+    } catch {
+      // Proceed with redirect even if Apollo store clear rejects
+    } finally {
+      setLogoutModalVisible(false);
+      router.replace('/authentication/login');
+    }
   };
 
-  function onLocaleChange(value: string) {
-    const locale = value as TLocale;
+  const onLocaleChange = (value: string) => {
+    const locale: TLocale = value === 'ar' ? 'ar' : 'en';
     startTransition(() => {
-      setUserLocale(locale);
+      void setUserLocale(locale).then(() => {
+        router.refresh();
+      });
     });
-  }
+  };
 
   // Use Effects
   useEffect(() => {
@@ -198,8 +242,7 @@ const AppTopbar = () => {
   }, [onDevicePixelRatioChange]);
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      // Close the notification dropdown if the click is outside the dropdown or on the bell icon
+    const handleNotificationClickOutside = (event: MouseEvent) => {
       if (
         ntfnDropdownRef.current &&
         !ntfnDropdownRef.current.contains(event.target as Node) &&
@@ -209,20 +252,22 @@ const AppTopbar = () => {
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('mousedown', handleNotificationClickOutside);
 
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('mousedown', handleNotificationClickOutside);
     };
   }, []);
 
-  // Language Modal
-  const model = languageTypes.map((lang) => ({
+  // Language Menu Model
+  const languageMenuModel: MenuItem[] = languageTypes.map((lang) => ({
     label: lang.value.toUpperCase(),
-    template(item: any) {
+    template(item: MenuItem) {
       return (
         <div
-          className={`hover:bg-primary-color hover:text-white ${currentLocale === lang.code ? 'bg-primary-color text-white' : ''} p-2 cursor-pointer`}
+          className={`hover:bg-primary-color hover:text-white ${
+            currentLocale === lang.code ? 'bg-primary-color text-white' : ''
+          } p-2 cursor-pointer`}
           onClick={() => onLocaleChange(lang.code)}
         >
           {item.label}
@@ -236,11 +281,15 @@ const AppTopbar = () => {
 
   return (
     <div
-      className={` dark:bg-dark-950 dark:text-white  dark:border-dark-600 ${classes['layout-topbar']}`}
+      className={`dark:bg-dark-950 dark:text-white dark:border-dark-600 ${classes['layout-topbar']}`}
     >
-      <div className="flex shrink-0 items-center cursor-pointer">
+      <div className="flex shrink-0 items-center cursor-pointer gap-2">
         <div id="sidebar-opening-icon">
-          <button onClick={() => showSuperAdminSidebar()}>
+          <button
+            type="button"
+            aria-label="Toggle sidebar"
+            onClick={() => showSuperAdminSidebar()}
+          >
             <FontAwesomeIcon icon={faBars} />
           </button>
         </div>
@@ -248,7 +297,8 @@ const AppTopbar = () => {
           <AppLogo />
         </div>
       </div>
-      <div className="hidden min-w-0 items-center space-x-5 md:flex">
+
+      <div className="hidden min-w-0 items-center gap-5 md:flex">
         {shouldShow('Zone') && (
           <TextIconClickable
             icon={faMap}
@@ -256,7 +306,7 @@ const AppTopbar = () => {
             className={
               pathname === '/zone'
                 ? 'rounded bg-primary-color text-white'
-                : 'bg-transparent hover:rounded hover:bg-secondary-color dark:hover:text-black '
+                : 'bg-transparent hover:rounded hover:bg-secondary-color dark:hover:text-black'
             }
             iconStyles={{
               color: pathname === '/zone' || isDarkMode ? 'white' : 'gray',
@@ -279,43 +329,49 @@ const AppTopbar = () => {
             onClick={() => onRedirectToPage('/dispatch')}
           />
         )}
-        <a
-          href={multivendorAdminUrl}
-          className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-md border border-gray-200 px-2.5 text-sm font-medium text-gray-700 transition-colors hover:border-primary-color hover:bg-secondary-color hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-color focus-visible:ring-offset-2 dark:border-dark-600 dark:text-white dark:hover:border-primary-color dark:hover:bg-dark-600"
-          aria-label="Open Multi Vendor Admin"
-          title="Open Multi Vendor Admin"
-        >
-          <FontAwesomeIcon
-            icon={faArrowUpRightFromSquare}
-            className="h-3.5 w-3.5"
-          />
-          <span className="hidden xl:inline">Multi Vendor Admin</span>
-        </a>
+        {multivendorAdminUrl && (
+          <a
+            href={multivendorAdminUrl}
+            target={multivendorAdminUrl.startsWith('http') ? '_blank' : undefined}
+            rel={
+              multivendorAdminUrl.startsWith('http')
+                ? 'noopener noreferrer'
+                : undefined
+            }
+            className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-md border border-gray-200 px-2.5 text-sm font-medium text-gray-700 transition-colors hover:border-primary-color hover:bg-secondary-color hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-color focus-visible:ring-offset-2 dark:border-dark-600 dark:text-white dark:hover:border-primary-color dark:hover:bg-dark-600"
+            aria-label="Multi Vendor Admin"
+            title="Multi Vendor Admin"
+          >
+            <FontAwesomeIcon
+              icon={faArrowUpRightFromSquare}
+              className="h-3.5 w-3.5"
+            />
+            <span className="hidden xl:inline">Multi Vendor Admin</span>
+          </a>
+        )}
         <div className="relative z-50">
           <FontAwesomeIcon
             icon={faBell}
             className="cursor-pointer text-gray-600 dark:text-white hover:text-black"
             onClick={toggleDropdown}
-            title="Notifications" // 👈 native tooltip added here
+            title={t('Notifications')}
           />
-          {!loading &&
-            notifications?.filter((ntfn) => !ntfn.read).length > 0 && (
-              <span className="absolute text-xs top-[-4px] right-[-8px] w-4 h-4 flex justify-center items-center rounded-full bg-red-500 text-white">
-                {notifications?.filter((ntfn) => !ntfn.read).length}
-              </span>
-            )}
+          {!loading && unreadCount > 0 && (
+            <span className="absolute text-xs top-[-4px] right-[-8px] w-4 h-4 flex justify-center items-center rounded-full bg-red-500 text-white">
+              {unreadCount}
+            </span>
+          )}
 
           {isNtfnOpen && (
             <div
               ref={ntfnDropdownRef}
-              className="absolute flex select-none flex-col pb-2 top-5 right-0 mt-2 w-72 bg-white dark:bg-dark-950 shadow-xl rounded-md border dark:border-dark-600 dark:text-white"
+              className="absolute flex select-none flex-col pb-2 top-5 end-0 mt-2 w-72 bg-white dark:bg-dark-950 shadow-xl rounded-md border dark:border-dark-600 dark:text-white"
             >
               <p className="select-none text-center font-medium p-2 shadow-sm">
                 {t('Notifications')}
               </p>
 
               <ul className="flex flex-col gap-1 pt-2 overflow-y-auto max-h-[368px]">
-                {/* If loading, show skeleton loaders */}
                 {loading ? (
                   [1, 2, 3].map((_, index) => (
                     <div className="px-3" key={index}>
@@ -324,34 +380,41 @@ const AppTopbar = () => {
                   ))
                 ) : notifications.length === 0 ? (
                   <div className="flex p-2 gap-2 justify-center items-center">
-                    <li className="text-center text-gray-500 ">
+                    <li className="text-center text-gray-500">
                       No notifications yet
                     </li>
                     <FontAwesomeIcon
                       icon={faFaceFrown}
+                      className="cursor-pointer"
                       color="gray"
-                      onClick={() =>
-                        onRedirectToPage('/management/notifications')
-                      }
+                      onClick={() => {
+                        setIsNtfnOpen(false);
+                        onRedirectToPage('/management/notifications');
+                      }}
                     />
                   </div>
                 ) : (
-                  notifications?.map((notification, index) => (
+                  notifications.map((notification, index) => (
                     <Link
-                      key={index}
+                      key={notification._id ?? index}
                       className={`p-2 mx-3 rounded-md text-sm cursor-pointer ${
                         notification.read
                           ? 'text-black dark:text-white'
-                          : 'text-[#484848] dark:text-white bg-secondary-color'
-                      } hover:bg-gray-300`}
-                      href={`${notification.navigateTo}`}
+                          : 'text-[#484848] dark:text-white bg-secondary-color dark:bg-dark-600'
+                      } hover:bg-gray-300 dark:hover:bg-dark-500`}
+                      href={getSafeInternalRoute(
+                        notification.navigateTo,
+                        '/management/notifications'
+                      )}
                       onClick={() => {
-                        markAllAsRead();
+                        if (unreadCount > 0) {
+                          void markAllAsRead();
+                        }
                         setIsNtfnOpen(false);
                       }}
                     >
                       <p>{notification.body}</p>
-                      <p className="text-xs text-gray-400 ">
+                      <p className="text-xs text-gray-400">
                         {timeAgo(+notification.createdAt)}
                       </p>
                     </Link>
@@ -362,50 +425,55 @@ const AppTopbar = () => {
           )}
         </div>
 
-        <div className="hidden items-center space-x-3 md:flex">
-          <div className="flex items-center space-x-3">
+        <div className="hidden items-center gap-3 md:flex">
+          <div className="flex items-center">
             <ThemeToggle />
           </div>
           <div
-            className="flex items-center space-x-2 rounded-md p-2 hover:bg-[#d8d8d837] cursor-pointer"
-            onClick={(event) => languageMenuRef.current?.toggle(event)}
-            aria-controls="popup_menu_right"
+            className="flex items-center gap-2 rounded-md p-2 hover:bg-[#d8d8d837] cursor-pointer"
+            onClick={(event) => desktopLanguageMenuRef.current?.toggle(event)}
+            aria-controls="desktop-language-menu"
             aria-haspopup
             title="Languages"
           >
             <FontAwesomeIcon icon={faGlobe} />
 
             <Menu
-              model={model}
+              model={languageMenuModel}
               popup
-              ref={languageMenuRef}
-              id="popup_menu_right"
+              ref={desktopLanguageMenuRef}
+              id="desktop-language-menu"
               popupAlignment="right"
               className="dark:bg-dark-950 dark:border-dark-600 dark:text-white"
             />
           </div>
 
           <div
-            className="flex items-center space-x-2 rounded-md p-2 hover:bg-[#d8d8d837]"
-            onClick={(event) => menuRef.current?.toggle(event)}
-            aria-controls="popup_menu_right"
+            className="flex items-center gap-2 rounded-md p-2 hover:bg-[#d8d8d837] cursor-pointer"
+            onClick={(event) => userMenuRef.current?.toggle(event)}
+            aria-controls="user-profile-menu"
             aria-haspopup
           >
             <span className="hidden max-w-32 truncate xl:inline">
               {user?.name ?? ''}
             </span>
 
-            <Image
-              src={
-                user?.image
-                  ? user.image
-                  : 'https://upload.wikimedia.org/wikipedia/commons/8/89/Portrait_Placeholder.png'
-              }
-              alt={t('profile-img')}
-              height={32}
-              width={32}
-              className="h-8 w-8 select-none rounded-full"
-            />
+            {user?.image ? (
+              <Image
+                src={user.image}
+                alt={t('profile-img')}
+                height={32}
+                width={32}
+                className="h-8 w-8 select-none rounded-full object-cover"
+              />
+            ) : (
+              <span
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-200 text-gray-600 dark:bg-dark-600 dark:text-white"
+                aria-label={t('profile-img')}
+              >
+                <FontAwesomeIcon icon={faUser} className="h-4 w-4" />
+              </span>
+            )}
 
             <FontAwesomeIcon icon={faChevronDown} />
             <Menu
@@ -424,8 +492,8 @@ const AppTopbar = () => {
                 },
               ]}
               popup
-              ref={menuRef}
-              id="popup_menu_right"
+              ref={userMenuRef}
+              id="user-profile-menu"
               popupAlignment="right"
               className="dark:bg-dark-950 dark:border-dark-600 dark:text-white"
             />
@@ -433,53 +501,63 @@ const AppTopbar = () => {
         </div>
       </div>
 
-      <div className="flex md:hidden space-x-3">
+      <div className="flex md:hidden items-center gap-3">
         <div
           className="rounded-md p-2 hover:bg-[#d8d8d837] cursor-pointer"
-          onClick={(event) => languageMenuRef.current?.toggle(event)}
-          aria-controls="popup_menu_right"
+          onClick={(event) => mobileLanguageMenuRef.current?.toggle(event)}
+          aria-controls="mobile-language-menu"
           aria-haspopup
           title="Languages"
         >
           <FontAwesomeIcon icon={faGlobe} />
           <Menu
-            model={model}
+            model={languageMenuModel}
             popup
-            ref={languageMenuRef}
-            id="popup_menu_right"
+            ref={mobileLanguageMenuRef}
+            id="mobile-language-menu"
             popupAlignment="right"
             className="
-        [&_.p-menu-list]:max-h-72 
-        [&_.p-menu-list]:overflow-y-auto
-        [&_.p-menu-list]:scrollbar-thin
-        shadow-lg
-        dark:bg-dark-950 dark:border-dark-600 dark:text-white
-      "
+              [&_.p-menu-list]:max-h-72
+              [&_.p-menu-list]:overflow-y-auto
+              [&_.p-menu-list]:scrollbar-thin
+              shadow-lg
+              dark:bg-dark-950 dark:border-dark-600 dark:text-white
+            "
           />
         </div>
 
-        <button onClick={() => setIsMenuOpen(!isMenuOpen)}>
+        <button
+          type="button"
+          aria-label="Open menu"
+          className="p-2 rounded-md hover:bg-[#d8d8d837]"
+          onClick={() => setIsMenuOpen((prev) => !prev)}
+        >
           <FontAwesomeIcon icon={faEllipsisV} />
         </button>
       </div>
 
       {isMenuOpen && (
         <div
-          className="absolute right-4 top-8 z-50 rounded-lg bg-white dark:bg-dark-950 p-4 shadow-lg dark:border dark:border-dark-600 dark:text-white"
+          className="absolute end-4 top-12 z-50 rounded-lg bg-white dark:bg-dark-950 p-4 shadow-lg dark:border dark:border-dark-600 dark:text-white"
           ref={containerRef}
         >
-          <div className="flex w-56 max-w-[calc(100vw-4rem)] flex-col items-center space-y-4">
+          <div className="flex w-56 max-w-[calc(100vw-4rem)] flex-col items-stretch gap-3">
             {shouldShow('Notification') && (
-              <FontAwesomeIcon
+              <TextIconClickable
+                className="justify-start"
                 icon={faBell}
-                color="gray"
+                title={t('Notifications')}
+                iconStyles={{
+                  color: isDarkMode ? 'white' : 'gray',
+                }}
                 onClick={() => onRedirectToPage('/management/notifications')}
               />
             )}
             {shouldShow('Zone') && (
               <TextIconClickable
-                className="justify-between"
+                className="justify-start"
                 icon={faMap}
+                title={t('Zone')}
                 iconStyles={{
                   color: pathname === '/zone' || isDarkMode ? 'white' : 'gray',
                 }}
@@ -488,8 +566,9 @@ const AppTopbar = () => {
             )}
             {shouldShow('Dispatch') && (
               <TextIconClickable
-                className="justify-between"
+                className="justify-start"
                 icon={faTruck}
+                title={t('Dispatch')}
                 iconStyles={{
                   color:
                     pathname === '/dispatch' || isDarkMode ? 'white' : 'gray',
@@ -497,41 +576,60 @@ const AppTopbar = () => {
                 onClick={() => onRedirectToPage('/dispatch')}
               />
             )}
-            <a
-              href={multivendorAdminUrl}
-              className="inline-flex min-h-11 w-full items-center gap-3 rounded-md bg-gray-50 px-3 text-sm font-medium text-gray-800 transition-colors hover:bg-secondary-color focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-color focus-visible:ring-offset-2 dark:bg-dark-600 dark:text-white dark:hover:bg-dark-500"
-              onClick={() => setIsMenuOpen(false)}
-            >
-              <FontAwesomeIcon
-                icon={faArrowUpRightFromSquare}
-                className="h-4 w-4 shrink-0"
-              />
-              <span>Multi Vendor Admin</span>
-            </a>
+            {multivendorAdminUrl && (
+              <a
+                href={multivendorAdminUrl}
+                target={
+                  multivendorAdminUrl.startsWith('http') ? '_blank' : undefined
+                }
+                rel={
+                  multivendorAdminUrl.startsWith('http')
+                    ? 'noopener noreferrer'
+                    : undefined
+                }
+                className="inline-flex min-h-11 w-full items-center gap-3 rounded-md bg-gray-50 px-3 text-sm font-medium text-gray-800 transition-colors hover:bg-secondary-color focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-color focus-visible:ring-offset-2 dark:bg-dark-600 dark:text-white dark:hover:bg-dark-500"
+                onClick={() => setIsMenuOpen(false)}
+              >
+                <FontAwesomeIcon
+                  icon={faArrowUpRightFromSquare}
+                  className="h-4 w-4 shrink-0"
+                />
+                <span>Multi Vendor Admin</span>
+              </a>
+            )}
             <TextIconClickable
               icon={faGear}
-              className="justify-between"
-              onClick={() => router.push('/settings')}
+              title="Settings"
+              className="justify-start"
+              iconStyles={{
+                color:
+                  pathname === '/settings' || isDarkMode ? 'white' : 'gray',
+              }}
+              onClick={() => onRedirectToPage('/settings')}
             />
-            {/* <TextIconClickable className="justify-between" icon={faCog} /> */}
-            {/* <TextIconClickable className="justify-between" icon={faGlobe} /> */}
+            <div className="flex items-center justify-between px-2">
+              <ThemeToggle />
+            </div>
             <TextIconClickable
-              className="cursor-pointer"
+              className="cursor-pointer justify-start"
               icon={faRightFromBracket}
+              title={t('Logout')}
               onClick={() => {
+                setIsMenuOpen(false);
                 setLogoutModalVisible(true);
               }}
             />
           </div>
         </div>
       )}
+
       <CustomDialog
         title={t('Logout Confirmation')}
         message={t('Are you sure you want to logout?')}
         visible={isLogoutModalVisible}
         onHide={() => setLogoutModalVisible(false)}
         onConfirm={onConfirmLogout}
-        loading={false} // Set to true if you have a loading state for logout
+        loading={false}
         buttonConfig={{
           primaryButtonProp: { label: t('Yes'), icon: 'pi pi-check' },
           secondaryButtonProp: { label: t('Cancel'), icon: 'pi pi-times' },

@@ -1,10 +1,10 @@
-/* eslint-disable react-hooks/exhaustive-deps */
 'use client';
 
 // Core
 import { useContext, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { initialize, isFirebaseSupported } from '@/firebase';
-import { getToken, onMessage } from 'firebase/messaging';
+import { getToken, onMessage, Unsubscribe } from 'firebase/messaging';
 
 // Context
 import { LayoutContext } from '@/lib/context/global/layout.context';
@@ -20,7 +20,7 @@ import { IProvider, LayoutContextProps } from '@/lib/utils/interfaces';
 import { useUserContext } from '@/lib/hooks/useUser';
 import { useConfiguration } from '@/lib/hooks/useConfiguration';
 
-// GraphQl
+// GraphQL
 import { UPLOAD_TOKEN } from '@/lib/api/graphql/queries/token';
 import { useApolloClient } from '@apollo/client';
 
@@ -30,6 +30,7 @@ const Layout = ({ children }: IProvider) => {
     useContext<LayoutContextProps>(LayoutContext);
 
   // Hooks
+  const router = useRouter();
   const client = useApolloClient();
   const { user } = useUserContext();
   const {
@@ -45,10 +46,71 @@ const Layout = ({ children }: IProvider) => {
 
   // Side Effects
   useEffect(() => {
-    if (!user) return;
+    if (
+      !user?.userId ||
+      !FIREBASE_KEY ||
+      !FIREBASE_AUTH_DOMAIN ||
+      !FIREBASE_PROJECT_ID ||
+      !FIREBASE_STORAGE_BUCKET ||
+      !FIREBASE_MSG_SENDER_ID ||
+      !FIREBASE_APP_ID ||
+      !FIREBASE_MEASUREMENT_ID
+    ) {
+      return;
+    }
+
+    let isCancelled = false;
+    let unsubscribeOnMessage: Unsubscribe | undefined;
 
     const initializeFirebase = async () => {
-      if (await isFirebaseSupported()) {
+      try {
+        if (
+          typeof window === 'undefined' ||
+          typeof Notification === 'undefined' ||
+          !(await isFirebaseSupported())
+        ) {
+          return;
+        }
+
+        let serviceWorkerRegistration: ServiceWorkerRegistration | undefined;
+        if ('serviceWorker' in navigator) {
+          const swParams = new URLSearchParams({
+            apiKey: FIREBASE_KEY,
+            authDomain: FIREBASE_AUTH_DOMAIN,
+            projectId: FIREBASE_PROJECT_ID,
+            storageBucket: FIREBASE_STORAGE_BUCKET,
+            messagingSenderId: FIREBASE_MSG_SENDER_ID,
+            appId: FIREBASE_APP_ID,
+            measurementId: FIREBASE_MEASUREMENT_ID,
+          });
+
+          serviceWorkerRegistration = await navigator.serviceWorker.register(
+            `/firebase-messaging-sw.js?${swParams.toString()}`
+          );
+
+          const activeWorker =
+            serviceWorkerRegistration.active ||
+            serviceWorkerRegistration.waiting ||
+            serviceWorkerRegistration.installing;
+
+          if (activeWorker) {
+            activeWorker.postMessage({
+              type: 'INIT_FIREBASE',
+              config: {
+                apiKey: FIREBASE_KEY,
+                authDomain: FIREBASE_AUTH_DOMAIN,
+                projectId: FIREBASE_PROJECT_ID,
+                storageBucket: FIREBASE_STORAGE_BUCKET,
+                messagingSenderId: FIREBASE_MSG_SENDER_ID,
+                appId: FIREBASE_APP_ID,
+                measurementId: FIREBASE_MEASUREMENT_ID,
+              },
+            });
+          }
+        }
+
+        if (isCancelled) return;
+
         const messaging = initialize({
           FIREBASE_AUTH_DOMAIN,
           FIREBASE_KEY,
@@ -59,64 +121,79 @@ const Layout = ({ children }: IProvider) => {
           FIREBASE_MEASUREMENT_ID,
         });
 
-        if (!messaging) {
-          console.error('🔥 Firebase Messaging failed to initialize.');
-          return;
-        }
+        if (!messaging || isCancelled) return;
 
-        // Request Notification Permission
-        const permission = await Notification.requestPermission();
-        if (permission !== 'granted') {
-          console.warn('🚨 Notification permission denied!');
-          return;
-        }
+        const permission =
+          Notification.permission === 'granted'
+            ? 'granted'
+            : await Notification.requestPermission();
 
-        // Retrieve the token
-        getToken(messaging, { vapidKey: FIREBASE_VAPID_KEY })
-          .then((token) => {
-            if (!token) {
-              console.warn('🚨 No push token received');
-              return;
-            }
+        if (permission !== 'granted' || isCancelled) return;
 
+        if (FIREBASE_VAPID_KEY) {
+          const token = await getToken(messaging, {
+            vapidKey: FIREBASE_VAPID_KEY,
+            ...(serviceWorkerRegistration ? { serviceWorkerRegistration } : {}),
+          });
+
+          if (token && !isCancelled) {
             localStorage.setItem('messaging-token', token);
 
-            client
-              .mutate({
-                mutation: UPLOAD_TOKEN,
-                variables: { id: user?.userId, pushToken: token },
-              })
-              .catch((error) => console.error('🔥 Upload token error:', error));
-          })
-          .catch((err) => console.error('❌ getToken error:', err));
+            await client.mutate({
+              mutation: UPLOAD_TOKEN,
+              variables: { id: user.userId, pushToken: token },
+            });
+          }
+        }
 
-        // Handle foreground notifications
-        onMessage(messaging, (payload) => {
-          if (!payload.notification) return;
-          const { title, body } = payload.notification;
+        if (isCancelled) return;
+
+        unsubscribeOnMessage = onMessage(messaging, (payload) => {
+          const title = payload.notification?.title || payload.data?.title;
+          const body = payload.notification?.body || payload.data?.body;
+          if (!title && !body) return;
 
           const notification = new Notification(title ?? '', {
             body,
+            icon: '/favicon.png',
           });
 
+          const rawRedirect = payload.data?.redirectUrl || '/home';
+          const safeRedirect =
+            typeof rawRedirect === 'string' && rawRedirect.startsWith('/')
+              ? rawRedirect
+              : '/home';
+
           notification.onclick = () => {
-            window.open('https://multivendor-admin.ninjascode.com/dashboard');
+            notification.close();
+            window.focus();
+            router.push(safeRedirect);
           };
         });
+      } catch {
+        // Ignore initialization or push registration errors when backend/config is unavailable
       }
     };
 
     initializeFirebase();
-  }, [user]);
 
-  useEffect(() => {
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .register('/firebase-messaging-sw.js')
-        .then(() => undefined)
-        .catch((err) => console.error('❌ Service Worker Error:', err));
-    }
-  }, []);
+    return () => {
+      isCancelled = true;
+      unsubscribeOnMessage?.();
+    };
+  }, [
+    user?.userId,
+    FIREBASE_AUTH_DOMAIN,
+    FIREBASE_KEY,
+    FIREBASE_PROJECT_ID,
+    FIREBASE_STORAGE_BUCKET,
+    FIREBASE_MSG_SENDER_ID,
+    FIREBASE_APP_ID,
+    FIREBASE_MEASUREMENT_ID,
+    FIREBASE_VAPID_KEY,
+    client,
+    router,
+  ]);
 
   return (
     <div className="layout-main bg-white dark:bg-dark-950 dark:text-white">
@@ -124,7 +201,7 @@ const Layout = ({ children }: IProvider) => {
         <AppTopbar />
       </div>
       <div className="layout-main-container">
-        <div className="relative left-0 z-50">
+        <div className="relative start-0 z-50">
           <SuperAdminSidebar />
         </div>
         <div

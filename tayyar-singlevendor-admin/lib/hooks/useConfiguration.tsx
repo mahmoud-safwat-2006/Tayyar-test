@@ -1,16 +1,26 @@
-/* eslint-disable no-unused-vars */
 'use client';
 
 // Core
 import { useContext } from 'react';
+import { Libraries } from '@react-google-maps/api';
 
 // Context
-import { IConfiguration, IConfigurationContext } from '@/lib/utils/interfaces';
-
-// Interface
 import { ConfigurationContext } from '@/lib/context/global/configuration.context';
 
-import { Libraries } from '@react-google-maps/api';
+// Interface
+import { IConfiguration, IConfigurationContext } from '@/lib/utils/interfaces';
+
+const GOOGLE_MAPS_LIBRARIES: Libraries = [
+  'places',
+  'drawing',
+  'geometry',
+  'visualization',
+];
+
+function normalizeEndpoint(rawUrl: string | undefined, fallback: string): string {
+  const value = (rawUrl || fallback).trim();
+  return value.endsWith('/') ? value : `${value}/`;
+}
 
 export const useConfiguration = () => {
   const data: IConfigurationContext | undefined =
@@ -18,6 +28,15 @@ export const useConfiguration = () => {
 
   const configuration: IConfiguration | undefined = data?.configuration;
   const loading = data?.loading;
+
+  const SERVER_URL = normalizeEndpoint(
+    process.env.NEXT_PUBLIC_SERVER_URL,
+    'http://localhost:8001/'
+  );
+  const WS_SERVER_URL = normalizeEndpoint(
+    process.env.NEXT_PUBLIC_WS_SERVER_URL,
+    'ws://localhost:8001/'
+  );
 
   const GOOGLE_CLIENT_ID = configuration?.webClientID;
   const GOOGLE_CLIENT_ID_ANDRIOD = configuration?.androidClientID;
@@ -29,12 +48,11 @@ export const useConfiguration = () => {
   const PAYPAL_SECRET = configuration?.clientSecret;
   const PAYPAL_SANDBOX = configuration?.sandbox;
   const GOOGLE_MAPS_KEY =
-    process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY || configuration?.googleApiKey;
+    process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ||
+    process.env.NEXT_PUBLIC_GOOGLE_MAPS_KEY ||
+    configuration?.googleApiKey;
   const AMPLITUDE_API_KEY_WEB = configuration?.webAmplitudeApiKey;
   const AMPLITUDE_API_KEY_APP = configuration?.appAmplitudeApiKey;
-  const LIBRARIES = 'places,drawing,geometry,visualization'.split(
-    ','
-  ) as Libraries;
   const COLORS = {
     GOOGLE: configuration?.googleColor,
   };
@@ -42,7 +60,9 @@ export const useConfiguration = () => {
   const SKIP_EMAIL_VERIFICATION = configuration?.skipEmailVerification;
   const SKIP_MOBILE_VERIFICATION = configuration?.skipMobileVerification;
   const SKIP_WHATSAPP_OTP = configuration?.skipWhatsAppOTP;
-  const CURRENT_SYMBOL = configuration?.currencySymbol;
+  const CURRENCY_CODE = configuration?.currency || 'EGP';
+  const CURRENCY_SYMBOL = configuration?.currencySymbol || 'EGP';
+  const CURRENT_SYMBOL = CURRENCY_SYMBOL;
   const EMAIL_NAME = configuration?.emailName;
   const EMAIL = configuration?.email;
   const PASSWORD = configuration?.password;
@@ -73,8 +93,6 @@ export const useConfiguration = () => {
   const APP_TERMS = configuration?.termsAndConditions;
   const APP_PRIVACY = configuration?.privacyPolicy;
   const APP_TEST_OTP = configuration?.testOtp;
-  const CURRENCY_CODE = configuration?.currency;
-  const CURRENCY_SYMBOL = configuration?.currency;
   const ISPAID_VERSION = configuration?.isPaidVersion;
   const IS_MULTIVENDOR = configuration?.isMultiVendor;
   const IS_FETCHING_CONFIGURATION = loading;
@@ -82,8 +100,8 @@ export const useConfiguration = () => {
   const IS_APP_LAUNCHED = configuration?.isAppLaunched;
 
   return {
-    SERVER_URL: process.env.NEXT_PUBLIC_SERVER_URL,
-    WS_SERVER_URL: process.env.NEXT_PUBLIC_WS_SERVER_URL,
+    SERVER_URL,
+    WS_SERVER_URL,
     SINGLE_VENDOR_WEB_URL: process.env.NEXT_PUBLIC_SINGLE_VENDOR_WEB_URL,
     COLORS,
     IS_FETCHING_CONFIGURATION,
@@ -126,7 +144,7 @@ export const useConfiguration = () => {
 
     // GOOGLE MAPS
     GOOGLE_MAPS_KEY,
-    LIBRARIES,
+    LIBRARIES: GOOGLE_MAPS_LIBRARIES,
 
     // CLOUDINARY
     CLOUDINARY_UPLOAD_URL,
@@ -157,7 +175,7 @@ export const useConfiguration = () => {
     SKIP_EMAIL_VERIFICATION,
     SKIP_MOBILE_VERIFICATION,
 
-    //CURRENCY
+    // CURRENCY
     CURRENCY_CODE,
     CURRENCY_SYMBOL,
     CURRENT_SYMBOL,
@@ -172,7 +190,7 @@ export const useConfiguration = () => {
     // VENDOR TYPE
     IS_MULTIVENDOR,
 
-    //GENERAL
-    IS_APP_LAUNCHED
+    // GENERAL
+    IS_APP_LAUNCHED,
   };
 };

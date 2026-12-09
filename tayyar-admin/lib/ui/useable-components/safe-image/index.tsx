@@ -1,6 +1,13 @@
 import NextImage, { ImageProps } from 'next/image';
 
-const DIRECT_IMAGE_HOSTS = new Set(['assets.tayyar.com']);
+const DIRECT_IMAGE_HOSTS = new Set(
+  [
+    process.env.NEXT_PUBLIC_MEDIA_HOSTNAME,
+    ...(process.env.NEXT_PUBLIC_DIRECT_IMAGE_HOSTS?.split(',') ?? []),
+  ]
+    .map((host) => host?.trim())
+    .filter((host): host is string => Boolean(host))
+);
 
 function shouldBypassOptimization(src: ImageProps['src']) {
   if (typeof src !== 'string') return false;
@@ -15,10 +22,17 @@ function shouldBypassOptimization(src: ImageProps['src']) {
 }
 
 export default function Image(props: ImageProps) {
+  const safeSrc =
+    typeof props.src === 'string' && props.src.trim() === ''
+      ? '/favicon.png'
+      : props.src;
+
   return (
     <NextImage
       {...props}
-      unoptimized={props.unoptimized ?? shouldBypassOptimization(props.src)}
+      src={safeSrc}
+      alt={props.alt || 'Tayyar image'}
+      unoptimized={props.unoptimized ?? shouldBypassOptimization(safeSrc)}
     />
   );
 }

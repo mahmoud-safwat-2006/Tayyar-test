@@ -1,5 +1,5 @@
 {
-  "name": "tayyar-frontend",
+  "name": "tayyar-singlevendor-admin",
   "version": "0.1.0",
   "private": true,
   "engines": {
@@ -8,10 +8,11 @@
     "yarn": "Please use npm instead."
   },
   "scripts": {
-    "dev": "cross-env NODE_OPTIONS='--inspect' next dev",
+    "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "typecheck": "tsc --noEmit",
     "prettier": "prettier --write .",
     "prepare": "husky",
     "cy:open": "cypress open",

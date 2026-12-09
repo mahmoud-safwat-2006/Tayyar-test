@@ -1,3 +1,5 @@
+'use client';
+
 import {
   GET_DASHBOARD_ORDERS_BY_TYPE,
   GET_DASHBOARD_SALES_BY_TYPE,
@@ -10,14 +12,10 @@ import {
   IDashboardSalesByTypeResponseGraphQL,
   IQueryResult,
 } from '@/lib/utils/interfaces';
-import { useTranslations } from 'next-intl';
 import React, { useMemo } from 'react';
 
 export default function StatesTable() {
-  // Hooks
-  const t = useTranslations();
-
-  // Context
+  // Configuration
   const { CURRENCY_CODE } = useConfiguration();
 
   const { data, loading } = useQueryGQL(GET_DASHBOARD_ORDERS_BY_TYPE, {
@@ -54,15 +52,15 @@ export default function StatesTable() {
     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 gap-3 p-3">
       <DashboardStatsTable
         loading={loading}
-        title={t('Orders')}
+        title="Orders"
         data={dashboardOrdersByType ?? []}
-        amountConfig={{ format: 'number', currency: CURRENCY_CODE ?? 'USD' }}
+        amountConfig={{ format: 'number', currency: CURRENCY_CODE || 'EGP' }}
       />
       <DashboardStatsTable
         loading={salesLoading}
-        title={t('Sales')}
+        title="Sales"
         data={dashboardSalesByType ?? []}
-        amountConfig={{ format: 'currency', currency: CURRENCY_CODE ?? 'USD' }}
+        amountConfig={{ format: 'currency', currency: CURRENCY_CODE || 'EGP' }}
       />
     </div>
   );

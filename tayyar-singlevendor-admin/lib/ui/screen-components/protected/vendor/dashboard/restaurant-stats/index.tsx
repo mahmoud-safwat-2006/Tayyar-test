@@ -1,18 +1,21 @@
-import { useContext, useMemo } from 'react';
-// Component
-import { GET_VENDOR_DASHBOARD_STATS_CARD_DETAILS } from '@/lib/api/graphql/queries/dashboard';
-import StatsCard from '@/lib/ui/useable-components/stats-card';
+'use client';
 
-// Hooks
+import { useContext, useMemo } from 'react';
+
+// GraphQL & Hooks & Context
+import { GET_VENDOR_DASHBOARD_STATS_CARD_DETAILS } from '@/lib/api/graphql/queries/dashboard';
 import { useQueryGQL } from '@/lib/hooks/useQueryQL';
 import { useConfiguration } from '@/lib/hooks/useConfiguration';
+import { VendorLayoutContext } from '@/lib/context/vendor/layout-vendor.context';
+import { useTranslations } from 'next-intl';
 
-// Interface & Types
+// Interfaces & Components
 import {
   IDashboardOrderStatsComponentsProps,
   IQueryResult,
   IVendorDashboardStatsCardDetailsResponseGraphQL,
 } from '@/lib/utils/interfaces';
+import StatsCard from '@/lib/ui/useable-components/stats-card';
 
 // Icons
 import {
@@ -20,10 +23,6 @@ import {
   faShop,
   faTruck,
 } from '@fortawesome/free-solid-svg-icons';
-
-// Context
-import { VendorLayoutContext } from '@/lib/context/vendor/layout-vendor.context';
-import { useTranslations } from 'next-intl';
 
 export default function RestaurantStats({
   dateFilter,
@@ -41,11 +40,12 @@ export default function RestaurantStats({
     GET_VENDOR_DASHBOARD_STATS_CARD_DETAILS,
     {
       vendorId,
-      dateKeyword: dateFilter.dateKeyword,
+      dateKeyword: dateFilter?.dateKeyword,
       starting_date: dateFilter?.startDate,
       ending_date: dateFilter?.endDate,
     },
     {
+      enabled: Boolean(vendorId),
       fetchPolicy: 'network-only',
       debounceMs: 300,
     }
@@ -66,6 +66,8 @@ export default function RestaurantStats({
     };
   }, [data]);
 
+  const currency = CURRENCY_CODE || 'EGP';
+
   return (
     <div className="grid grid-cols-1 items-center gap-6 p-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
       <StatsCard
@@ -74,7 +76,7 @@ export default function RestaurantStats({
         icon={faShop}
         route=""
         loading={loading}
-        amountConfig={{ format: 'number', currency: 'USD' }}
+        amountConfig={{ format: 'number', currency }}
       />
 
       <StatsCard
@@ -83,7 +85,7 @@ export default function RestaurantStats({
         icon={faShop}
         route=""
         loading={loading}
-        amountConfig={{ format: 'currency', currency: CURRENCY_CODE ?? 'USD' }}
+        amountConfig={{ format: 'currency', currency }}
       />
 
       <StatsCard
@@ -92,7 +94,7 @@ export default function RestaurantStats({
         icon={faShoppingCart}
         route=""
         loading={loading}
-        amountConfig={{ format: 'number', currency: 'USD' }}
+        amountConfig={{ format: 'number', currency }}
       />
 
       <StatsCard
@@ -101,7 +103,7 @@ export default function RestaurantStats({
         icon={faTruck}
         route=""
         loading={loading}
-        amountConfig={{ format: 'number', currency: 'USD' }}
+        amountConfig={{ format: 'number', currency }}
       />
     </div>
   );

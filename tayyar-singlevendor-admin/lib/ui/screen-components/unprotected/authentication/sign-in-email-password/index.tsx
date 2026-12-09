@@ -2,6 +2,8 @@
 
 // Core
 import { useContext } from 'react';
+import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 
 // Formik
 import { Form, Formik } from 'formik';
@@ -19,9 +21,12 @@ import CustomPasswordTextField from '@/lib/ui/useable-components/password-input-
 
 // Constants
 import { APP_NAME, SignInErrors } from '@/lib/utils/constants';
+import { DEFAULT_ROUTES } from '@/lib/utils/constants/routes';
 
 // Methods
 import { onErrorMessageMatcher } from '@/lib/utils/methods/error';
+import { onUseLocalStorage } from '@/lib/utils/methods';
+import { setAuthTokens } from '@/lib/utils/methods/auth';
 
 // Icons
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -36,27 +41,23 @@ import { ToastContext } from '@/lib/context/global/toast.context';
 import { ApolloError, useMutation } from '@apollo/client';
 
 // Schema
-import { onUseLocalStorage } from '@/lib/utils/methods';
-import { setAuthTokens } from '@/lib/utils/methods/auth';
 import { SignInSchema } from '@/lib/utils/schema';
-import { useRouter } from 'next/navigation';
+
+// Hooks
 import { useUserContext } from '@/lib/hooks/useUser';
-import { DEFAULT_ROUTES } from '@/lib/utils/constants/routes';
 
 const initialValues: ISignInForm = {
-  email:
-    process.env.NEXT_PUBLIC_SINGLE_VENDOR_ADMIN_DEMO_EMAIL ??
-    (process.env.NODE_ENV !== 'production' ? 'admin@fastfresh.com' : ''),
-  password:
-    process.env.NEXT_PUBLIC_SINGLE_VENDOR_ADMIN_DEMO_PASSWORD ??
-    (process.env.NODE_ENV !== 'production' ? 'Admin@12345' : ''),
+  email: '',
+  password: '',
 };
 
 const multivendorAdminUrl =
-  process.env.NEXT_PUBLIC_MULTIVENDOR_ADMIN_URL ??
-  'https://multivendor-admin-backup.netlify.app';
+  process.env.NEXT_PUBLIC_MULTIVENDOR_ADMIN_URL?.trim() || '';
 
 export default function LoginEmailPasswordMain() {
+  // Translations
+  const t = useTranslations();
+
   // Context
   const { showToast } = useContext(ToastContext);
 
@@ -65,20 +66,7 @@ export default function LoginEmailPasswordMain() {
   const { refreshUserSession } = useUserContext();
 
   // API
-  const [onLogin, { loading }] = useMutation(OWNER_LOGIN, {
-    onError,
-  });
-  function onError({ graphQLErrors, networkError }: ApolloError) {
-    showToast({
-      type: 'error',
-      title: 'Login',
-      message:
-        graphQLErrors[0]?.message ??
-        networkError?.message ??
-        `Something went wrong. Please try again`,
-      sticky: true,
-    });
-  }
+  const [onLogin, { loading }] = useMutation(OWNER_LOGIN);
 
   // Handler
   const onSubmitHandler = async (data: ISignInForm) => {
@@ -88,23 +76,42 @@ export default function LoginEmailPasswordMain() {
           ...data,
         },
       });
+
       const ownerLogin = response.data?.ownerLogin;
-      if (!ownerLogin) throw new Error('Unable to load session');
+      if (!ownerLogin) {
+        throw new Error(t('Login Failed'));
+      }
+
       onUseLocalStorage('save', `user-${APP_NAME}`, JSON.stringify(ownerLogin));
       setAuthTokens(ownerLogin);
+
       const verifiedUser = await refreshUserSession(ownerLogin);
-      if (!verifiedUser) throw new Error('Unable to verify session');
-      router.replace(DEFAULT_ROUTES[verifiedUser.userType]);
+      if (!verifiedUser) {
+        throw new Error(t('Login Failed'));
+      }
+
+      router.replace(DEFAULT_ROUTES[verifiedUser.userType] ?? '/');
       showToast({
         type: 'success',
-        title: 'Login',
-        message: 'User has been logged in successfully.',
+        title: t('Login'),
+        message: t('User has been logged in successfully'),
       });
     } catch (err) {
+      let message = t('Login Failed');
+
+      if (err instanceof ApolloError) {
+        message =
+          err.graphQLErrors[0]?.message ??
+          err.networkError?.message ??
+          t('Login Failed');
+      } else if (err instanceof Error && err.message) {
+        message = err.message;
+      }
+
       showToast({
         type: 'error',
-        title: 'Login',
-        message: 'Login Failed',
+        title: t('Login'),
+        message,
         sticky: true,
       });
     }
@@ -113,29 +120,33 @@ export default function LoginEmailPasswordMain() {
   return (
     <div className="flex h-full w-screen items-center justify-center bg-white dark:bg-dark-950">
       <div className="w-full md:w-1/2 lg:w-[30%]">
-        <Card className="dark:bg-dark-900 border dark:border-dark-600">
-          <div className="flex flex-col gap-2 ">
+        <Card className="border dark:border-dark-600 dark:bg-dark-900">
+          <div className="flex flex-col gap-2">
             <div className="mb-2 flex flex-col items-center gap-y-[0.5rem] p-2">
               <span className="font-inter text-center text-3xl font-semibold dark:text-white">
-                Login to your account
+                {t('Login to your account')}
               </span>
               <span className="font-inter text-center text-base font-normal text-[#667085] dark:bg-dark-900 dark:text-white">
-                Welcome back! Please enter your details.
+                {t('Welcome back! Please enter your details')}
               </span>
             </div>
 
-            <a
-              href={multivendorAdminUrl}
-              className="mb-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border border-gray-200 px-3 text-sm font-medium text-gray-700 transition-colors hover:border-primary-color hover:bg-secondary-color hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-color focus-visible:ring-offset-2 dark:border-dark-600 dark:text-white dark:hover:border-primary-color dark:hover:bg-dark-600"
-              aria-label="Open Multi Vendor Admin"
-              title="Open Multi Vendor Admin"
-            >
-              <FontAwesomeIcon
-                icon={faArrowUpRightFromSquare}
-                className="h-3.5 w-3.5"
-              />
-              <span>Multi Vendor Admin</span>
-            </a>
+            {multivendorAdminUrl && (
+              <a
+                href={multivendorAdminUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mb-2 inline-flex h-10 w-full items-center justify-center gap-2 rounded-md border border-gray-200 px-3 text-sm font-medium text-gray-700 transition-colors hover:border-primary-color hover:bg-secondary-color hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-color focus-visible:ring-offset-2 dark:border-dark-600 dark:text-white dark:hover:border-primary-color dark:hover:bg-dark-600"
+                aria-label="Multi Vendor Admin"
+                title="Multi Vendor Admin"
+              >
+                <FontAwesomeIcon
+                  icon={faArrowUpRightFromSquare}
+                  className="h-3.5 w-3.5"
+                />
+                <span>Multi Vendor Admin</span>
+              </a>
+            )}
 
             <div>
               <Formik
@@ -149,10 +160,10 @@ export default function LoginEmailPasswordMain() {
                     <Form>
                       <div className="mb-2">
                         <CustomIconTextField
-                          placeholder="Email"
+                          placeholder={t('Email')}
                           name="email"
                           type="email"
-                          maxLength={35}
+                          maxLength={100}
                           value={values.email}
                           iconProperties={{
                             icon: faEnvelope,
@@ -178,9 +189,9 @@ export default function LoginEmailPasswordMain() {
                       <div className="mb-2">
                         <CustomPasswordTextField
                           className="h-[2.4rem] w-full"
-                          placeholder="Password"
+                          placeholder={t('Password')}
                           name="password"
-                          maxLength={20}
+                          maxLength={64}
                           showLabel={false}
                           value={values.password}
                           onChange={handleChange}
@@ -198,8 +209,8 @@ export default function LoginEmailPasswordMain() {
                       </div>
 
                       <CustomButton
-                        className="hover-border-black h-10 w-full border border-black dark:border-dark-600 bg-[#18181B] px-32 text-white hover:bg-white hover:text-black"
-                        label="Login"
+                        className="hover-border-black h-10 w-full border border-black bg-[#18181B] px-32 text-white hover:bg-white hover:text-black dark:border-dark-600"
+                        label={t('Login')}
                         type="submit"
                         loading={loading}
                       />

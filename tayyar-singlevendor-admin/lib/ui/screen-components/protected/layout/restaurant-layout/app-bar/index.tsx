@@ -1,6 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-
 'use client';
 
 // Core
@@ -18,25 +15,22 @@ import Image from 'next/image';
 // Icons
 import {
   faBars,
-  faBell,
   faChevronDown,
-  faCog,
   faEllipsisV,
   faGlobe,
-  faMap,
   faRightFromBracket,
-  faTruck,
+  faUser,
 } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 
 // UI Components
 import TextIconClickable from '@/lib/ui/useable-components/text-icon-clickable';
 import CustomDialog from '@/lib/ui/useable-components/delete-dialog';
+import ThemeToggle from '@/lib/ui/useable-components/theme-button';
 
-// Prime React
+// PrimeReact
 import { Menu } from 'primereact/menu';
-
-// Icons
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
+import { MenuItem } from 'primereact/menuitem';
 
 // Layout
 import { LayoutContext } from '@/lib/context/global/layout.context';
@@ -49,26 +43,25 @@ import {
   IRestaurantByIdResponse,
   LayoutContextProps,
 } from '@/lib/utils/interfaces';
+import { TLocale } from '@/lib/utils/types/locale';
 
 // Constants
-import {
-  languageTypes,
-} from '@/lib/utils/constants';
+import { languageTypes } from '@/lib/utils/constants';
 
 // Methods
 import { onUseLocalStorage } from '@/lib/utils/methods';
+import { setUserLocale } from '@/lib/utils/methods/locale';
+import { clearStoredSessionState } from '@/lib/utils/methods/auth';
+import { clearMetricsData } from '@/lib/utils/methods/security';
 
 // Styles
 import classes from './app-bar.module.css';
 import { AppLogo } from '@/lib/utils/assets/svgs/logo';
+import { useLocale, useTranslations } from 'next-intl';
+
+// GraphQL
 import { useApolloClient, useQuery } from '@apollo/client';
 import { GET_RESTAURANT_PROFILE } from '@/lib/api/graphql';
-import { useLocale, useTranslations } from 'next-intl';
-import { TLocale } from '@/lib/utils/types/locale';
-import { setUserLocale } from '@/lib/utils/methods/locale';
-import ThemeToggle from '@/lib/ui/useable-components/theme-button';
-import { clearStoredSessionState } from '@/lib/utils/methods/auth';
-import { clearMetricsData } from '@/lib/utils/methods/security';
 import { OWNER_LOGOUT } from '@/lib/api/graphql/mutations/authentication';
 
 const AppTopbar = () => {
@@ -84,8 +77,7 @@ const AppTopbar = () => {
 
   // States
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [isLogoutModalVisible, setLogoutModalVisible] = useState(false); // New state for the modal
-  const [restaurantName, setRestaurantName] = useState('');
+  const [isLogoutModalVisible, setLogoutModalVisible] = useState(false);
 
   // Queries
   const { data: restaurantData } = useQuery<
@@ -95,17 +87,22 @@ const AppTopbar = () => {
     variables: {
       id: restaurantId ?? '',
     },
+    skip: !restaurantId,
   });
 
-  // Ref
+  // Refs
   const containerRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<Menu>(null);
-  const languageMenuRef = useRef<Menu>(null);
+  const userMenuRef = useRef<Menu>(null);
+  const desktopLanguageMenuRef = useRef<Menu>(null);
+  const mobileLanguageMenuRef = useRef<Menu>(null);
 
   // Context
   const { showRestaurantSidebar } =
     useContext<LayoutContextProps>(LayoutContext);
   const { user, setUser } = useUserContext();
+
+  const displayName = user?.name || restaurantData?.restaurant?.name || '';
+  const avatarSrc = user?.image || restaurantData?.restaurant?.image || '';
 
   // Handlers
   const onDevicePixelRatioChange = useCallback(() => {
@@ -114,39 +111,49 @@ const AppTopbar = () => {
   }, [showRestaurantSidebar]);
 
   const handleClickOutside = (event: MouseEvent) => {
-    // Check if the clicked target is outside the container
     if (
       containerRef.current &&
       !containerRef.current.contains(event.target as Node)
     ) {
       setIsMenuOpen(false);
-      // Close the container or handle the click outside
     }
   };
 
   const onConfirmLogout = async () => {
-    await apolloClient.mutate({ mutation: OWNER_LOGOUT }).catch(() => undefined);
-    setUser(null);
-    clearStoredSessionState();
-    clearMetricsData();
-    await apolloClient.clearStore();
-    router.replace('/authentication/login');
+    try {
+      await apolloClient
+        .mutate({ mutation: OWNER_LOGOUT })
+        .catch(() => undefined);
+      setUser(null);
+      clearStoredSessionState();
+      clearMetricsData();
+      await apolloClient.clearStore();
+    } catch {
+      // Proceed with redirect even if Apollo store clear rejects
+    } finally {
+      setLogoutModalVisible(false);
+      router.replace('/authentication/login');
+    }
   };
 
-  function onLocaleChange(value: string) {
-    const locale = value as TLocale;
+  const onLocaleChange = (value: string) => {
+    const locale: TLocale = value === 'ar' ? 'ar' : 'en';
     startTransition(() => {
-      setUserLocale(locale);
+      void setUserLocale(locale).then(() => {
+        router.refresh();
+      });
     });
-  }
+  };
 
-  // Language Modal
-  const model = languageTypes.map((lang) => ({
+  // Language Menu Model
+  const languageMenuModel: MenuItem[] = languageTypes.map((lang) => ({
     label: lang.value.toUpperCase(),
-    template(item: any) {
+    template(item: MenuItem) {
       return (
         <div
-          className={`hover:bg-primary-color hover:text-white ${currentLocale === lang.code ? 'bg-primary-color text-white' : ''} p-2 cursor-pointer`}
+          className={`hover:bg-primary-color hover:text-white ${
+            currentLocale === lang.code ? 'bg-primary-color text-white' : ''
+          } p-2 cursor-pointer`}
           onClick={() => onLocaleChange(lang.code)}
         >
           {item.label}
@@ -160,33 +167,31 @@ const AppTopbar = () => {
 
   // Use Effects
   useEffect(() => {
-    // Listening to mouse down event
     document.addEventListener('mousedown', handleClickOutside);
-
-    // Listen to window resize events
     window.addEventListener('resize', onDevicePixelRatioChange);
 
     return () => {
-      // Cleanup listener on component unmount
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('resize', onDevicePixelRatioChange);
     };
   }, [onDevicePixelRatioChange]);
 
   const onRedirectToPage = (_route: string) => {
+    setIsMenuOpen(false);
     router.push(_route);
   };
 
-  useEffect(() => {
-    if (restaurantData?.restaurant?.name) {
-      setRestaurantName(restaurantData?.restaurant?.name);
-    }
-  }, [restaurantData?.restaurant?.name]);
   return (
-    <div className={`dark:bg-dark-950 dark:text-white  dark:border-dark-600 ${classes['layout-topbar']}`}>
-      <div className="flex items-center cursor-pointer">
+    <div
+      className={`dark:bg-dark-950 dark:text-white dark:border-dark-600 ${classes['layout-topbar']}`}
+    >
+      <div className="flex items-center cursor-pointer gap-2">
         <div id="sidebar-opening-icon">
-          <button onClick={() => showRestaurantSidebar()}>
+          <button
+            type="button"
+            aria-label="Toggle sidebar"
+            onClick={() => showRestaurantSidebar()}
+          >
             <FontAwesomeIcon icon={faBars} />
           </button>
         </div>
@@ -194,56 +199,60 @@ const AppTopbar = () => {
           <AppLogo />
         </div>
       </div>
-      <div className="hidden items-center space-x-1 md:flex">
-         <div className="flex items-center space-x-3">
+
+      <div className="hidden items-center gap-2 md:flex">
+        <div className="flex items-center">
           <ThemeToggle />
         </div>
         <div
-          className="flex items-center space-x-2 rounded-md p-2 hover:bg-[#d8d8d837] cursor-pointer"
-          onClick={(event) => languageMenuRef.current?.toggle(event)}
-          aria-controls="popup_menu_right"
+          className="flex items-center gap-2 rounded-md p-2 hover:bg-[#d8d8d837] cursor-pointer"
+          onClick={(event) => desktopLanguageMenuRef.current?.toggle(event)}
+          aria-controls="restaurant-desktop-language-menu"
           aria-haspopup
           title="Languages"
         >
           <FontAwesomeIcon icon={faGlobe} />
 
           <Menu
-            model={model}
+            model={languageMenuModel}
             popup
-            ref={languageMenuRef}
-            id="popup_menu_right"
+            ref={desktopLanguageMenuRef}
+            id="restaurant-desktop-language-menu"
             popupAlignment="right"
             className="
-        [&_.p-menu-list]:max-h-72 
-        [&_.p-menu-list]:overflow-y-auto
-        [&_.p-menu-list]:scrollbar-thin
-        shadow-lg
-      "
+              [&_.p-menu-list]:max-h-72
+              [&_.p-menu-list]:overflow-y-auto
+              [&_.p-menu-list]:scrollbar-thin
+              shadow-lg
+              dark:bg-dark-950 dark:border-dark-600 dark:text-white
+            "
           />
         </div>
+
         <div
-          className="flex items-center space-x-2 rounded-md p-2 hover:bg-[#d8d8d837]"
-          onClick={(event) => menuRef.current?.toggle(event)}
-          aria-controls="popup_menu_right"
+          className="flex items-center gap-2 rounded-md p-2 hover:bg-[#d8d8d837] cursor-pointer"
+          onClick={(event) => userMenuRef.current?.toggle(event)}
+          aria-controls="restaurant-user-profile-menu"
           aria-haspopup
         >
-          <span>
-            {user?.name ? user?.name : restaurantName ? restaurantName : ''}
-          </span>
+          <span className="max-w-36 truncate">{displayName}</span>
 
-          <Image
-            src={
-              user?.image
-                ? user.image
-                : restaurantData?.restaurant?.image
-                  ? restaurantData?.restaurant?.image
-                  : 'https://upload.wikimedia.org/wikipedia/commons/8/89/Portrait_Placeholder.png'
-            }
-            alt="profile-img"
-            height={32}
-            width={32}
-            className="h-8 w-8 select-none rounded-full"
-          />
+          {avatarSrc ? (
+            <Image
+              src={avatarSrc}
+              alt={t('profile-img')}
+              height={32}
+              width={32}
+              className="h-8 w-8 select-none rounded-full object-cover"
+            />
+          ) : (
+            <span
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-200 text-gray-600 dark:bg-dark-600 dark:text-white"
+              aria-label={t('profile-img')}
+            >
+              <FontAwesomeIcon icon={faUser} className="h-4 w-4" />
+            </span>
+          )}
           <FontAwesomeIcon icon={faChevronDown} />
           <Menu
             model={[
@@ -255,56 +264,97 @@ const AppTopbar = () => {
               },
             ]}
             popup
-            ref={menuRef}
-            id="popup_menu_right"
+            ref={userMenuRef}
+            id="restaurant-user-profile-menu"
             popupAlignment="right"
+            className="dark:bg-dark-950 dark:border-dark-600 dark:text-white"
           />
         </div>
       </div>
-      <div className="md:hidden">
-        <button onClick={() => setIsMenuOpen(!isMenuOpen)}>
+
+      <div className="flex items-center gap-2 md:hidden">
+        <div
+          className="rounded-md p-2 hover:bg-[#d8d8d837] cursor-pointer"
+          onClick={(event) => mobileLanguageMenuRef.current?.toggle(event)}
+          aria-controls="restaurant-mobile-language-menu"
+          aria-haspopup
+          title="Languages"
+        >
+          <FontAwesomeIcon icon={faGlobe} />
+          <Menu
+            model={languageMenuModel}
+            popup
+            ref={mobileLanguageMenuRef}
+            id="restaurant-mobile-language-menu"
+            popupAlignment="right"
+            className="
+              [&_.p-menu-list]:max-h-72
+              [&_.p-menu-list]:overflow-y-auto
+              [&_.p-menu-list]:scrollbar-thin
+              shadow-lg
+              dark:bg-dark-950 dark:border-dark-600 dark:text-white
+            "
+          />
+        </div>
+
+        <button
+          type="button"
+          aria-label="Open menu"
+          className="p-2 rounded-md hover:bg-[#d8d8d837]"
+          onClick={() => setIsMenuOpen((prev) => !prev)}
+        >
           <FontAwesomeIcon icon={faEllipsisV} />
         </button>
       </div>
+
       {isMenuOpen && (
         <div
-          className="absolute right-4 top-8 z-50 rounded-lg bg-white dark:bg-dark-950 p-4 shadow-lg"
+          className="absolute end-4 top-12 z-50 rounded-lg bg-white dark:bg-dark-950 p-4 shadow-lg dark:border dark:border-dark-600 dark:text-white"
           ref={containerRef}
         >
-          <div className="flex flex-col items-center space-y-4">
-            <Image
-              src={
-                user?.image
-                  ? user.image
-                  : 'https://upload.wikimedia.org/wikipedia/commons/8/89/Portrait_Placeholder.png'
-              }
-              alt="profile-img"
-              height={32}
-              width={32}
-              className="h-8 w-8 select-none rounded-full"
-            />
-            <FontAwesomeIcon icon={faBell} color="gray" />
-            <TextIconClickable className="justify-between" icon={faMap} />
-            <TextIconClickable className="justify-between" icon={faTruck} />
-            <TextIconClickable className="justify-between" icon={faCog} />
-            <TextIconClickable className="justify-between" icon={faGlobe} />
+          <div className="flex w-48 flex-col items-stretch gap-3">
+            <div className="flex items-center gap-2 px-1">
+              {avatarSrc ? (
+                <Image
+                  src={avatarSrc}
+                  alt={t('profile-img')}
+                  height={32}
+                  width={32}
+                  className="h-8 w-8 select-none rounded-full object-cover"
+                />
+              ) : (
+                <span
+                  className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-200 text-gray-600 dark:bg-dark-600 dark:text-white"
+                  aria-label={t('profile-img')}
+                >
+                  <FontAwesomeIcon icon={faUser} className="h-4 w-4" />
+                </span>
+              )}
+              <span className="truncate text-sm font-medium">{displayName}</span>
+            </div>
+            <div className="flex items-center justify-between px-1">
+              <ThemeToggle />
+            </div>
             <TextIconClickable
-              onClick={() => () => {
+              onClick={() => {
+                setIsMenuOpen(false);
                 setLogoutModalVisible(true);
               }}
-              className="cursor-pointer"
+              title={t('Logout')}
+              className="cursor-pointer justify-start"
               icon={faRightFromBracket}
             />
           </div>
         </div>
       )}
+
       <CustomDialog
         title={t('Logout Confirmation')}
         message={t('Are you sure you want to logout?')}
         visible={isLogoutModalVisible}
         onHide={() => setLogoutModalVisible(false)}
         onConfirm={onConfirmLogout}
-        loading={false} // Set to true if you have a loading state for logout
+        loading={false}
         buttonConfig={{
           primaryButtonProp: { label: t('Yes'), icon: 'pi pi-check' },
           secondaryButtonProp: { label: t('Cancel'), icon: 'pi pi-times' },

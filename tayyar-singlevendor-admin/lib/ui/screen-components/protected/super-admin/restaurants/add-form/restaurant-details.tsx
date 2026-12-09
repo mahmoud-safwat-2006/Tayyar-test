@@ -11,8 +11,13 @@ import {
   ICreateRestaurantResponse,
   IDropdownSelectItem,
   IQueryResult,
-  IRestaurantsResponseGraphQL,
+  IRestaurantForm,
 } from '@/lib/utils/interfaces';
+import {
+  ICuisine,
+  IGetCuisinesData,
+} from '@/lib/utils/interfaces/cuisine.interface';
+import { IRestaurantsAddRestaurantComponentProps } from '@/lib/utils/interfaces/restaurants.interface';
 
 // Component
 import CustomButton from '@/lib/ui/useable-components/button';
@@ -21,21 +26,23 @@ import CustomMultiSelectComponent from '@/lib/ui/useable-components/custom-multi
 import CustomTextField from '@/lib/ui/useable-components/input-field';
 import CustomIconTextField from '@/lib/ui/useable-components/input-icon-field';
 import CustomPasswordTextField from '@/lib/ui/useable-components/password-input-field';
+import CustomNumberField from '@/lib/ui/useable-components/number-input-field';
+import CustomUploadImageComponent from '@/lib/ui/useable-components/upload/upload-image';
+import CustomPhoneTextField from '@/lib/ui/useable-components/phone-input-field';
 
-// Constants
+// Constants & Schemas
 import {
   MAX_LANSDCAPE_FILE_SIZE,
   MAX_SQUARE_FILE_SIZE,
   RestaurantErrors,
 } from '@/lib/utils/constants';
-
-// Interface
-import { IRestaurantForm } from '@/lib/utils/interfaces';
+import { RestaurantSchema } from '@/lib/utils/schema/restaurant';
 
 // Methods
 import { onErrorMessageMatcher } from '@/lib/utils/methods/error';
+import { toTextCase } from '@/lib/utils/methods';
 
-// Schemas
+// GraphQL & Context & Hooks
 import {
   CREATE_RESTAURANT,
   GET_CUISINES,
@@ -44,15 +51,8 @@ import {
 import { RestaurantsContext } from '@/lib/context/super-admin/restaurants.context';
 import { ToastContext } from '@/lib/context/global/toast.context';
 import { useQueryGQL } from '@/lib/hooks/useQueryQL';
-import CustomNumberField from '@/lib/ui/useable-components/number-input-field';
-import CustomUploadImageComponent from '@/lib/ui/useable-components/upload/upload-image';
-import {
-  ICuisine,
-  IGetCuisinesData,
-} from '@/lib/utils/interfaces/cuisine.interface';
-import { IRestaurantsAddRestaurantComponentProps } from '@/lib/utils/interfaces/restaurants.interface';
-import { toTextCase } from '@/lib/utils/methods';
-import { RestaurantSchema } from '@/lib/utils/schema/restaurant';
+import { useShopTypes } from '@/lib/hooks/useShopType';
+import { useConfiguration } from '@/lib/hooks/useConfiguration';
 import {
   ApolloCache,
   ApolloError,
@@ -60,9 +60,6 @@ import {
   useQuery,
 } from '@apollo/client';
 import { useTranslations } from 'next-intl';
-import CustomPhoneTextField from '@/lib/ui/useable-components/phone-input-field';
-import { useShopTypes } from '@/lib/hooks/useShopType';
-import { useConfiguration } from '@/lib/hooks/useConfiguration';
 
 const initialValues: IRestaurantForm = {
   name: '',
@@ -76,9 +73,8 @@ const initialValues: IRestaurantForm = {
   salesTax: 0.0,
   shopType: null,
   cuisines: [],
-  image:
-    'https://t4.ftcdn.net/jpg/04/76/57/27/240_F_476572792_zMwqHpmGal1fzh0tDJ3onkLo88IjgNbL.jpg',
-  logo: 'https://res.cloudinary.com/dc6xw0lzg/image/upload/v1735894342/dvi5fjbsgdlrzwip0whg.jpg',
+  image: '',
+  logo: '',
 };
 
 export default function RestaurantDetailsForm({
@@ -97,6 +93,7 @@ export default function RestaurantDetailsForm({
     type: '',
     order: -1,
   };
+
   // Context
   const { showToast } = useContext(ToastContext);
   const { restaurantsContextData, onSetRestaurantsContextData } =
@@ -104,18 +101,55 @@ export default function RestaurantDetailsForm({
 
   // API
   const { data: restaurantData } = useQuery(GET_RESTAURANTS);
+
+  function update(
+    cache: ApolloCache<unknown>,
+    result: ICreateRestaurantResponse
+  ): void {
+    const createdRestaurant = result?.data?.createRestaurant;
+    if (!createdRestaurant) return;
+
+    const cachedData = cache.readQuery<{
+      restaurants?:
+        | ICreateRestaurant[]
+        | { data?: ICreateRestaurant[] };
+    }>({
+      query: GET_RESTAURANTS,
+    });
+
+    if (!cachedData?.restaurants) return;
+
+    if (Array.isArray(cachedData.restaurants)) {
+      cache.writeQuery({
+        query: GET_RESTAURANTS,
+        data: {
+          restaurants: [...cachedData.restaurants, createdRestaurant],
+        },
+      });
+    } else {
+      cache.writeQuery({
+        query: GET_RESTAURANTS,
+        data: {
+          restaurants: {
+            ...cachedData.restaurants,
+            data: [...(cachedData.restaurants.data ?? []), createdRestaurant],
+          },
+        },
+      });
+    }
+  }
+
   // Mutation
   const [createRestaurant] = useMutation(CREATE_RESTAURANT, {
-    onError,
     onCompleted: ({
-      createRestaurant,
+      createRestaurant: created,
     }: {
       createRestaurant?: ICreateRestaurant;
     }) => {
       showToast({
         type: 'success',
         title: t('New Store'),
-        message: t(`Store has been added successfully`),
+        message: t('Store has been added successfully'),
         duration: 3000,
       });
 
@@ -124,21 +158,20 @@ export default function RestaurantDetailsForm({
         restaurant: {
           ...restaurantsContextData?.restaurant,
           _id: {
-            label: createRestaurant?.username ?? '',
-            code: createRestaurant?._id ?? '',
+            label: created?.username ?? '',
+            code: created?._id ?? '',
           },
         },
       });
 
       onStepChange(order + 1);
     },
-    update: update,
+    update,
   });
 
   const cuisineResponse = useQueryGQL(GET_CUISINES, {
     debounceMs: 300,
   }) as IQueryResult<IGetCuisinesData | undefined, undefined>;
-  cuisineResponse.data?.cuisines;
 
   const { dropdownList, loading } = useShopTypes({
     invoke_now: true,
@@ -148,9 +181,10 @@ export default function RestaurantDetailsForm({
   // Memoized Constants
   const cuisinesDropdown = useMemo(
     () =>
-      cuisineResponse.data?.cuisines?.map((cuisin: ICuisine) => {
-        return { label: toTextCase(cuisin.name, 'title'), code: cuisin.name };
-      }),
+      cuisineResponse.data?.cuisines?.map((cuisine: ICuisine) => ({
+        label: toTextCase(cuisine.name, 'title'),
+        code: cuisine.name,
+      })),
     [cuisineResponse.data?.cuisines]
   );
 
@@ -175,22 +209,27 @@ export default function RestaurantDetailsForm({
           showToast({
             type: 'error',
             title: t('Create Store'),
-            message: t(`Store Creation Failed - Please select a vendor.`),
+            message: t('Store Creation Failed - Please select a vendor.'),
             duration: 2500,
           });
           return;
         }
       }
 
-      // check if values.name is present in restaurantData and show error toast
-      const existingRestaurant = restaurantData?.restaurants.find(
+      const existingList: IRestaurantForm[] = Array.isArray(
+        restaurantData?.restaurants
+      )
+        ? restaurantData.restaurants
+        : (restaurantData?.restaurants?.data ?? []);
+
+      const existingRestaurant = existingList.find(
         (restaurant: IRestaurantForm) =>
-          restaurant.name.toLowerCase() === data.name.toLowerCase()
+          restaurant.name?.toLowerCase() === data.name.toLowerCase()
       );
       if (existingRestaurant) {
         showToast({
           type: 'error',
-          title: `Restaurant Already Exists`,
+          title: 'Restaurant Already Exists',
           message: 'Restaurant with same name already exists',
           duration: 2500,
         });
@@ -213,63 +252,36 @@ export default function RestaurantDetailsForm({
             shopType: data.shopType?.code,
             salesTax: data.salesTax,
             cuisines: data.cuisines.map(
-              (cuisin: IDropdownSelectItem) => cuisin.code
+              (cuisine: IDropdownSelectItem) => cuisine.code
             ),
           },
         },
       });
     } catch (error) {
+      let message = t('Store Creation Failed');
+
+      if (error instanceof ApolloError) {
+        message =
+          error.graphQLErrors[0]?.message ??
+          error.networkError?.message ??
+          message;
+      } else if (error instanceof Error && error.message) {
+        message = error.message;
+      }
+
       showToast({
         type: 'error',
         title: t('New Store'),
-        message: t(`Store Creation Failed`),
+        message,
         duration: 2500,
       });
     }
   };
 
-  function onError({ graphQLErrors, networkError }: ApolloError) {
-    showToast({
-      type: 'error',
-      title: t('New Store'),
-      message:
-        graphQLErrors[0]?.message ??
-        networkError?.message ??
-        t('Store Creation  Failed'),
-      duration: 2500,
-    });
-  }
-  function update(
-    cache: ApolloCache<unknown>,
-    data: ICreateRestaurantResponse
-  ): void {
-    if (!data) return;
-
-    const restaurantId = restaurantsContextData?.restaurant?._id?.code;
-
-    const cachedData: IRestaurantsResponseGraphQL | null = cache.readQuery({
-      query: GET_RESTAURANTS,
-    });
-
-    const cachedRestaurants = cachedData?.restaurants?.data ?? [];
-
-    cache.writeQuery({
-      query: GET_RESTAURANTS,
-      variables: { id: restaurantId },
-      data: {
-        restaurants: [...(cachedRestaurants ?? []), createRestaurant],
-      },
-    });
-  }
-
   return (
     <div className="flex h-full w-full items-center justify-start dark:text-white dark:bg-dark-950">
       <div className="h-full w-full">
         <div className="flex flex-col gap-2">
-          {/* <div className="flex flex-col mb-2">
-            <span className="text-lg">Add Restaurant</span>
-          </div>
- */}
           <div>
             <Formik
               initialValues={initialValues}
@@ -317,7 +329,7 @@ export default function RestaurantDetailsForm({
                           type="email"
                           name="username"
                           placeholder={t('Email')}
-                          maxLength={35}
+                          maxLength={100}
                           showLabel={true}
                           iconProperties={{
                             icon: faEnvelope,
@@ -342,7 +354,7 @@ export default function RestaurantDetailsForm({
                         <CustomPasswordTextField
                           placeholder={t('Password')}
                           name="password"
-                          maxLength={20}
+                          maxLength={64}
                           value={values.password}
                           showLabel={true}
                           onChange={handleChange}
@@ -362,7 +374,7 @@ export default function RestaurantDetailsForm({
                         <CustomPasswordTextField
                           placeholder={t('Confirm Password')}
                           name="confirmPassword"
-                          maxLength={20}
+                          maxLength={64}
                           showLabel={true}
                           value={values.confirmPassword ?? ''}
                           onChange={handleChange}
@@ -380,21 +392,17 @@ export default function RestaurantDetailsForm({
                       </div>
 
                       <div>
-                        <label className="mb-[4px] text-[14px] font-medium text-[#09090B]">
+                        <label className="mb-[4px] text-[14px] font-medium text-[#09090B] dark:text-white">
                           {t('Phone')}
                         </label>
                         <CustomPhoneTextField
                           mask="999-999-9999"
                           name="phoneNumber"
-                          showLabel={true}
-                          // placeholder="Phone Number"
+                          showLabel={false}
                           onChange={(e) => {
-                            // console.log("phone number format ==> ", e, code);
                             setFieldValue('phoneNumber', e);
-                            // setCountryCode(code);
                           }}
                           value={values.phoneNumber}
-                          // value={values.phoneNumber?.toString().match(/\(\+(\d+)\)\s(.+)/)?.[2]}
                           type="text"
                           className="rounded-[6px] border-[#D1D5DB]"
                           style={{
@@ -429,7 +437,7 @@ export default function RestaurantDetailsForm({
                           }}
                         />
                         {errors.address && touched.address && (
-                          <small className="ml-1 p-error">
+                          <small className="ms-1 p-error">
                             {errors.address}
                           </small>
                         )}
@@ -477,6 +485,7 @@ export default function RestaurantDetailsForm({
                           }}
                         />
                       </div>
+
                       <div>
                         <CustomNumberField
                           prefix="%"
@@ -500,6 +509,7 @@ export default function RestaurantDetailsForm({
                           }}
                         />
                       </div>
+
                       <div>
                         <CustomDropdownComponent
                           name="shopType"
@@ -540,7 +550,8 @@ export default function RestaurantDetailsForm({
                           }}
                         />
                       </div>
-                      <div className="grid grid-cols-1 gap-4 rounded-lg border border-gray-200 p-4">
+
+                      <div className="grid grid-cols-1 gap-4 rounded-lg border border-gray-200 dark:border-dark-600 p-4">
                         <CustomUploadImageComponent
                           key="logo"
                           name="logo"
@@ -555,16 +566,21 @@ export default function RestaurantDetailsForm({
                               ? 'red'
                               : '',
                           }}
-                          fileTypes={['image/webp', 'image/jpg', 'image/jpeg']}
+                          fileTypes={[
+                            'image/webp',
+                            'image/jpg',
+                            'image/jpeg',
+                            'image/png',
+                          ]}
                           maxFileHeight={1080}
                           maxFileWidth={1080}
                           maxFileSize={MAX_SQUARE_FILE_SIZE}
                           orientation="SQUARE"
                           existingImageUrl={values.logo}
-                          showExistingImage={true}
+                          showExistingImage={Boolean(values.logo)}
                         />
                         <CustomUploadImageComponent
-                          key={'image'}
+                          key="image"
                           name="image"
                           title={t('Upload Image')}
                           onSetImageUrl={setFieldValue}
@@ -578,8 +594,13 @@ export default function RestaurantDetailsForm({
                               : '',
                           }}
                           existingImageUrl={values.image}
-                          showExistingImage={true}
-                          fileTypes={['image/webp', 'image/jpg', 'image/jpeg']}
+                          showExistingImage={Boolean(values.image)}
+                          fileTypes={[
+                            'image/webp',
+                            'image/jpg',
+                            'image/jpeg',
+                            'image/png',
+                          ]}
                           maxFileHeight={841}
                           maxFileWidth={1980}
                           maxFileSize={MAX_LANSDCAPE_FILE_SIZE}
@@ -589,25 +610,18 @@ export default function RestaurantDetailsForm({
 
                       <div className="mt-4 flex justify-between">
                         <CustomButton
-                          className="h-10 w-fit border-gray-300 bg-black px-8 text-white"
+                          className="h-10 w-fit border-gray-300 dark:border-dark-600 bg-black px-8 text-white"
                           label={t('Back')}
                           type="button"
                           onClick={() => onStepChange(order - 1)}
                         />
 
                         <CustomButton
-                          className="h-10 w-fit border-gray-300 bg-black px-8 text-white"
+                          className="h-10 w-fit border-gray-300 dark:border-dark-600 bg-black px-8 text-white"
                           label={t('Save & Next')}
                           type="submit"
                           loading={isSubmitting}
                         />
-                      </div>
-                      <div className="flex justify-end">
-                        {errors.address && touched.address && (
-                          <small className="ml-5 p-error">
-                            {errors.address}
-                          </small>
-                        )}
                       </div>
                     </div>
                   </Form>

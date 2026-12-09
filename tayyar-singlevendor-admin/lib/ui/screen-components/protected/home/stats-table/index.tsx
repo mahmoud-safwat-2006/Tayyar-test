@@ -1,3 +1,5 @@
+'use client';
+
 import {
   GET_DASHBOARD_ORDERS_BY_TYPE,
   GET_DASHBOARD_SALES_BY_TYPE,
@@ -13,7 +15,7 @@ import {
 import React, { useMemo } from 'react';
 
 export default function StatesTable() {
-  // COntext
+  // Configuration
   const { CURRENCY_CODE } = useConfiguration();
 
   const { data, loading } = useQueryGQL(GET_DASHBOARD_ORDERS_BY_TYPE, {
@@ -52,13 +54,13 @@ export default function StatesTable() {
         loading={loading}
         title="Orders"
         data={dashboardOrdersByType ?? []}
-        amountConfig={{ format: 'number', currency: CURRENCY_CODE ?? 'USD' }}
+        amountConfig={{ format: 'number', currency: CURRENCY_CODE || 'EGP' }}
       />
       <DashboardStatsTable
         loading={salesLoading}
         title="Sales"
         data={dashboardSalesByType ?? []}
-        amountConfig={{ format: 'currency', currency: CURRENCY_CODE ?? 'USD' }}
+        amountConfig={{ format: 'currency', currency: CURRENCY_CODE || 'EGP' }}
       />
     </div>
   );
