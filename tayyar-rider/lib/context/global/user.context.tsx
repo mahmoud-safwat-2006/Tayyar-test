@@ -7,12 +7,19 @@ import {
   useMemo,
   useState,
 } from "react";
+
 // Interface
 import {
   IRiderProfileResponse,
   IUserContextProps,
   IUserProviderProps,
 } from "@/lib/utils/interfaces";
+import { IOrder } from "@/lib/utils/interfaces/order.interface";
+import {
+  IRiderEarnings,
+  IRiderEarningsArray,
+} from "@/lib/utils/interfaces/rider-earnings.interface";
+
 // API
 import {
   RIDER_ORDERS,
@@ -25,17 +32,12 @@ import {
   SUBSCRIPTION_ASSIGNED_RIDER,
   SUBSCRIPTION_ZONE_ORDERS,
 } from "@/lib/apollo/subscriptions";
-import { asyncStorageEmitter } from "@/lib/services/async-storage";
-import { IOrder } from "@/lib/utils/interfaces/order.interface";
-import {
-  IRiderEarnings,
-  IRiderEarningsArray,
-} from "@/lib/utils/interfaces/rider-earnings.interface";
-import { getSecureItem } from "@/lib/services/secure-storage";
+import { AuthContext } from "@/lib/context/global/auth.context";
 import { useRiderMode } from "@/lib/context/global/rider-mode.context";
 import { RIDER_SERVER_MODES } from "@/lib/mode/rider-mode";
+import { asyncStorageEmitter } from "@/lib/services/async-storage";
+import { getSecureItem } from "@/lib/services/secure-storage";
 import { isNewOrderForMode } from "@/lib/utils/order-state";
-import { AuthContext } from "@/lib/context/global/auth.context";
 
 const UserContext = createContext<IUserContextProps>({} as IUserContextProps);
 
@@ -56,6 +58,7 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
   const zoneOrdersSubscription = isSingleVendor
     ? SINGLE_VENDOR_SUBSCRIPTION_ZONE_ORDERS
     : SUBSCRIPTION_ZONE_ORDERS;
+
   // States
   const [modalVisible, setModalVisible] = useState<
     IRiderEarnings & { bool: boolean }
@@ -75,6 +78,8 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
   const [zoneId, setZoneId] = useState("");
   const [hasMoreAssigned, setHasMoreAssigned] = useState(true);
 
+  const shouldSkipUserQueries = !isAuthReady || !token || !userId;
+
   const {
     loading: loadingProfile,
     error: errorProfile,
@@ -83,7 +88,7 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
   } = useQuery(RIDER_PROFILE, {
     fetchPolicy: "cache-and-network",
     nextFetchPolicy: "cache-first",
-    skip: !userId,
+    skip: shouldSkipUserQueries,
     variables: {
       id: userId,
     },
@@ -104,30 +109,56 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
     fetchPolicy: "cache-and-network",
     notifyOnNetworkStatusChange: true,
     pollInterval: isSingleVendor ? 0 : 30000,
-    skip: !userId,
-    variables: isSingleVendor ? {limit: 50, offset: 0} : {userId},
+    skip: shouldSkipUserQueries,
+    variables: isSingleVendor ? { limit: 50, offset: 0 } : { userId },
   });
+
   const loadMoreAssigned = useCallback(async () => {
-    if (!isSingleVendor || loadingAssigned || !hasMoreAssigned) return;
-    const existing = dataAssigned?.riderOrders ?? [];
-    const {data: nextPage} = await fetchMoreAssigned({
-      variables: {limit: 50, offset: existing.length},
-      updateQuery: (previous, {fetchMoreResult}) => {
-        const incoming = fetchMoreResult?.riderOrders ?? [];
-        const byId = new Map(
-          [...(previous.riderOrders ?? []), ...incoming].map((order: IOrder) => [order._id, order]),
-        );
-        return {riderOrders: [...byId.values()]};
-      },
-    });
-    setHasMoreAssigned((nextPage?.riderOrders?.length ?? 0) === 50);
-  }, [dataAssigned?.riderOrders, fetchMoreAssigned, hasMoreAssigned, isSingleVendor, loadingAssigned]);
+    if (
+      !isSingleVendor ||
+      loadingAssigned ||
+      !hasMoreAssigned ||
+      shouldSkipUserQueries
+    ) {
+      return;
+    }
+
+    try {
+      const existing = dataAssigned?.riderOrders ?? [];
+      const { data: nextPage } = await fetchMoreAssigned({
+        variables: { limit: 50, offset: existing.length },
+        updateQuery: (previous, { fetchMoreResult }) => {
+          const prevOrders = previous?.riderOrders ?? [];
+          const incoming = fetchMoreResult?.riderOrders ?? [];
+          const byId = new Map(
+            [...prevOrders, ...incoming]
+              .filter((order: IOrder) => Boolean(order?._id))
+              .map((order: IOrder) => [order._id, order]),
+          );
+          return { riderOrders: [...byId.values()] };
+        },
+      });
+      setHasMoreAssigned((nextPage?.riderOrders?.length ?? 0) === 50);
+    } catch (error) {
+      if (__DEV__) {
+        console.warn("Failed to load more assigned orders:", error);
+      }
+    }
+  }, [
+    dataAssigned?.riderOrders,
+    fetchMoreAssigned,
+    hasMoreAssigned,
+    isSingleVendor,
+    loadingAssigned,
+    shouldSkipUserQueries,
+  ]);
+
   const isRiderAvailable = Boolean(dataProfile?.rider?.available);
 
-  const getUserId = useCallback(async () => {
-    const id = await getSecureItem(riderIdKey);
-    setUserId(id ?? "");
-  }, [riderIdKey]);
+  useEffect(() => {
+    setZoneId("");
+    setHasMoreAssigned(true);
+  }, [mode, riderIdKey, token]);
 
   useEffect(() => {
     if (!isAuthReady || !token || !userId || loadingProfile) return;
@@ -141,13 +172,18 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
     if (riderNoLongerExists || completedWithoutProfile) {
       void logout();
     }
-  }, [dataProfile, errorProfile, isAuthReady, loadingProfile, logout, token, userId]);
-
-  // UseEffects
+  }, [
+    dataProfile,
+    errorProfile,
+    isAuthReady,
+    loadingProfile,
+    logout,
+    token,
+    userId,
+  ]);
 
   // Persist the zone id once the profile loads so the subscription can still
-  // resubscribe if dataProfile is momentarily undefined. Done in its own effect
-  // (not inside the subscription cleanup) to avoid a resubscribe loop.
+  // resubscribe if dataProfile is momentarily undefined.
   useEffect(() => {
     const z = dataProfile?.rider?.zone?._id;
     if (z && z !== zoneId) setZoneId(z);
@@ -157,14 +193,11 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
     const riderId = dataProfile?.rider?._id ?? userId;
     const zoneIdValue = dataProfile?.rider?.zone?._id ?? zoneId;
 
-    if (!riderId || !zoneIdValue) return;
+    if (!isAuthReady || !token || !riderId || !zoneIdValue) return;
 
-    // Add the order if it's not in the list yet, otherwise replace it in place.
-    // Used for "update" events (e.g. status change / assignment coming through
-    // as an update) so the list reflects them live instead of waiting on the
-    // 30s poll — and self-heals if the original "new" event was missed.
-    const upsertOrder = (orders: IOrder[] = [], order: IOrder): IOrder[] => {
-      const index = orders.findIndex((o: IOrder) => o?._id === order?._id);
+    const upsertOrder = (orders: IOrder[] = [], order?: IOrder): IOrder[] => {
+      if (!order?._id) return orders;
+      const index = orders.findIndex((o: IOrder) => o?._id === order._id);
       if (index < 0) return [order, ...orders];
       const next = [...orders];
       next[index] = order;
@@ -178,14 +211,18 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
         void refetchAssigned();
       },
       updateQuery: (prev, { subscriptionData }) => {
-        if (!subscriptionData.data) return prev;
-        const { origin, order } = subscriptionData.data.subscriptionAssignRider;
+        const payload = subscriptionData.data?.subscriptionAssignRider;
+        if (!payload) return prev;
+        const { origin, order } = payload;
+        const prevOrders = prev?.riderOrders ?? [];
+
         if (origin === "new" || origin === "update") {
-          return { riderOrders: upsertOrder(prev.riderOrders, order) };
-        } else if (origin === "remove") {
+          return { riderOrders: upsertOrder(prevOrders, order) };
+        }
+        if (origin === "remove" && order?._id) {
           return {
-            riderOrders: (prev.riderOrders ?? []).filter(
-              (o: IOrder) => o._id !== order._id,
+            riderOrders: prevOrders.filter(
+              (o: IOrder) => o?._id !== order._id,
             ),
           };
         }
@@ -201,11 +238,13 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
             void refetchAssigned();
           },
           updateQuery: (prev, { subscriptionData }) => {
-            if (!subscriptionData.data) return prev;
-            const { origin, order } =
-              subscriptionData.data.subscriptionZoneOrders;
+            const payload = subscriptionData.data?.subscriptionZoneOrders;
+            if (!payload) return prev;
+            const { origin, order } = payload;
+            const prevOrders = prev?.riderOrders ?? [];
+
             if (origin === "new" || origin === "update") {
-              return { riderOrders: upsertOrder(prev.riderOrders, order) };
+              return { riderOrders: upsertOrder(prevOrders, order) };
             }
             return prev;
           },
@@ -217,34 +256,30 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
         unsubZoneOrder?.();
       } catch (err) {
         if (__DEV__) {
-          console.log("err in unsubZoneOrder", err);
+          console.warn("err in unsubZoneOrder", err);
         }
       }
       try {
         unsubAssignOrder();
       } catch (err) {
         if (__DEV__) {
-          console.log("err in unsubAssignOrder", err);
+          console.warn("err in unsubAssignOrder", err);
         }
       }
     };
   }, [
     assignedRiderSubscription,
     dataProfile,
+    isAuthReady,
     isRiderAvailable,
     refetchAssigned,
     subscribeToMore,
+    token,
     userId,
     zoneId,
     zoneOrdersSubscription,
   ]);
 
-  // Only blank the list on a hard error — NOT while `loadingAssigned` is true.
-  // With cache-and-network + a 30s poll + notifyOnNetworkStatusChange,
-  // `loadingAssigned` flips true on every background poll while Apollo still holds
-  // the previous data; clearing here made every order disappear and reappear each
-  // poll (the "blink"). Memoized + falls back to the shared EMPTY_ORDERS so the
-  // reference stays stable when there are no matching orders.
   const assignedOrders = useMemo<IOrder[]>(() => {
     if (errorAssigned) return EMPTY_ORDERS;
     const filtered = (dataAssigned?.riderOrders ?? EMPTY_ORDERS).filter(
@@ -257,31 +292,41 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
     return filtered.length ? filtered : EMPTY_ORDERS;
   }, [dataAssigned?.riderOrders, errorAssigned, isRiderAvailable, mode]);
 
-  // Apollo automatically re-runs RIDER_PROFILE and RIDER_ORDERS when `skip`
-  // flips to false (userId becomes available) using the new variables, so an
-  // explicit refetch here would only duplicate those network requests.
-
   useEffect(() => {
-    // Keep a single stable handler reference so the cleanup removes the exact
-    // listener that was added. Previously a fresh anonymous function was passed
-    // to removeListener, so it never matched and listeners leaked on every
-    // remount (each firing setUserId on every rider-id storage event).
+    let isMounted = true;
+
     const handleRiderId = (data?: { value?: string }) => {
-      setUserId(data?.value ?? "");
+      if (isMounted) {
+        setUserId(data?.value ?? "");
+      }
     };
+
     asyncStorageEmitter.addListener(riderIdKey, handleRiderId);
 
-    getUserId();
+    const hydrateUserId = async () => {
+      try {
+        const id = await getSecureItem(riderIdKey);
+        if (isMounted) {
+          setUserId(id ?? "");
+        }
+      } catch (error) {
+        if (__DEV__) {
+          console.warn("Failed to load rider id:", error);
+        }
+        if (isMounted) {
+          setUserId("");
+        }
+      }
+    };
+
+    void hydrateUserId();
+
     return () => {
+      isMounted = false;
       asyncStorageEmitter.removeListener(riderIdKey, handleRiderId);
     };
-  }, [getUserId, riderIdKey]);
+  }, [riderIdKey]);
 
-  // Memoize the context value so a new object isn't created on every render.
-  // UserProvider re-renders frequently (cache-and-network + 30s poll + two live
-  // subscriptions); without this, every consumer re-rendered each time. The
-  // setModalVisible / setRiderOrderEarnings state setters are referentially
-  // stable per React, so they're intentionally omitted from the dependency list.
   const contextValue = useMemo<IUserContextProps>(
     () => ({
       modalVisible,
@@ -302,11 +347,13 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
       refetchProfile,
       networkStatusAssigned,
     }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       modalVisible,
       riderOrderEarnings,
+      setModalVisible,
+      setRiderOrderEarnings,
       userId,
+      setUserId,
       loadingProfile,
       errorProfile,
       dataProfile,
@@ -325,6 +372,7 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
     <UserContext.Provider value={contextValue}>{children}</UserContext.Provider>
   );
 };
+
 export const UserConsumer = UserContext.Consumer;
 export const useUserContext = () => useContext(UserContext);
 export default UserContext;

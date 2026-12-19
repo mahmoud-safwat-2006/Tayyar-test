@@ -1,26 +1,26 @@
-import React, { useContext } from 'react';
-import { View, StyleSheet, TouchableOpacity, Modal } from 'react-native';
-import { AntDesign } from '@expo/vector-icons';
-import { scale } from '../../../utils/scaling';
-import ThemeContext from '../../../ui/ThemeContext/ThemeContext';
-import { theme } from '../../../utils/themeColors';
-import TextDefault from '../../../components/Text/TextDefault/TextDefault';
-import { useTranslation } from 'react-i18next';
+import React, { useContext } from 'react'
+import { View, StyleSheet, TouchableOpacity, Modal } from 'react-native'
+import { AntDesign } from '@expo/vector-icons'
+import { scale } from '../../../utils/scaling'
+import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
+import { theme } from '../../../utils/themeColors'
+import TextDefault from '../../../components/Text/TextDefault/TextDefault'
+import { useTranslation } from 'react-i18next'
 
-const OrderFeesModal = ({ 
-  visible, 
-  onClose, 
+const OrderFeesModal = ({
+  visible,
+  onClose,
   minimumOrder = 10,
   lowOrderFeeThreshold = 15,
   lowOrderFee = 2,
   currencySymbol = '€'
 }) => {
-  const { t, i18n } = useTranslation();
-  const themeContext = useContext(ThemeContext);
+  const { i18n } = useTranslation()
+  const themeContext = useContext(ThemeContext)
   const currentTheme = {
     isRTL: i18n.dir() === 'rtl',
     ...theme[themeContext.ThemeValue]
-  };
+  }
 
   return (
     <Modal
@@ -30,12 +30,12 @@ const OrderFeesModal = ({
       onRequestClose={onClose}
     >
       <View style={styles().modalOverlay}>
-        <TouchableOpacity 
-          style={styles().modalBackdrop} 
-          activeOpacity={1} 
+        <TouchableOpacity
+          style={styles().modalBackdrop}
+          activeOpacity={1}
           onPress={onClose}
         />
-        
+
         <View style={styles(currentTheme).modalContent}>
           {/* Header */}
           <View style={styles().header}>
@@ -49,8 +49,8 @@ const OrderFeesModal = ({
             >
               Order fees & minimum spend
             </TextDefault>
-            <TouchableOpacity 
-              onPress={onClose} 
+            <TouchableOpacity
+              onPress={onClose}
               activeOpacity={0.7}
               style={styles(currentTheme).closeButton}
             >
@@ -191,8 +191,8 @@ const OrderFeesModal = ({
         </View>
       </View>
     </Modal>
-  );
-};
+  )
+}
 
 const styles = (currentTheme = null) =>
   StyleSheet.create({
@@ -217,7 +217,7 @@ const styles = (currentTheme = null) =>
       justifyContent: 'space-between',
       alignItems: 'center',
       marginBottom: scale(12)
-      
+
     },
     headerSpacer: {
       width: 36
@@ -243,7 +243,7 @@ const styles = (currentTheme = null) =>
     },
     description: {
       marginBottom: scale(16),
-      textAlign: "center"
+      textAlign: 'center'
     },
     table: {
       marginBottom: scale(12)
@@ -270,7 +270,7 @@ const styles = (currentTheme = null) =>
     },
     footerNote: {
       lineHeight: scale(20),
-      textAlign: 'center',
+      textAlign: 'center'
     },
     separator: {
       height: 1,
@@ -285,6 +285,6 @@ const styles = (currentTheme = null) =>
       alignItems: 'center',
       justifyContent: 'center'
     }
-  });
+  })
 
-export default OrderFeesModal;
+export default OrderFeesModal

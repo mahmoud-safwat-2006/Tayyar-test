@@ -4,7 +4,8 @@ import React, {
   useCallback,
   useLayoutEffect,
   useRef,
-  useEffect
+  useEffect,
+  useMemo
 } from 'react'
 import { View, Text, TouchableOpacity, Image, Alert } from 'react-native'
 import { LocationContext } from '../../context/Location'
@@ -21,16 +22,16 @@ import SearchModal from '../../components/Address/SearchModal'
 import { Feather } from '@expo/vector-icons'
 import ModalDropdown from '../../components/Picker/ModalDropdown'
 import { useNavigation } from '@react-navigation/native'
-import MapView, { PROVIDER_GOOGLE, Marker } from 'react-native-maps'
+import MapView, { PROVIDER_GOOGLE } from 'react-native-maps'
 import screenOptions from './screenOptions'
 import { useLocation } from '../../ui/hooks'
 import UserContext from '../../context/User'
 import useGeocoding from '../../ui/hooks/useGeocoding'
 import blackmarker from '../../assets/images/user.png'
 
-// Default location if current location can't be retrieved
-const DEFAULT_LATITUDE = 33.95
-const DEFAULT_LONGITUDE = 73.56
+// Default location (Mansoura, Egypt) if current location can't be retrieved
+const DEFAULT_LATITUDE = 31.0409
+const DEFAULT_LONGITUDE = 31.3785
 const LATITUDE_DELTA = 0.035
 const LONGITUDE_DELTA = 0.035
 
@@ -39,13 +40,19 @@ export default function AddNewAddress(props) {
   const { getAddress } = useGeocoding()
   const [searchModalVisible, setSearchModalVisible] = useState(false)
   const [cityModalVisible, setCityModalVisible] = useState(false)
-  const [mapReady, setMapReady] = useState(false)
 
-  const { longitude, latitude, id, prevScreen } = props?.route.params || {}
+  const { longitude, latitude, id, prevScreen } = props?.route?.params || {}
+  const parsedLat = Number(latitude)
+  const parsedLng = Number(longitude)
+  const hasInitialCoords =
+    latitude != null &&
+    longitude != null &&
+    Number.isFinite(parsedLat) &&
+    Number.isFinite(parsedLng)
 
   const [initialLocation, setInitialLocation] = useState({
-    latitude: latitude || DEFAULT_LATITUDE,
-    longitude: longitude || DEFAULT_LONGITUDE
+    latitude: hasInitialCoords ? parsedLat : DEFAULT_LATITUDE,
+    longitude: hasInitialCoords ? parsedLng : DEFAULT_LONGITUDE
   })
 
   const [selectedValue, setSelectedValue] = useState({
@@ -59,47 +66,48 @@ export default function AddNewAddress(props) {
   const { t, i18n } = useTranslation()
 
   const themeContext = useContext(ThemeContext)
-  const currentTheme = {
-    isRTL: i18n.dir() === 'rtl',
-    ...theme[themeContext.ThemeValue]
-  }
+  const isRTL = i18n.dir() === 'rtl'
+  const currentTheme = useMemo(
+    () => ({
+      isRTL,
+      ...(theme[themeContext?.ThemeValue] || theme.Pink)
+    }),
+    [isRTL, themeContext?.ThemeValue]
+  )
 
   const inset = useSafeAreaInsets()
   const navigation = useNavigation()
   const { getCurrentLocation } = useLocation()
 
-  const setCurrentLocation = async () => {
+  const setCurrentLocation = useCallback(async() => {
     try {
       const { coords, error } = await getCurrentLocation()
       if (!error && coords) {
-        // Update initial location and map view
         const newLocation = {
           latitude: coords.latitude,
           longitude: coords.longitude
         }
-        
+
         setInitialLocation(newLocation)
-        
-        // Update selected value with geocoded address
+
         const response = await getAddress(coords.latitude, coords.longitude)
         setSelectedValue({
-          city: response.city,
-          address: response.formattedAddress,
+          city: response?.city || '',
+          address: response?.formattedAddress || '',
           latitude: coords.latitude,
           longitude: coords.longitude
         })
 
-        // Animate map to current location
-        if (mapRef.current) {
-          mapRef.current.animateToRegion({
+        mapRef.current?.animateToRegion(
+          {
             latitude: coords.latitude,
             longitude: coords.longitude,
             latitudeDelta: LATITUDE_DELTA,
             longitudeDelta: LONGITUDE_DELTA
-          }, 1000)
-        }
+          },
+          1000
+        )
       } else {
-        // Handle error getting location
         Alert.alert(
           t('locationError'),
           t('unableToGetLocation'),
@@ -107,14 +115,16 @@ export default function AddNewAddress(props) {
         )
       }
     } catch (error) {
-      console.error('Error setting current location:', error)
+      if (__DEV__) {
+        console.error('Error setting current location:', error)
+      }
       Alert.alert(
         t('locationError'),
         t('unableToGetLocation'),
         [{ text: t('ok') }]
       )
     }
-  }
+  }, [getCurrentLocation, getAddress, t])
 
   useLayoutEffect(() => {
     navigation.setOptions(
@@ -128,64 +138,112 @@ export default function AddNewAddress(props) {
         locationPrevScreen: prevScreen
       })
     )
-  }, [prevScreen])
+  }, [navigation, currentTheme, setCurrentLocation, prevScreen, t])
 
-  // Fetch current location on component mount
+  // Fetch initial coordinates address or current location on component mount
   useEffect(() => {
-    setCurrentLocation()
-  }, [])
-
-  const onSelectCity = (item) => {
-    setCoordinates({
-      latitude: +item.latitude,
-      longitude: +item.longitude
-    }, false)  // Don't tilt when selecting city
-    setCityModalVisible(false)
-  }
-
-  const onRegionChangeComplete = useCallback(async (coordinates) => {
-    try {
-      const response = await getAddress(
-        coordinates.latitude,
-        coordinates.longitude
-      )
-      setSelectedValue({
-        city: response.city,
-        address: response.formattedAddress,
-        latitude: coordinates.latitude,
-        longitude: coordinates.longitude
-      })
-    } catch (error) {
-      console.log('Error fetching address:', error)
+    if (hasInitialCoords) {
+      getAddress(parsedLat, parsedLng)
+        .then((response) => {
+          setSelectedValue({
+            city: response?.city || '',
+            address: response?.formattedAddress || '',
+            latitude: parsedLat,
+            longitude: parsedLng
+          })
+        })
+        .catch((error) => {
+          if (__DEV__) {
+            console.log('Error fetching initial address:', error)
+          }
+        })
+    } else {
+      setCurrentLocation()
     }
   }, [])
 
   const setCoordinates = useCallback((location, shouldTilt = false) => {
-    if (mapRef.current) {
+    if (
+      mapRef.current &&
+      location?.latitude != null &&
+      location?.longitude != null
+    ) {
       // Regular position change without tilt
       if (!shouldTilt) {
-        mapRef.current.animateToRegion({
-          latitude: location.latitude,
-          longitude: location.longitude,
-          latitudeDelta: 0.01, // Closer zoom, but not too close
-          longitudeDelta: 0.01
-        }, 500)
-      } 
-      // Optional 3D view with tilt
-      else {
-        mapRef.current.animateCamera({
-          center: {
+        mapRef.current.animateToRegion(
+          {
             latitude: location.latitude,
-            longitude: location.longitude
+            longitude: location.longitude,
+            latitudeDelta: 0.01,
+            longitudeDelta: 0.01
           },
-          pitch: 45,
-          heading: 0,
-          zoom: 18,
-          altitude: 0
-        }, { duration: 1000 })
+          500
+        )
+      } else {
+        // Optional 3D view with tilt
+        mapRef.current.animateCamera(
+          {
+            center: {
+              latitude: location.latitude,
+              longitude: location.longitude
+            },
+            pitch: 45,
+            heading: 0,
+            zoom: 18,
+            altitude: 0
+          },
+          { duration: 1000 }
+        )
       }
     }
   }, [])
+
+  const onSelectCity = useCallback(
+    (item) => {
+      const lat = Number(item?.latitude)
+      const lng = Number(item?.longitude)
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        setCoordinates(
+          {
+            latitude: lat,
+            longitude: lng
+          },
+          false
+        )
+      }
+      setCityModalVisible(false)
+    },
+    [setCoordinates]
+  )
+
+  const onRegionChangeComplete = useCallback(
+    async(coordinates) => {
+      if (
+        !coordinates ||
+        coordinates.latitude == null ||
+        coordinates.longitude == null
+      ) {
+        return
+      }
+      try {
+        const response = await getAddress(
+          coordinates.latitude,
+          coordinates.longitude
+        )
+        setSelectedValue({
+          city: response?.city || '',
+          address: response?.formattedAddress || '',
+          latitude: coordinates.latitude,
+          longitude: coordinates.longitude
+        })
+      } catch (error) {
+        if (__DEV__) {
+          console.log('Error fetching address:', error)
+        }
+      }
+    },
+    [getAddress]
+  )
 
   const onSelectLocation = () => {
     setLocation({
@@ -204,9 +262,7 @@ export default function AddNewAddress(props) {
           latitude: selectedValue.latitude,
           longitude: selectedValue.longitude,
           city: selectedValue.city,
-          prevScreen: props?.route.params.prevScreen
-            ? props?.route.params.prevScreen
-            : null
+          prevScreen: prevScreen || null
         }
       })
     } else {
@@ -229,8 +285,8 @@ export default function AddNewAddress(props) {
               longitudeDelta: LONGITUDE_DELTA
             }}
             customMapStyle={
-              themeContext.ThemeValue === 'Dark' 
-                ? darkMapStyle 
+              themeContext?.ThemeValue === 'Dark'
+                ? darkMapStyle
                 : customMapStyle
             }
             onRegionChangeComplete={onRegionChangeComplete}
@@ -249,9 +305,8 @@ export default function AddNewAddress(props) {
             maxZoomLevel={22}
             minZoomLevel={1}
             mapType='standard'
-            onMapReady={() => setMapReady(true)}
           />
-          
+
           {/* Marker overlay with pointer events disabled */}
           <View style={styles().mainContainer} pointerEvents='none'>
             <Image
@@ -264,51 +319,55 @@ export default function AddNewAddress(props) {
               }}
             />
           </View>
-          
+
           {/* Zoom buttons for easier control */}
           <View style={styles().zoomButtonsContainer}>
             <TouchableOpacity
               style={styles(currentTheme).zoomButton}
               onPress={() => {
-                if (mapRef.current) {
-                  // Toggle between top-down and 3D tilted view
-                  mapRef.current.animateCamera({
+                mapRef.current?.animateCamera(
+                  {
                     center: {
                       latitude: selectedValue.latitude,
                       longitude: selectedValue.longitude
                     },
-                    pitch: 45, // Tilted view
+                    pitch: 45,
                     zoom: 18,
                     heading: 0
-                  }, { duration: 1000 })
-                }
+                  },
+                  { duration: 1000 }
+                )
               }}
             >
-              <TextDefault center bold textColor={currentTheme.fontMainColor}>3D</TextDefault>
+              <TextDefault center bold textColor={currentTheme.fontMainColor}>
+                3D
+              </TextDefault>
             </TouchableOpacity>
-            
+
             <TouchableOpacity
               style={styles(currentTheme).zoomButton}
               onPress={() => {
-                if (mapRef.current) {
-                  // Return to top-down view
-                  mapRef.current.animateCamera({
+                mapRef.current?.animateCamera(
+                  {
                     center: {
                       latitude: selectedValue.latitude,
                       longitude: selectedValue.longitude
                     },
-                    pitch: 0, // Top-down view
+                    pitch: 0,
                     zoom: 17,
                     heading: 0
-                  }, { duration: 1000 })
-                }
+                  },
+                  { duration: 1000 }
+                )
               }}
             >
-              <TextDefault center bold textColor={currentTheme.fontMainColor}>2D</TextDefault>
+              <TextDefault center bold textColor={currentTheme.fontMainColor}>
+                2D
+              </TextDefault>
             </TouchableOpacity>
           </View>
         </View>
-        
+
         <View style={styles(currentTheme).container2}>
           <TextDefault
             textColor={currentTheme.newFontcolor}
@@ -350,10 +409,17 @@ export default function AddNewAddress(props) {
             onClose={() => setSearchModalVisible(false)}
             onSubmit={(description, coords) => {
               setSearchModalVisible(false)
-              setCoordinates({
-                latitude: coords.lat,
-                longitude: coords.lng
-              }, false) // Don't tilt when searching
+              const lat = Number(coords?.lat)
+              const lng = Number(coords?.lng)
+              if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                setCoordinates(
+                  {
+                    latitude: lat,
+                    longitude: lng
+                  },
+                  false
+                )
+              }
             }}
           />
         </View>
@@ -380,12 +446,9 @@ const CityModal = React.memo(
             setCityModalVisible(true)
           }}
         >
-          {selectedValue && (
-            <Text style={styles(theme).cityField}>{selectedValue}</Text>
-          )}
-          {!selectedValue && (
-            <Text style={styles(theme).cityField}>{t('selectCity')}</Text>
-          )}
+          <Text style={styles(theme).cityField}>
+            {selectedValue || t('selectCity')}
+          </Text>
           <Feather
             name='chevron-down'
             size={18}
@@ -407,7 +470,9 @@ const CityModal = React.memo(
   (prevprops, nextprops) => {
     return (
       prevprops?.cityModalVisible === nextprops?.cityModalVisible &&
-      prevprops?.selectedValue === nextprops?.selectedValue
+      prevprops?.selectedValue === nextprops?.selectedValue &&
+      prevprops?.theme === nextprops?.theme &&
+      prevprops?.t === nextprops?.t
     )
   }
 )

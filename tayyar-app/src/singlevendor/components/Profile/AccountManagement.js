@@ -25,14 +25,14 @@ const AccountManagement = () => {
   const [deleteModalVisible, setDeleteModalVisible] = useState(false)
   const [logoutLoading, setLogoutLoading] = useState(false)
 
-  const onCompletedDeactivate = async (data) => {
+  const onCompletedDeactivate = async(data) => {
     Alert.alert(
       t('Success'),
       t('Account deleted successfully'),
       [
         {
           text: 'OK',
-          onPress: async () => {
+          onPress: async() => {
             clearCart()
             await logout()
           }
@@ -59,7 +59,7 @@ const AccountManagement = () => {
     ...theme[themeContext.ThemeValue]
   }
 
-  const deactivatewithemail = async () => {
+  const deactivatewithemail = async() => {
     try {
       if (!profile?.email) {
         Alert.alert(
@@ -93,7 +93,7 @@ const AccountManagement = () => {
           text: t('Yes'),
           style: 'destructive',
           onPress: () => {
-            InteractionManager.runAfterInteractions(async () => {
+            InteractionManager.runAfterInteractions(async() => {
               setLogoutLoading(true)
               try {
                 clearCart()
@@ -129,9 +129,11 @@ const AccountManagement = () => {
         activeOpacity={0.8}
         disabled={logoutLoading}
       >
-        {logoutLoading ? (
+        {logoutLoading
+          ? (
           <ActivityIndicator color="#DC2626" size="small" />
-        ) : (
+            )
+          : (
           <TextDefault
             bold
             textColor="#DC2626"
@@ -139,7 +141,7 @@ const AccountManagement = () => {
           >
             {t('titleLogout')}
           </TextDefault>
-        )}
+            )}
       </TouchableOpacity>
 
       <Modal
@@ -185,13 +187,15 @@ const AccountManagement = () => {
               onPress={deactivatewithemail}
               disabled={deactivateLoading}
             >
-              {deactivateLoading ? (
+              {deactivateLoading
+                ? (
                 <ActivityIndicator color={currentTheme.white || '#FFFFFF'} size='small' />
-              ) : (
+                  )
+                : (
                 <TextDefault bolder H4 textColor={currentTheme.white || '#FFFFFF'}>
                   {t('yesSure')}
                 </TextDefault>
-              )}
+                  )}
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles(currentTheme).btn, styles(currentTheme).btnCancel]}

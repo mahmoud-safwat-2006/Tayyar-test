@@ -1,4 +1,3 @@
-
 import React, { useContext, useEffect, useState } from 'react'
 import { TouchableOpacity, View, Platform } from 'react-native'
 import styles from './styles'
@@ -9,7 +8,6 @@ import DatePicker, {
 import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { FontAwesome } from '@expo/vector-icons'
 import { scale } from '../../utils/scaling'
-import { useTranslation } from 'react-i18next'
 import TextDefault from '../Text/TextDefault/TextDefault'
 
 const formatPickupDate = (value) => {
@@ -32,9 +30,8 @@ const formatPickupDate = (value) => {
 function PickUp(props) {
   const themeContext = useContext(ThemeContext)
   const currentTheme = theme[themeContext.ThemeValue]
-  const [isPickUp, setIsPickup] = useState(props?.isPickedUp)
+  const [isPickUp] = useState(props?.isPickedUp)
   const currentDate = new Date().getTime() + (props?.minimumTime * 60000 || 0)
-  const { t } = useTranslation()
 
   const datePickerOptions = {
     // Note that on Android, minimumDate only works for date mode because TimePicker does not support this.
@@ -47,13 +44,12 @@ function PickUp(props) {
         props?.setOrderDate(date)
       }
     },
-    textColor: props?.pickupTextColor || currentTheme.newFontcolor,
+    textColor: props?.pickupTextColor || currentTheme.newFontcolor
   }
 
   useEffect(() => {
     props?.setIsPickedUp(isPickUp)
   }, [isPickUp])
-
 
   const onEditPress = () => {
     if (Platform.OS === 'android') DateTimePickerAndroid.open(datePickerOptions)

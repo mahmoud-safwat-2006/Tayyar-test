@@ -4,7 +4,7 @@ import useCartQueueStore from '../stores/useCartQueueStore'
 const useCartQueue = () => {
   const enqueue = useCartQueueStore((state) => state.enqueue)
 
-  const processQueue = useCallback(async () => {
+  const processQueue = useCallback(async() => {
     const store = useCartQueueStore.getState()
 
     if (store.isProcessing || store.queue.length === 0) return

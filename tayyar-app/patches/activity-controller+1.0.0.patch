@@ -18,11 +18,11 @@ index 2395f46..b47ce74 100644
          <service
              android:name=".DeliveryActivityService"
              android:exported="false"
-diff --git a/node_modules/activity-controller/android/src/main/java/com/tayyar/activitycontroller/ActivityUpdateReceiver.kt b/node_modules/activity-controller/android/src/main/java/com/tayyar/activitycontroller/ActivityUpdateReceiver.kt
+diff --git a/node_modules/activity-controller/android/src/main/java/com/enatega/activitycontroller/ActivityUpdateReceiver.kt b/node_modules/activity-controller/android/src/main/java/com/enatega/activitycontroller/ActivityUpdateReceiver.kt
 index e54846d..e55d0f7 100644
---- a/node_modules/activity-controller/android/src/main/java/com/tayyar/activitycontroller/ActivityUpdateReceiver.kt
-+++ b/node_modules/activity-controller/android/src/main/java/com/tayyar/activitycontroller/ActivityUpdateReceiver.kt
-@@ -21,6 +21,12 @@ class ActivityUpdateReceiver : BroadcastReceiver() {
+--- a/node_modules/activity-controller/android/src/main/java/com/enatega/activitycontroller/ActivityUpdateReceiver.kt
++++ b/node_modules/activity-controller/android/src/main/java/com/enatega/activitycontroller/ActivityUpdateReceiver.kt
+@@ -21,5 +21,11 @@ class ActivityUpdateReceiver : BroadcastReceiver() {
                  return
              }
  
@@ -34,4 +34,3 @@ index e54846d..e55d0f7 100644
 +
              val orderDataString = extras.getString("orderData")
              Log.d(TAG, "Received orderData: $orderDataString")
- 

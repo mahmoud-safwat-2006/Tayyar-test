@@ -1,24 +1,24 @@
-import React, { useContext } from 'react';
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
-import { useTranslation } from 'react-i18next';
-import ThemeContext from '../../../ui/ThemeContext/ThemeContext';
-import { theme } from '../../../utils/themeColors';
-import { scale } from '../../../utils/scaling';
-import TextDefault from '../../../components/Text/TextDefault/TextDefault';
+import React, { useContext } from 'react'
+import { View, TouchableOpacity, StyleSheet } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
+import { theme } from '../../../utils/themeColors'
+import { scale } from '../../../utils/scaling'
+import TextDefault from '../../../components/Text/TextDefault/TextDefault'
 
 const TimeSlotList = ({ timeSlots, selectedTimeSlot, onSelectTimeSlot }) => {
-  const { i18n } = useTranslation();
-  const themeContext = useContext(ThemeContext);
+  const { i18n } = useTranslation()
+  const themeContext = useContext(ThemeContext)
   const currentTheme = {
     isRTL: i18n.dir() === 'rtl',
     ...theme[themeContext.ThemeValue]
-  };
+  }
 
   return (
     <View style={styles(currentTheme).container}>
       {timeSlots.map((slot) => {
-        const isSelected = selectedTimeSlot?.id === slot.id;
-        
+        const isSelected = selectedTimeSlot?.id === slot.id
+
         return (
           <TouchableOpacity
             key={slot.id}
@@ -39,11 +39,11 @@ const TimeSlotList = ({ timeSlots, selectedTimeSlot, onSelectTimeSlot }) => {
               {slot.time}
             </TextDefault>
           </TouchableOpacity>
-        );
+        )
       })}
     </View>
-  );
-};
+  )
+}
 
 const styles = (props = null) =>
   StyleSheet.create({
@@ -67,6 +67,6 @@ const styles = (props = null) =>
       borderColor: props !== null ? props.singleVendorBrand : '#90E36D',
       borderWidth: 1
     }
-  });
+  })
 
-export default TimeSlotList;
+export default TimeSlotList

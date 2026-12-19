@@ -50,28 +50,37 @@ function HomeNewOrdersMain(props: IOrderTabsComponentProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<IOrder | null>(null);
   const [showDetails, setShowDetails] = useState<Record<string, boolean>>({});
-  // Printer States
 
-  //////////
+  const safeActiveOrders = useMemo(() => activeOrders ?? [], [activeOrders]);
+
+  const deliveryCount = useMemo(
+    () => safeActiveOrders.filter((order) => !order?.isPickedUp).length,
+    [safeActiveOrders],
+  );
+
+  const pickupCount = useMemo(
+    () => safeActiveOrders.filter((order) => Boolean(order?.isPickedUp)).length,
+    [safeActiveOrders],
+  );
 
   const orders = useMemo(
     () =>
-      activeOrders.filter((order) =>
+      safeActiveOrders.filter((order) =>
         currentTab === ORDER_DISPATCH_TYPE[0]
           ? !order?.isPickedUp
-          : order?.isPickedUp,
+          : Boolean(order?.isPickedUp),
       ),
-    [activeOrders, currentTab],
+    [safeActiveOrders, currentTab],
   );
 
-  const onRefresh = async () => {
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await refetch();
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [refetch]);
 
   const handlePresentModalPress = useCallback((order: IOrder) => {
     setSelectedOrder(order);
@@ -106,25 +115,42 @@ function HomeNewOrdersMain(props: IOrderTabsComponentProps) {
     [handlePresentModalPress, route.key, showDetails, toggleShowDetails],
   );
 
-  const renderEmptyState = () => (
-    <View
-      style={{
-        flex: 1,
-        width: "100%",
-        justifyContent: "center",
-        alignItems: "center",
-      }}
-    >
-      <WalletIcon height={100} width={100} color={appTheme.fontMainColor} />
-      {orders?.length === 0 ? (
-        <Text className="font-[Inter] text-[18px] text-base font-[500] text-gray-600">
+  const renderEmptyState = useCallback(
+    () => (
+      <View style={style.emptyContainer}>
+        <WalletIcon height={100} width={100} color={appTheme.fontMainColor} />
+        <Text
+          className="font-[Inter] text-[18px] font-[500] text-center px-6 mt-3"
+          style={{ color: appTheme.secondaryTextColor }}
+        >
           {t(NO_ORDER_PROMPT[route.key])}
         </Text>
-      ) : (
-        <Text>{t("Pull down to refresh")}</Text>
-      )}
-    </View>
+      </View>
+    ),
+    [appTheme.fontMainColor, appTheme.secondaryTextColor, route.key, t],
   );
+
+  const renderHandleComponent = useCallback(
+    () => (
+      <View
+        style={[
+          style.sheetHandle,
+          {
+            backgroundColor: appTheme.themeBackground,
+            borderTopColor: appTheme.borderLineColor,
+          },
+        ]}
+      >
+        <Ionicons color={appTheme.fontMainColor} name="remove" size={30} />
+      </View>
+    ),
+    [
+      appTheme.borderLineColor,
+      appTheme.fontMainColor,
+      appTheme.themeBackground,
+    ],
+  );
+
   return (
     <GestureHandlerRootView style={style.gestureContainer}>
       <BottomSheetModalProvider>
@@ -137,65 +163,48 @@ function HomeNewOrdersMain(props: IOrderTabsComponentProps) {
         >
           <CustomTab
             options={ORDER_DISPATCH_TYPE}
-            deliveryCount={
-              activeOrders?.filter((o) => !o.isPickedUp).length ?? 0
-            }
-            pickupCount={
-              activeOrders?.filter((o) => !!o.isPickedUp).length ?? 0
-            }
+            deliveryCount={deliveryCount}
+            pickupCount={pickupCount}
             selectedTab={currentTab}
             setSelectedTab={setCurrentTab}
           />
 
           <View className="flex-1 w-full">
-            {loading && (!orders || orders?.length < 1) ? (
+            {loading && orders.length < 1 ? (
               <View className="flex-1">
                 <SpinnerComponent />
               </View>
-            ) : orders?.length > 0 ? (
+            ) : (
               <FlatList
                 className="w-full"
                 contentContainerStyle={[
                   style.listContent,
+                  orders.length === 0 && style.emptyListContent,
                   { paddingBottom: tabBarHeight + 24 },
                 ]}
-                keyExtractor={(item) => item._id}
+                keyExtractor={(item, index) =>
+                  item?._id ?? item?.orderId ?? String(index)
+                }
                 data={orders}
                 showsVerticalScrollIndicator={false}
                 refreshing={refreshing}
                 onRefresh={onRefresh}
-                initialNumToRender={20} // render more items up front
-                maxToRenderPerBatch={20} // reduce batching delays
-                windowSize={5} // keep more items around viewport
+                initialNumToRender={20}
+                maxToRenderPerBatch={20}
+                windowSize={5}
                 renderItem={renderOrderItem}
                 ListEmptyComponent={renderEmptyState}
               />
-            ) : (
-              renderEmptyState()
             )}
           </View>
         </View>
 
         <BottomSheetModal
           ref={bottomSheetModalRef}
+          backgroundStyle={{ backgroundColor: appTheme.themeBackground }}
           style={{ backgroundColor: appTheme.themeBackground }}
-          handleComponent={() => (
-            <View
-              style={{
-                backgroundColor: appTheme.themeBackground,
-                alignItems: "center",
-                justifyContent: "center",
-                borderTopWidth: 1,
-                borderTopColor: appTheme.fontMainColor,
-              }}
-            >
-              <Ionicons
-                color={appTheme.fontMainColor}
-                name="remove"
-                size={30}
-              />
-            </View>
-          )}
+          onDismiss={() => setSelectedOrder(null)}
+          handleComponent={renderHandleComponent}
         >
           <BottomSheetView
             style={[
@@ -203,14 +212,14 @@ function HomeNewOrdersMain(props: IOrderTabsComponentProps) {
               { backgroundColor: appTheme.themeBackground },
             ]}
           >
-            {selectedOrder?._id && (
+            {selectedOrder?._id ? (
               <SetTimeScreenAndAcceptOrder
-                id={selectedOrder?._id ?? ""}
-                orderId={selectedOrder?.orderId ?? ""}
+                id={selectedOrder._id}
+                orderId={selectedOrder.orderId ?? ""}
                 handleDismissModal={handleDismissModal}
                 onOrderAccepted={handleOrderAccepted}
               />
-            )}
+            ) : null}
           </BottomSheetView>
         </BottomSheetModal>
       </BottomSheetModalProvider>
@@ -232,5 +241,20 @@ const style = StyleSheet.create({
   },
   listContent: {
     paddingBottom: 16,
+  },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+  },
+  emptyContainer: {
+    flex: 1,
+    width: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  sheetHandle: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderTopWidth: 1,
   },
 });

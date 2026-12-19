@@ -1,5 +1,5 @@
 import React, { useLayoutEffect } from 'react'
-import { View, TouchableOpacity, StatusBar, Image, ScrollView } from 'react-native'
+import { View, TouchableOpacity, StatusBar, ScrollView } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import styles from '../styles'
 import Spinner from '../../../components/Spinner/Spinner'
@@ -9,9 +9,6 @@ import screenOptions from '../screenOptions'
 import OTPInputView from '@twotalltotems/react-native-otp-input'
 import { useForgotPasswordOtp } from './useForgotPasswordOtp'
 import { useTranslation } from 'react-i18next'
-import { Feather } from '@expo/vector-icons'
-import { scale } from '../../../utils/scaling'
-import { useRoute } from '@react-navigation/native'
 import SignUpSvg from '../../../assets/SVG/imageComponents/SignUpSvg'
 
 function ForgotPasswordOtp(props) {
@@ -26,9 +23,6 @@ function ForgotPasswordOtp(props) {
     themeContext,
     resendOtp
   } = useForgotPasswordOtp()
-
-  const route = useRoute()
-  const { email } = route.params
 
   const { t } = useTranslation()
   useLayoutEffect(() => {
@@ -141,13 +135,15 @@ function ForgotPasswordOtp(props) {
             disabled={seconds !== 0}
             onPress={() => resendOtp()}
           >
-            {loading ? (
+            {loading
+              ? (
               <Spinner backColor='transparent' size='small' spinnerColor={currentTheme.main} />
-            ) : (
+                )
+              : (
               <TextDefault H4 textColor={currentTheme.black} bold>
                 {t('resendOtpBtn')}
               </TextDefault>
-            )}
+                )}
           </TouchableOpacity>
         </View>
       </View>

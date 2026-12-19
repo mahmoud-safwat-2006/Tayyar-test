@@ -332,7 +332,7 @@ export default function FoodDetails() {
                   <CustomTextField
                     type="text"
                     name="uom"
-                    placeholder={t('UOM (e.g kg, ltr)')}
+                    placeholder={t('UOM (eg kg, ltr)')}
                     value={values.uom}
                     onChange={handleChange}
                     showLabel={true}
@@ -422,7 +422,7 @@ export default function FoodDetails() {
                       type="text"
                       name="nutritionDetail"
                       placeholder={t(
-                        'Nutrition Detail (e.g. Amount per 100ml)'
+                        'Nutrition Detail (eg Amount per 100ml)'
                       )}
                       value={values.nutritionDetail}
                       onChange={handleChange}
@@ -436,7 +436,7 @@ export default function FoodDetails() {
                         <CustomTextField
                           type="text"
                           name={`nutritionFacts.${index}.name`}
-                          placeholder={t('name (e.g Fat)')}
+                          placeholder={t('name (eg Fat)')}
                           value={item.name}
                           showLabel={false}
                           onChange={(e) =>
@@ -449,7 +449,7 @@ export default function FoodDetails() {
                         <CustomTextField
                           type="text"
                           name={`nutritionFacts.${index}.quantity`}
-                          placeholder={t('quantity (e.g 20g)')}
+                          placeholder={t('quantity (eg 20g)')}
                           value={item.quantity}
                           showLabel={false}
                           onChange={(e) =>

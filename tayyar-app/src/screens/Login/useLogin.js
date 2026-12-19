@@ -1,6 +1,4 @@
 import { useState, useContext, useRef, useEffect } from 'react'
-import { Alert } from 'react-native'
-import _ from 'lodash' // Import lodash
 import * as Device from 'expo-device'
 import Constants from 'expo-constants'
 import { useMutation } from '@apollo/client'
@@ -34,6 +32,8 @@ const singleVendorDemoCredentials = {
   password: Constants.expoConfig?.extra?.singleVendorCustomerDemoPassword ?? ''
 }
 
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+
 export const useLogin = () => {
   const { t, i18n } = useTranslation()
   const Analytics = analytics()
@@ -58,10 +58,13 @@ export const useLogin = () => {
   const [passwordError, setPasswordError] = useState(null)
   const [registeredEmail, setRegisteredEmail] = useState(false)
   const themeContext = useContext(ThemeContext)
-  const currentTheme = { isRTL: i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue] }
+  const currentTheme = {
+    isRTL: i18n.dir() === 'rtl',
+    ...(theme[themeContext?.ThemeValue] || theme.Pink)
+  }
   const { setTokenAsync } = useContext(AuthContext)
 
-  const [EmailEixst, { loading }] = useMutation(emailExistDocument, {
+  const [EmailExist, { loading }] = useMutation(emailExistDocument, {
     onCompleted,
     onError
   })
@@ -80,145 +83,162 @@ export const useLogin = () => {
     }
   }
 
+  const handleSetPassword = (newPassword) => {
+    setPassword(newPassword)
+    if (passwordError) {
+      setPasswordError(null)
+    }
+  }
+
   // Reset password when registeredEmail becomes true
   useEffect(() => {
     if (registeredEmail) {
       if (
         mode === APP_MODES.SINGLE &&
+        singleVendorDemoCredentials.email &&
         emailRef.current === singleVendorDemoCredentials.email
       ) {
         setPassword(singleVendorDemoCredentials.password)
-      } else if (emailRef.current === 'demo-customer@tayyar.com') {
-        setPassword('123123')
       } else {
         setPassword('')
       }
     }
   }, [mode, registeredEmail])
-  function validateCredentials() {
+
+  function validateCredentials(targetPassword = password) {
     let result = true
+    const trimmedEmail = (emailRef.current || email || '').trim()
     setEmailError(null)
     setPasswordError(null)
 
-    // Use the state value for validation
-    if (!email.trim()) {
+    if (!trimmedEmail) {
       setEmailError(t('emailErr1'))
       result = false
-    } else {
-      const emailRegex = /^\w+([\\.-]?\w+)*@\w+([\\.-]?\w+)*(\.\w{2,3})+$/
-      if (emailRegex.test(email) !== true) {
-        setEmailError(t('emailErr2'))
-        result = false
-      }
+    } else if (!EMAIL_REGEX.test(trimmedEmail)) {
+      setEmailError(t('emailErr2'))
+      result = false
     }
-    if (!password && registeredEmail) {
+
+    if (!targetPassword && registeredEmail) {
       setPasswordError(t('passErr1'))
       result = false
     }
     return result
   }
 
-  function onCompleted({ emailExist }) {
+  function onCompleted(data) {
     if (validateCredentials()) {
-      if (emailExist) {
+      if (data?.emailExist) {
         setRegisteredEmail(true)
       } else {
-        navigation.navigate('Register', { email:emailRef.current })
+        navigation.navigate('Register', {
+          email: (emailRef.current || email || '').trim()
+        })
       }
     }
   }
 
   function onError(error) {
-    try {
-      FlashMessage({
-        message: error.graphQLErrors[0].message
-      })
-    } catch (e) {
-      FlashMessage({
-        message: t('mailCheckingError')
-      })
-    }
+    const message =
+      error?.graphQLErrors?.[0]?.message ||
+      error?.networkError?.result?.errors?.[0]?.message ||
+      error?.networkError?.message ||
+      t('mailCheckingError')
+
+    FlashMessage({ message })
   }
 
   async function onLoginCompleted(data) {
-    if (data.login.isActive == false) {
+    const loginPayload = data?.login
+    if (loginPayload?.isActive === false) {
       FlashMessage({ message: t('accountDeactivated') })
-    } else {
+      return
+    }
+
+    if (!loginPayload?.token) {
+      FlashMessage({ message: t('errorInLoginError') })
+      return
+    }
+
+    try {
+      await setTokenAsync(loginPayload.token)
+
       try {
         await Analytics.identify(
-          {
-            userId: data.login.userId
-          },
-          data.login.userId
+          { userId: loginPayload.userId },
+          loginPayload.userId
         )
         await Analytics.track(Analytics.events.USER_LOGGED_IN, {
-          userId: data.login.userId,
-          name: data.login.name,
-          email: data.login.email
+          userId: loginPayload.userId,
+          name: loginPayload.name,
+          email: loginPayload.email
         })
-        await setTokenAsync(data.login.token)
-        navigation.reset({
-          index: 0,
-          routes: [
-            getModeHomeRoute(mode)
-          ]
-        })
-      } catch (e) {
-        if (__DEV__) console.log(e)
+      } catch (analyticsError) {
+        if (__DEV__) console.warn('[useLogin] analytics failed:', analyticsError)
       }
-    }
-  }
 
-  function onLoginError(error) {
-    try {
-      FlashMessage({
-        message: error.graphQLErrors[0].message
+      navigation.reset({
+        index: 0,
+        routes: [getModeHomeRoute(mode)]
       })
     } catch (e) {
+      if (__DEV__) console.warn('[useLogin] login completion failed:', e)
       FlashMessage({ message: t('errorInLoginError') })
     }
   }
 
-  async function loginAction(email, password) {
+  function onLoginError(error) {
+    const message =
+      error?.graphQLErrors?.[0]?.message ||
+      error?.networkError?.result?.errors?.[0]?.message ||
+      error?.networkError?.message ||
+      t('errorInLoginError')
+
+    FlashMessage({ message })
+  }
+
+  async function loginAction(targetEmail = emailRef.current, targetPassword = password) {
     try {
-      if (validateCredentials()) {
-        let notificationToken = null
-          try {
-            if (Device.isDevice) {
-              const {
-                status: existingStatus
-              } = await Notifications.getPermissionsAsync()
-              if (existingStatus === 'granted') {
-                notificationToken = (await Notifications.getExpoPushTokenAsync({
-                  projectId: Constants.expoConfig.extra.eas.projectId
-                })).data
-              }
-            }
-        } catch (error) {
-          FlashMessage({
-            message: t('errorWhileGettingNotificationToken'),
-          })
-        }
-        LoginMutation({
-          variables: {
-            email,
-            password,
-            type: 'default',
-            notificationToken
+      if (!validateCredentials(targetPassword)) return
+
+      let notificationToken = null
+      try {
+        if (Device.isDevice) {
+          const { status: existingStatus } = await Notifications.getPermissionsAsync()
+          if (existingStatus === 'granted') {
+            const projectId = Constants.expoConfig?.extra?.eas?.projectId
+            const tokenResponse = await Notifications.getExpoPushTokenAsync(
+              projectId ? { projectId } : undefined
+            )
+            notificationToken = tokenResponse?.data ?? null
           }
+        }
+      } catch (_error) {
+        FlashMessage({
+          message: t('errorWhileGettingNotificationToken')
         })
       }
-    } catch (e) {
+
+      await LoginMutation({
+        variables: {
+          email: (targetEmail || '').trim(),
+          password: targetPassword,
+          type: 'default',
+          notificationToken
+        }
+      })
+    } catch (_error) {
       FlashMessage({
         message: t('errorWhileLogging')
       })
-    } finally {
     }
   }
 
   function checkEmailExist() {
     if (validateCredentials()) {
-      EmailEixst({ variables: { email: emailRef.current } })
+      EmailExist({
+        variables: { email: (emailRef.current || email || '').trim() }
+      })
     }
   }
 
@@ -233,7 +253,7 @@ export const useLogin = () => {
   return {
     email,
     password,
-    setPassword,
+    setPassword: handleSetPassword,
     showPassword,
     setShowPassword,
     emailError,

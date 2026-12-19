@@ -1,12 +1,11 @@
-/* eslint-disable @typescript-eslint/no-empty-object-type */
 import { Dispatch, SetStateAction } from "react";
+import { ApolloError, NetworkStatus } from "@apollo/client";
 import { IGlobalProviderProps } from "./global.interface";
+import { IOrder } from "./order.interface";
 import {
   IRiderEarnings,
   IRiderEarningsArray,
 } from "./rider-earnings.interface";
-import { ApolloError, NetworkStatus } from "@apollo/client";
-import { IOrder } from "./order.interface";
 
 export interface IUserContextProps {
   loadingProfile: boolean;
@@ -27,10 +26,11 @@ export interface IUserContextProps {
   riderOrderEarnings: IRiderEarningsArray[];
   setRiderOrderEarnings: Dispatch<SetStateAction<IRiderEarningsArray[]>>;
 }
-export interface IUserProviderProps extends IGlobalProviderProps {}
+
+export type IUserProviderProps = IGlobalProviderProps;
 
 interface Zone {
-  __typename: string;
+  __typename?: string;
   _id: string;
 }
 
@@ -38,17 +38,17 @@ export interface WorkSchedule {
   day: string;
   enabled: boolean;
   slots: TimeSlot[];
-  __typename: string;
+  __typename?: string;
 }
 
 export interface TimeSlot {
   startTime: string;
   endTime: string;
-  __typename: string;
+  __typename?: string;
 }
 
 export interface IRiderProfile {
-  __typename: string;
+  __typename?: string;
   _id: string;
   accountNumber: string | null;
   available: boolean;

@@ -1,13 +1,13 @@
 {
   "expo": {
     "name": "Tayyar Store",
-    "slug": "tayyar-multivendor-restaurant",
-    "description": "Tayyar is a starter kit food ordering app built in React Native using Expo for IOS and Android. It's made keeping good aesthetics in mind as well keeping the best coding practices in mind. Its fully customisable to easily help you in your next food delivery project. https://market.nativebase.io/view/react-native-food-delivery-backend-app",
+    "slug": "tayyar-store",
+    "description": "Tayyar Store mobile app for merchants and restaurants to manage orders, menus, thermal printing, and store operations across Egypt.",
     "version": "1.0.86",
     "orientation": "portrait",
     "icon": "./lib/assets/images/icon.png",
     "assetBundlePatterns": ["**/*"],
-    "scheme": "tayyar-store",
+    "scheme": "com.tayyar.eg.store",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "plugins": [
@@ -28,7 +28,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "The app accesses your photos for license, vehicle plate and profile image. Please allow these to continue using the app."
+          "photosPermission": "Tayyar Store accesses your photo library so you can upload store images and menu item photos."
         }
       ],
       "expo-asset",
@@ -42,9 +42,9 @@
     "platforms": ["ios", "android"],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "multivendor.tayyar.restaurant",
+      "bundleIdentifier": "com.tayyar.eg.store",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "$(PRODUCT_NAME) uses your location for features like finding orders nearby and tracking customer orders!",
+        "NSLocationWhenInUseUsageDescription": "$(PRODUCT_NAME) uses your location to help manage nearby delivery zones and store orders.",
         "UIBackgroundModes": ["audio", "remote-notification"],
         "ITSAppUsesNonExemptEncryption": false,
         "UIRequiresFullScreen": true,
@@ -62,15 +62,10 @@
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION"
       ],
-      "package": "multivendor.tayyar.restaurant",
+      "package": "com.tayyar.eg.store",
       "adaptiveIcon": {
         "foregroundImage": "./lib/assets/images/appIcon.png",
         "backgroundColor": "#ffffff"
-      }
-    },
-    "extra": {
-      "eas": {
-        "projectId": "6a94161f-f21b-4ad9-8a04-c95b54ef0116"
       }
     },
     "experiments": {

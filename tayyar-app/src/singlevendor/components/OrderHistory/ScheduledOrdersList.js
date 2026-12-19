@@ -15,58 +15,57 @@ import EmptyOrdersList from './EmptyOrdersList'
 
 const PAGE_LIMIT = 10
 
-const ScheduledOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrder = 'latest' }) => {
+const ScheduledOrdersList = ({
+  onOrderPress,
+  currentTheme: passedTheme,
+  sortOrder = 'latest'
+}) => {
   const { t, i18n } = useTranslation()
   const themeContext = useContext(ThemeContext)
   const configuration = useContext(ConfigurationContext)
-  
-  const currentTheme = passedTheme || {
-    isRTL: i18n.dir() === 'rtl',
-    ...theme[themeContext.ThemeValue]
-  }
 
-  // State for pagination
+  const currentTheme = useMemo(
+    () =>
+      passedTheme || {
+        isRTL: i18n.dir() === 'rtl',
+        ...theme[themeContext?.ThemeValue]
+      },
+    [i18n, passedTheme, themeContext?.ThemeValue]
+  )
+
   const [offset, setOffset] = useState(0)
   const [scheduledOrders, setScheduledOrders] = useState([])
-  const [isLoadingMore, setIsLoadingMore] = useState(false)  
-  // Fetch scheduled orders
-  const {
-    data,
-    loading,
-    error,
-    refetch,
-    orders,
-    pageInfo
-  } = useScheduledOrders({
+  const [isLoadingMore, setIsLoadingMore] = useState(false)
+
+  const { loading, error, refetch, orders, pageInfo } = useScheduledOrders({
     offset,
     limit: PAGE_LIMIT,
     skipQuery: false
   })
 
-  // Transform and update scheduled orders
   useEffect(() => {
     if (orders && orders.length > 0) {
-      const currencySymbol = configuration?.currencySymbol || ''
+      const currencySymbol =
+        configuration?.currencySymbol || (currentTheme.isRTL ? 'ج.م' : 'EGP')
       const transformedItems = buildScheduledOrderList({
-        orders: orders,
+        orders,
         currencySymbol,
         t
       })
 
       if (offset === 0) {
-        // First load - include header if present
-        setScheduledOrders(prev => {
-          const prevIds = prev.map(item => `${item.type}-${item.id}`).join('|')
-          const nextIds = transformedItems.map(item => `${item.type}-${item.id}`).join('|')
+        setScheduledOrders((prev) => {
+          const prevIds = prev.map((item) => `${item.type}-${item.id}`).join('|')
+          const nextIds = transformedItems
+            .map((item) => `${item.type}-${item.id}`)
+            .join('|')
           return prevIds === nextIds ? prev : transformedItems
         })
       } else {
-        // Append new items, avoiding duplicates and headers
-        setScheduledOrders(prev => {
-          const existingIds = new Set(prev.map(item => item.id))
-          // Filter out headers and duplicates
+        setScheduledOrders((prev) => {
+          const existingIds = new Set(prev.map((item) => item.id))
           const newItems = transformedItems.filter(
-            item => item.type !== 'header' && !existingIds.has(item.id)
+            (item) => item.type !== 'header' && !existingIds.has(item.id)
           )
           if (newItems.length === 0) return prev
           return [...prev, ...newItems]
@@ -74,10 +73,9 @@ const ScheduledOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrde
       }
       setIsLoadingMore(false)
     } else if (offset === 0 && !loading) {
-      // Reset if no orders on initial load
-      setScheduledOrders(prev => (prev.length === 0 ? prev : []))
+      setScheduledOrders((prev) => (prev.length === 0 ? prev : []))
     }
-  }, [orders, offset, configuration?.currencySymbol, t, loading])
+  }, [orders, offset, configuration?.currencySymbol, currentTheme.isRTL, t, loading])
 
   useEffect(() => {
     if (error) {
@@ -85,8 +83,7 @@ const ScheduledOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrde
     }
   }, [error])
 
-  // Handle load more
-  const handleLoadMore = useCallback(async () => {
+  const handleLoadMore = useCallback(async() => {
     if (isLoadingMore || loading) return
     if (!pageInfo?.canShowMore) return
 
@@ -96,22 +93,22 @@ const ScheduledOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrde
     setOffset(nextOffset)
 
     try {
-     const {data} = await refetch({
+      const { data: refetchedData } = await refetch({
         offset: nextOffset,
         limit: PAGE_LIMIT
       })
-    if(data?.scheduledOrders?.length == 0){
-      setIsLoadingMore(false)
-    }
-    } catch (error) {
-      console.error('Error loading more scheduled orders:', error)
+      if (!refetchedData?.scheduledOrders?.length) {
+        setIsLoadingMore(false)
+      }
+    } catch (err) {
+      if (__DEV__) {
+        console.error('Error loading more scheduled orders:', err)
+      }
       setIsLoadingMore(false)
       setOffset(previousOffset)
     }
   }, [isLoadingMore, loading, pageInfo, offset, refetch])
-  
 
-  // Flatten list data for FlashList
   const orderedOrders = useMemo(() => {
     if (sortOrder === 'oldest') {
       return [...scheduledOrders].reverse()
@@ -121,12 +118,16 @@ const ScheduledOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrde
 
   const flatListData = useMemo(() => {
     const items = []
-    
+
     if (orderedOrders.length > 0) {
       const controlItem = isLoadingMore
         ? { type: 'loader', id: 'loader-scheduled' }
         : pageInfo?.canShowMore
-          ? { type: 'showMore', id: 'showMore-scheduled', onPress: handleLoadMore }
+          ? {
+              type: 'showMore',
+              id: 'showMore-scheduled',
+              onPress: handleLoadMore
+            }
           : pageInfo?.isEndReached
             ? { type: 'endMessage', id: 'endMessage-scheduled' }
             : null
@@ -135,68 +136,77 @@ const ScheduledOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrde
         items.push(controlItem)
       }
 
-      orderedOrders.forEach(item => {
+      orderedOrders.forEach((item) => {
         items.push(item)
       })
-      
+
       if (sortOrder !== 'oldest' && controlItem) {
         items.push(controlItem)
       }
     }
-    
+
     return items
   }, [orderedOrders, isLoadingMore, pageInfo, handleLoadMore, sortOrder])
 
-  const renderItem = useCallback(({ item }) => {
-    if (item.type === 'loader') {
-      return (
-        <View style={styles(currentTheme).paginationRow}>
-          <ActivityIndicator size="small" color={currentTheme?.main} />
-        </View>
-      )
-    }
+  const renderItem = useCallback(
+    ({ item }) => {
+      if (item.type === 'loader') {
+        return (
+          <View style={styles(currentTheme).paginationRow}>
+            <ActivityIndicator size='small' color={currentTheme?.main} />
+          </View>
+        )
+      }
 
-    if (item.type === 'showMore') {
-      return (
-        <View style={styles(currentTheme).paginationRow}>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={item.onPress}
-            style={styles(currentTheme).showMoreButton}
-          >
-            <TextDefault
-              textColor={currentTheme?.fontWhite}
-              style={styles(currentTheme).showMoreText}
+      if (item.type === 'showMore') {
+        return (
+          <View style={styles(currentTheme).paginationRow}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={item.onPress}
+              style={styles(currentTheme).showMoreButton}
             >
-              {t('Show More') || 'Show More'}
+              <TextDefault
+                textColor={currentTheme?.fontWhite}
+                style={styles(currentTheme).showMoreText}
+              >
+                {t('Show More', {
+                  defaultValue: currentTheme.isRTL ? 'عرض المزيد' : 'Show More'
+                })}
+              </TextDefault>
+            </TouchableOpacity>
+          </View>
+        )
+      }
+
+      if (item.type === 'endMessage') {
+        return (
+          <View style={styles(currentTheme).paginationRow}>
+            <TextDefault
+              textColor={currentTheme?.fontMainColor}
+              style={styles(currentTheme).endMessageText}
+            >
+              {t("There's no more orders", {
+                defaultValue: currentTheme.isRTL
+                  ? 'لا توجد طلبات أخرى'
+                  : "There's no more orders"
+              })}
             </TextDefault>
-          </TouchableOpacity>
-        </View>
-      )
-    }
+          </View>
+        )
+      }
 
-    if (item.type === 'endMessage') {
       return (
-        <View style={styles(currentTheme).paginationRow}>
-          <TextDefault
-            textColor={currentTheme?.fontMainColor}
-            style={styles(currentTheme).endMessageText}
-          >
-            {t("There's no more orders") || "There's no more orders"}
-          </TextDefault>
-        </View>
+        <OrderHistoryItem
+          key={item?.id}
+          ordersData={item}
+          currentTheme={currentTheme}
+          onOrderPress={onOrderPress}
+        />
       )
-    }
-
-    return (
-      <OrderHistoryItem
-      key={item?.id}
-        ordersData={item}
-        currentTheme={currentTheme}
-        onOrderPress={onOrderPress}
-      />
-    )
-  }, [currentTheme, onOrderPress, t])
+    },
+    [currentTheme, onOrderPress, t]
+  )
 
   const keyExtractor = useCallback((item, index) => {
     if (item.type === 'header' && item.id) {
@@ -217,14 +227,10 @@ const ScheduledOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrde
     return `${item.type}-${index}`
   }, [])
 
-  const getItemType = useCallback((item) => {
-    return item.type || 'item'
-  }, [])
+  const getItemType = useCallback((item) => item.type || 'item', [])
 
   if (loading && offset === 0) {
-    return (
-        <OrderHistorySkeleton currentTheme={currentTheme} />
-    )
+    return <OrderHistorySkeleton currentTheme={currentTheme} />
   }
 
   return (
@@ -239,10 +245,14 @@ const ScheduledOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrde
       extraData={flatListData.length}
       contentContainerStyle={styles(currentTheme).listContent}
       ListEmptyComponent={
-        <EmptyOrdersList 
-          currentTheme={currentTheme} 
+        <EmptyOrdersList
+          currentTheme={currentTheme}
           title={null}
-          message={t('There is no data for scheduled orders') || 'There is no data for scheduled orders'}
+          message={t('There is no data for scheduled orders', {
+            defaultValue: currentTheme.isRTL
+              ? 'لا توجد طلبات مجدولة حاليًا'
+              : 'There is no data for scheduled orders'
+          })}
         />
       }
     />
@@ -260,7 +270,6 @@ const styles = (props = null) =>
     listContent: {
       flexGrow: 1
     },
-
     paginationRow: {
       paddingVertical: verticalScale(20),
       alignItems: 'center',

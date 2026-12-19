@@ -1,11 +1,5 @@
 import React, { useLayoutEffect } from 'react'
-import {
-  View,
-  TouchableOpacity,
-  StatusBar,
-  Image,
-  ScrollView
-} from 'react-native'
+import { View, TouchableOpacity, StatusBar, ScrollView } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import styles from '../styles'
 import Spinner from '../../../components/Spinner/Spinner'
@@ -15,15 +9,13 @@ import screenOptions from '../screenOptions'
 import OTPInputView from '@twotalltotems/react-native-otp-input'
 import useEmailOtp from './useEmailOtp'
 import { useTranslation } from 'react-i18next'
-import { SimpleLineIcons } from '@expo/vector-icons'
 import { useRoute } from '@react-navigation/native'
 import { scale } from '../../../utils/scaling'
 import SignUpSvg from '../../../assets/SVG/imageComponents/SignUpSvg'
 
 function EmailOtp(props) {
   const route = useRoute()
-  const userData = route?.params?.user
-   const isPhoneExists = route?.params?.isPhoneExists || false
+  const isPhoneExists = route?.params?.isPhoneExists || false
   const {
     otp,
     setOtp,
@@ -39,10 +31,7 @@ function EmailOtp(props) {
     isDemoOtpEnabled
   } = useEmailOtp(isPhoneExists)
 
-  
- 
-
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   useLayoutEffect(() => {
     props?.navigation.setOptions(
       screenOptions({
@@ -165,13 +154,15 @@ function EmailOtp(props) {
                   {seconds === 0 ? '' : `${t('retry')} ${seconds}s`}
                 </TextDefault>
               </View>
-              {loading || updateUserLoading ? (
+              {loading || updateUserLoading
+                ? (
                 <Spinner
                   backColor={currentTheme.color3}
                   spinnerColor={currentTheme.color3}
                   size='small'
                 />
-              ) : (
+                  )
+                : (
                 <TouchableOpacity
                   activeOpacity={0.7}
                   style={[
@@ -185,7 +176,7 @@ function EmailOtp(props) {
                     {t('resendOtpBtn')}
                   </TextDefault>
                 </TouchableOpacity>
-              )}
+                  )}
             </View>
           )}
         </View>

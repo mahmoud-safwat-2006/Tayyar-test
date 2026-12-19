@@ -1,13 +1,6 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { requestForegroundPermissionsAsync } from "expo-location";
-import { QueryResult, useQuery } from "@apollo/client";
+import { useQuery } from "@apollo/client";
 // Interface
 import {
   IStoreProfileResponse,
@@ -55,45 +48,51 @@ export const UserProvider = ({ children }: IUserProviderProps) => {
     error: errorProfile,
     data: dataProfile,
     refetch: refetchProfile,
-  } = useQuery(isSingleVendor ? STORE_PROFILE_SINGLE_VENDOR : STORE_PROFILE, {
-    fetchPolicy: "cache-and-network",
-    variables: {
-      restaurantId: userId,
+  } = useQuery<IStoreProfileResponse | undefined, { restaurantId: string }>(
+    isSingleVendor ? STORE_PROFILE_SINGLE_VENDOR : STORE_PROFILE,
+    {
+      fetchPolicy: "cache-and-network",
+      skip: !userId,
+      variables: {
+        restaurantId: userId,
+      },
     },
-  }) as QueryResult<
-    IStoreProfileResponse | undefined,
-    { restaurantId: string }
-  >;
-
-  const getUserId = useCallback(async () => {
-    const id = await getStoreId(storeIdKey);
-    if (id) {
-      setUserId(id);
-    }
-  }, [storeIdKey]);
+  );
 
   useEffect(() => {
+    let mounted = true;
+
     const listener = storageEmitter.addListener(
       storeIdKey,
       (data: { value: string | null }) => {
-        setUserId(data?.value ?? "");
+        if (mounted) {
+          setUserId(data?.value ?? "");
+        }
       },
     );
 
-    getUserId();
+    const loadUserId = async () => {
+      try {
+        const id = await getStoreId(storeIdKey);
+        if (mounted) {
+          setUserId(id ?? "");
+        }
+      } catch {
+        if (mounted) {
+          setUserId("");
+        }
+      }
+    };
+
+    void loadUserId();
 
     return () => {
+      mounted = false;
       if (listener) {
         listener.removeListener();
       }
     };
-  }, [getUserId, storeIdKey]);
-
-  useEffect(() => {
-    if (userId) {
-      refetchProfile({ restaurantId: userId });
-    }
-  }, [refetchProfile, userId]);
+  }, [storeIdKey]);
 
   const normalizedProfile = useMemo(() => {
     const profile = dataProfile?.restaurant;

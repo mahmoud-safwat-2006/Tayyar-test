@@ -1,59 +1,52 @@
 // Contexts
+import { useApptheme } from "@/lib/context/global/theme.context";
 import { useUserContext } from "@/lib/context/global/user.context";
 
 // Interfaces
 import { IRiderEarningsArray } from "@/lib/utils/interfaces/rider-earnings.interface";
 
-// Core
+// Utils
+import { parseTimestamp } from "@/lib/utils/methods/date-time";
 
 // Components
-import { useApptheme } from "@/lib/context/global/theme.context";
 import { NoRecordFound } from "@/lib/ui/useable-components";
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { FlatList, View } from "react-native";
 import OrderStack from "../order-stack";
 
 export default function EarningsOrderDetailsMain() {
-  // States
-  const [recentOrderEarnings, setRecentOrderEarnings] = useState<
-    IRiderEarningsArray[]
-  >([] as IRiderEarningsArray[]);
-
   // Hooks
   const { appTheme } = useApptheme();
   const { riderOrderEarnings } = useUserContext();
 
-  // UseEffects
-  useEffect(() => {
-    if (riderOrderEarnings?.length) {
-      const sortedOrderEarnings = [...riderOrderEarnings].sort(
-        (a, b) =>
-          new Date(String(b?.date)).setHours(0, 0, 0, 0) -
-          new Date(String(a?.date)).setHours(23, 59, 59, 999),
-      );
-      setRecentOrderEarnings(sortedOrderEarnings);
-    }
-  }, [riderOrderEarnings?.length]);
+  const recentOrderEarnings = useMemo<IRiderEarningsArray[]>(() => {
+    if (!riderOrderEarnings?.length) return [];
 
-  if (!recentOrderEarnings.length) return <NoRecordFound />;
+    return [...riderOrderEarnings].sort((a, b) => {
+      const timeB = parseTimestamp(b?.date)?.getTime() ?? 0;
+      const timeA = parseTimestamp(a?.date)?.getTime() ?? 0;
+      return timeB - timeA;
+    });
+  }, [riderOrderEarnings]);
+
   return (
-    <View style={{ backgroundColor: appTheme.themeBackground, height: "100%" }}>
+    <View style={{ flex: 1, backgroundColor: appTheme.themeBackground }}>
       <FlatList
         data={recentOrderEarnings}
-        contentContainerClassName="scroll-smooth"
-        keyExtractor={(_, index) => index.toString()}
-        style={{ height: "55%" }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: 24 }}
+        keyExtractor={(item, index) =>
+          item?.orderDetails?.orderId
+            ? `${item.orderDetails.orderId}-${index}`
+            : String(index)
+        }
         ListEmptyComponent={<NoRecordFound />}
-        renderItem={(info) => {
-          return (
-            <OrderStack
-              isLast={info.index === recentOrderEarnings?.length - 1}
-              key={info.index}
-              amount={info.item.totalEarnings}
-              orderId={info.item.orderDetails.orderId}
-            />
-          );
-        }}
+        renderItem={({ item, index }) => (
+          <OrderStack
+            isLast={index === recentOrderEarnings.length - 1}
+            amount={item?.totalEarnings ?? 0}
+            orderId={item?.orderDetails?.orderId ?? ""}
+          />
+        )}
       />
     </View>
   );

@@ -10,7 +10,7 @@ import AccountSectionHeader from '../../components/AccountSectionHeader'
 import EmptyAccountSectionArea from '../../components/EmptyAccountSectionArea'
 import NotificationItem from '../../components/Notifications/NotificationItem'
 import TextDefault from '../../../components/Text/TextDefault/TextDefault'
-import { scale, verticalScale } from '../../../utils/scaling'
+import { scale } from '../../../utils/scaling'
 import useTodayNotifications from './useTodayNotifications'
 import usePastNotifications from './usePastNotifications'
 import { calculateDaysAgo } from '../../../utils/customFunctions'
@@ -38,13 +38,11 @@ const Notifications = () => {
   const [isLoadingMoreToday, setIsLoadingMoreToday] = useState(false)
   const [isLoadingMorePast, setIsLoadingMorePast] = useState(false)
 
-
-  
   // Fetch today's notifications
-  const { 
-    data: todayData, 
-    loading: todayLoading, 
-    error: todayError, 
+  const {
+    data: todayData,
+    loading: todayLoading,
+    error: todayError,
     refetch: refetchToday,
     pageInfo: todayPageInfo
   } = useTodayNotifications({
@@ -54,10 +52,10 @@ const Notifications = () => {
   })
 
   // Fetch past notifications
-  const { 
-    data: pastData, 
-    loading: pastLoading, 
-    error: pastError, 
+  const {
+    data: pastData,
+    loading: pastLoading,
+    error: pastError,
     refetch: refetchPast,
     pageInfo: pastPageInfo
   } = usePastNotifications({
@@ -67,8 +65,7 @@ const Notifications = () => {
   })
 
   const { refreshing, handleRefresh, spinnerColor } = usePullToRefresh([refetchToday, refetchPast])
-  
-  
+
   // Transform and update today's notifications
   useEffect(() => {
     if (todayData?.todayNotificationsByToken?.notifications) {
@@ -77,7 +74,7 @@ const Notifications = () => {
         let type = 'order' // default
         const titleLower = (notification.title || '').toLowerCase()
         const bodyLower = (notification.body || '').toLowerCase()
-        
+
         if (titleLower.includes('pickup') || bodyLower.includes('pickup')) {
           type = 'pickup'
         } else if (titleLower.includes('payment') || bodyLower.includes('payment')) {
@@ -92,7 +89,7 @@ const Notifications = () => {
 
         return {
           id: notification._id,
-          type: type,
+          type,
           description: notification.body || notification.title || '',
           timestamp: calculateDaysAgo(notification.createdAt),
           section: 'today'
@@ -116,7 +113,7 @@ const Notifications = () => {
         let type = 'order' // default
         const titleLower = (notification.title || '').toLowerCase()
         const bodyLower = (notification.body || '').toLowerCase()
-        
+
         if (titleLower.includes('pickup') || bodyLower.includes('pickup')) {
           type = 'pickup'
         } else if (titleLower.includes('payment') || bodyLower.includes('payment')) {
@@ -131,7 +128,7 @@ const Notifications = () => {
 
         return {
           id: notification._id,
-          type: type,
+          type,
           description: notification.body || notification.title || '',
           timestamp: formatNotificationDate(notification.createdAt),
           section: 'past'
@@ -160,7 +157,7 @@ const Notifications = () => {
   }, [pastError])
 
   // Handle load more for today's notifications
-  const handleLoadMoreToday = useCallback(async () => {
+  const handleLoadMoreToday = useCallback(async() => {
     if (isLoadingMoreToday || todayLoading) return
     if (!todayPageInfo?.canShowMore) return
 
@@ -182,7 +179,7 @@ const Notifications = () => {
   }, [isLoadingMoreToday, todayLoading, todayPageInfo, todaySkip, refetchToday])
 
   // Handle load more for past notifications
-  const handleLoadMorePast = useCallback(async () => {
+  const handleLoadMorePast = useCallback(async() => {
     if (isLoadingMorePast || pastLoading) return
     if (!pastPageInfo?.canShowMore) return
 
@@ -246,10 +243,10 @@ const Notifications = () => {
       })
       // Add loading indicator at the end of each section if loading more
       if (section.isLoadingMore) {
-        items.push({ 
-          type: 'loader', 
+        items.push({
+          type: 'loader',
           id: `loader-${section.id}`,
-          sectionId: section.id 
+          sectionId: section.id
         })
       } else if (section.canShowMore) {
         items.push({
@@ -362,11 +359,14 @@ const Notifications = () => {
         includeSafeArea={false}
       />
 
-      {(todayLoading && todaySkip === 0) || (pastLoading && pastSkip === 0) ? (
+      {(todayLoading && todaySkip === 0) || (pastLoading && pastSkip === 0)
+        ? (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
           <ActivityIndicator size="large" color={currentTheme?.main} />
         </View>
-      ) : flatListData.length > 0 ? (
+          )
+        : flatListData.length > 0
+          ? (
         <FlashList
           data={flatListData}
           renderItem={renderItem}
@@ -379,14 +379,15 @@ const Notifications = () => {
           extraData={flatListData.length}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={spinnerColor} colors={[spinnerColor]} />}
         />
-      ) : (
+            )
+          : (
         <EmptyAccountSectionArea
           currentTheme={currentTheme}
           imageSource={require('../../assets/images/empty_notifications.png')}
           title={t('You are all up to date')}
           description={t('No new notifications - come back soon')}
         />
-      )}
+            )}
     </SafeAreaView>
   )
 }

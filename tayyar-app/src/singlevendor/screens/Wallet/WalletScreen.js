@@ -43,7 +43,7 @@ const WalletScreen = () => {
         onBack={() => navigation.goBack()}
         includeSafeArea={false}
       />
-      
+
       <ScrollView
         style={styles(currentTheme).scrollView}
         showsVerticalScrollIndicator={false}
@@ -69,9 +69,11 @@ const WalletScreen = () => {
 
         <FreeDeliveriesCountCard currentTheme={currentTheme} style={styles(currentTheme).walletFreeDeliveriesCard} />
 
-        {creditsLoading ? (
+        {creditsLoading
+          ? (
           <FreeDeliveriesSkeleton currentTheme={currentTheme} styles={styles} />
-        ) : (
+            )
+          : (
           <View style={styles(currentTheme).balanceCard}>
             <TextDefault
               textColor={currentTheme.colorTextMuted || currentTheme.fontSecondColor}
@@ -103,7 +105,7 @@ const WalletScreen = () => {
               </TouchableOpacity>
             </View>
           </View>
-        )}
+            )}
 
         <View style={styles(currentTheme).historyContainer}>
           <TextDefault
@@ -114,16 +116,20 @@ const WalletScreen = () => {
             {t('Credit History')}
           </TextDefault>
 
-          {creditsHistoryLoading ? (
+          {creditsHistoryLoading
+            ? (
             <FreeDeliveriesSkeleton currentTheme={currentTheme} styles={styles} />
-          ) : creditsHistory.length === 0 ? (
+              )
+            : creditsHistory.length === 0
+              ? (
             <TextDefault
               textColor={currentTheme.colorTextMuted || currentTheme.fontSecondColor}
               style={styles(currentTheme).historyEmpty}
             >
               {t('No credit history')}
             </TextDefault>
-          ) : (
+                )
+              : (
             <View style={styles(currentTheme).historyList}>
               {creditsHistory.map((item) => (
                 <View key={item?._id} style={styles(currentTheme).historyItem}>
@@ -159,7 +165,7 @@ const WalletScreen = () => {
                 </View>
               ))}
             </View>
-          )}
+                )}
         </View>
 
       </ScrollView>

@@ -1,8 +1,6 @@
-import { verticalScale, scale } from '../../../utils/scaling'
-import { Dimensions, StyleSheet } from 'react-native'
+import { scale } from '../../../utils/scaling'
+import { StyleSheet } from 'react-native'
 import { alignment } from '../../../utils/alignment'
-import { theme } from '../../../utils/themeColors'
-const { height } = Dimensions.get('window')
 
 const styles = (props = null) =>
   StyleSheet.create({
@@ -16,7 +14,7 @@ const styles = (props = null) =>
       borderWidth: 1,
       borderTopRightRadius: 8,
       borderBottomRightRadius: 8,
-      backgroundColor: props != null ? props.cardBackground : '#181818',
+      backgroundColor: props != null ? props.cardBackground : '#181818'
     },
 
     overlayContainer: {
@@ -68,11 +66,11 @@ const styles = (props = null) =>
       width: scale(80),
       height: scale(80),
       borderTopLeftRadius: scale(10),
-      borderBottomLeftRadius: scale(10),
+      borderBottomLeftRadius: scale(10)
     },
     imageContainer: {
       position: 'relative',
-      alignItems: 'center',
+      alignItems: 'center'
     },
     restaurantTotalRating: {
       paddingLeft: scale(5)

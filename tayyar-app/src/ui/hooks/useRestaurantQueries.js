@@ -126,7 +126,6 @@ export const useRestaurantQueries = (queryType, location, selectedType) => {
     selectedType,
     isNearbyPaginatedQuery
   ])
-  
 
   const { data, refetch, fetchMore, networkStatus, loading, error } = useQuery(query, {
     variables: queryVariables,
@@ -195,7 +194,7 @@ export const useRestaurantQueries = (queryType, location, selectedType) => {
     }
   }
 
-  const fetchMoreRestaurants = async () => {
+  const fetchMoreRestaurants = async() => {
     if (!isNearbyPaginatedQuery || isFetchingMore || !hasMore) return
 
     const nextPage = currentPage + 1

@@ -3,17 +3,25 @@ import {
   DrawerContentComponentProps,
   DrawerContentScrollView,
 } from "@react-navigation/drawer";
+import { router } from "expo-router";
 import { useContext } from "react";
-import { Alert, Linking, Text, TouchableOpacity, View } from "react-native";
+import { useTranslation } from "react-i18next";
+import {
+  Alert,
+  I18nManager,
+  Linking,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 
 // Context
 import { AuthContext } from "@/lib/context/global/auth.context";
-
-// Drawer
-import CustomDrawerHeader from "@/lib/ui/screen-components/home/drawer/drawer-header";
-
-// UI-Componetns
 import { useApptheme } from "@/lib/context/theme.context";
+
+// Drawer & UI Components
+import CustomDrawerHeader from "@/lib/ui/screen-components/home/drawer/drawer-header";
+import { FlashMessageComponent } from "@/lib/ui/useable-components";
 import {
   AboutIcon,
   LogoutIcon,
@@ -22,9 +30,10 @@ import {
   RightArrowIcon,
   UserIcon,
 } from "@/lib/ui/useable-components/svg";
-import { router } from "expo-router";
-import { useTranslation } from "react-i18next";
-import { ScrollView } from "react-native-gesture-handler";
+
+const ABOUT_URL = process.env.EXPO_PUBLIC_ABOUT_URL?.trim();
+const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL?.trim();
+const WEBSITE_URL = process.env.EXPO_PUBLIC_WEBSITE_URL?.trim();
 
 export default function CustomDrawerContent(
   props: DrawerContentComponentProps,
@@ -35,242 +44,230 @@ export default function CustomDrawerContent(
   const { logout } = useContext(AuthContext);
 
   const handleLogoutConfirmation = () => {
-    Alert.alert(
-      t("Logout"),
-      t(
-        "Are you sure you want to logout?",
-        "Are you sure you want to logout?"
-      ),
-      [
-        {
-          text: t("Cancel", "Cancel"),
-          style: "cancel",
+    Alert.alert(t("Logout"), t("Are you sure you want to logout?"), [
+      {
+        text: t("Cancel"),
+        style: "cancel",
+      },
+      {
+        text: t("Logout"),
+        style: "destructive",
+        onPress: () => {
+          if (logout) logout();
         },
-        {
-          text: t("Logout"),
-          style: "destructive",
-          onPress: () => {
-            if (logout) logout();
-          },
-        },
-      ]
-    );
+      },
+    ]);
+  };
+
+  const openExternalLink = async (url?: string) => {
+    if (!url) return;
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        FlashMessageComponent({ message: t("Unable to open link") });
+      }
+    } catch {
+      FlashMessageComponent({ message: t("Unable to open link") });
+    }
   };
 
   return (
     <DrawerContentScrollView
       key={currentTheme?.concat("Drawer_Content")}
       {...props}
-      // scrollEnabled={false}
       style={{ backgroundColor: appTheme.themeBackground }}
       contentContainerStyle={{
         backgroundColor: appTheme.themeBackground,
-        paddingBottom: 20,
+        paddingBottom: 24,
         paddingStart: 0,
         paddingEnd: 0,
         paddingTop: 0,
       }}
     >
       <CustomDrawerHeader />
-      {/* Drawer Items with Right Arrow */}
-      <ScrollView
-        key={currentTheme?.concat("Drawer_Content").concat("Scroll_View")}
-        style={{
-          backgroundColor: appTheme.themeBackground,
-          height: "auto",
-          paddingBottom: 20,
-        }}
-        scrollEnabled={true}
-      >
-        {props.state.routes.map((route, index) => {
-          const isFocused = props.state.index === index;
-          const { options } = props.descriptors[route.key];
-          if (route.name === "profile") {
-            return (
-              <TouchableOpacity
-                key={route.key}
-                onPress={() => {
-                  router.replace("/(protected)/(tabs)/profile");
-                }}
-                className={`flex-row justify-between items-center px-4 py-4 border-b-[0.5px]`}
-                style={{ borderColor: appTheme.borderLineColor }}
-              >
-                <View className="flex-row items-center gap-3">
-                  <View
-                    className="h-[30px] w-[40px] rounded-full items-center justify-center"
-                    style={{
-                      backgroundColor: appTheme.sidebarIconBackground,
-                    }}
-                  >
-                    <UserIcon
-                      width={16}
-                      height={16}
-                      color={appTheme.iconColor}
-                    />
-                  </View>
-                  <Text
-                    className="text-sm font-semibold"
-                    style={{
-                      color: appTheme.buttonText,
-                    }}
-                  >
-                    {t("Profile")}
-                  </Text>
+
+      {props.state.routes.map((route, index) => {
+        const isFocused = props.state.index === index;
+        const { options } = props.descriptors[route.key];
+
+        if (route.name === "profile") {
+          return (
+            <TouchableOpacity
+              key={route.key}
+              onPress={() => {
+                router.replace("/(protected)/(tabs)/profile");
+              }}
+              className="flex-row justify-between items-center px-4 py-4 border-b-[0.5px]"
+              style={{ borderColor: appTheme.borderLineColor }}
+            >
+              <View className="flex-row items-center gap-3">
+                <View
+                  className="h-[40px] w-[40px] rounded-full items-center justify-center"
+                  style={{
+                    backgroundColor: appTheme.sidebarIconBackground,
+                  }}
+                >
+                  <UserIcon width={16} height={16} color={appTheme.iconColor} />
                 </View>
-              </TouchableOpacity>
-            );
-          } else
-            return (
-              <TouchableOpacity
-                key={route.key}
-                onPress={() => props.navigation.navigate(route.name)}
-                className={`flex-row justify-between items-center px-4 py-3 border-b-[0.5px]`}
+                <Text
+                  className="text-sm font-semibold"
+                  style={{
+                    color: appTheme.fontMainColor,
+                  }}
+                >
+                  {t("Profile")}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          );
+        }
+
+        return (
+          <TouchableOpacity
+            key={route.key}
+            onPress={() => props.navigation.navigate(route.name)}
+            className="flex-row justify-between items-center px-4 py-3 border-b-[0.5px]"
+            style={{
+              backgroundColor: isFocused
+                ? appTheme.lowOpacityPrimaryColor
+                : appTheme.themeBackground,
+              borderColor: appTheme.borderLineColor,
+            }}
+          >
+            <View className="flex-row items-center gap-3">
+              <View
+                className="h-[40px] w-[40px] rounded-full items-center justify-center"
                 style={{
                   backgroundColor: isFocused
-                    ? appTheme.lowOpacityPrimaryColor
-                    : appTheme.themeBackground,
-                  borderColor: appTheme.borderLineColor,
+                    ? appTheme.primary
+                    : appTheme.sidebarIconBackground,
                 }}
               >
-                {/* Left Icon and Label */}
-                <View className="flex-row items-center gap-3">
-                  <View
-                    className="h-[40px] w-[40px] rounded-full items-center justify-center"
-                    style={{
-                      backgroundColor: isFocused
-                        ? appTheme.primary
-                        : appTheme.sidebarIconBackground,
-                    }}
-                  >
-                    {options.drawerIcon
-                      ? options.drawerIcon({
-                          color: isFocused
-                            ? appTheme.iconColor
-                            : appTheme.iconColor,
-                          size: 16,
-                          focused: true,
-                        })
-                      : null}
-                  </View>
-                  <Text
-                    className="text-sm font-semibold"
-                    style={{
-                      color: isFocused ? appTheme.primary : appTheme.buttonText,
-                      fontWeight: isFocused ? "bold" : "normal",
-                    }}
-                  >
-                    {(options.drawerLabel as string) ?? route.name}
-                  </Text>
-                </View>
+                {options.drawerIcon
+                  ? options.drawerIcon({
+                      color: isFocused ? "#111827" : appTheme.iconColor,
+                      size: 16,
+                      focused: isFocused,
+                    })
+                  : null}
+              </View>
+              <Text
+                className="text-sm font-semibold"
+                style={{
+                  color: isFocused ? appTheme.primary : appTheme.fontMainColor,
+                  fontWeight: isFocused ? "bold" : "normal",
+                }}
+              >
+                {(options.drawerLabel as string) ?? route.name}
+              </Text>
+            </View>
 
-                {/* Right Arrow Icon */}
-                <RightArrowIcon
-                  color={isFocused ? appTheme.primary : appTheme.fontMainColor}
-                  height={20}
-                  width={20}
-                />
-              </TouchableOpacity>
-            );
-        })}
+            <View
+              style={
+                I18nManager.isRTL ? { transform: [{ scaleX: -1 }] } : undefined
+              }
+            >
+              <RightArrowIcon
+                color={isFocused ? appTheme.primary : appTheme.fontMainColor}
+                height={20}
+                width={20}
+              />
+            </View>
+          </TouchableOpacity>
+        );
+      })}
 
-        {/* EXTERNAL LINKS  */}
+      {Boolean(ABOUT_URL) && (
         <TouchableOpacity
-          onPress={() => {
-            Linking.openURL("https://tayyar.com/");
-          }}
+          onPress={() => void openExternalLink(ABOUT_URL)}
           className="flex-row justify-between items-center px-4 py-4 border-b-[0.5px]"
           style={{ borderColor: appTheme.borderLineColor }}
         >
           <View className="flex-row items-center gap-3">
             <View
-              className="h-[30px] w-[40px] rounded-full items-center justify-center"
+              className="h-[40px] w-[40px] rounded-full items-center justify-center"
               style={{ backgroundColor: appTheme.sidebarIconBackground }}
             >
               <AboutIcon width={16} height={16} color={appTheme.iconColor} />
             </View>
             <Text
               className="text-sm font-semibold"
-              style={{
-                color: appTheme.buttonText,
-              }}
+              style={{ color: appTheme.fontMainColor }}
             >
               {t("About Us")}
             </Text>
           </View>
         </TouchableOpacity>
+      )}
+
+      {Boolean(PRIVACY_URL) && (
         <TouchableOpacity
-          onPress={() => {
-            Linking.openURL("https://multivendor.tayyar.com/privacy");
-          }}
+          onPress={() => void openExternalLink(PRIVACY_URL)}
           className="flex-row justify-between items-center px-4 py-4 border-b-[0.5px]"
           style={{ borderColor: appTheme.borderLineColor }}
         >
           <View className="flex-row items-center gap-3">
             <View
-              className="h-[30px] w-[40px] rounded-full items-center justify-center"
+              className="h-[40px] w-[40px] rounded-full items-center justify-center"
               style={{ backgroundColor: appTheme.sidebarIconBackground }}
             >
               <PrivacyIcon width={16} height={16} color={appTheme.iconColor} />
             </View>
             <Text
               className="text-sm font-semibold"
-              style={{
-                color: appTheme.buttonText,
-              }}
+              style={{ color: appTheme.fontMainColor }}
             >
               {t("Privacy Policy")}
             </Text>
           </View>
         </TouchableOpacity>
+      )}
+
+      {Boolean(WEBSITE_URL) && (
         <TouchableOpacity
-          onPress={() => {
-            Linking.openURL("https://tayyar.com/");
-          }}
+          onPress={() => void openExternalLink(WEBSITE_URL)}
           className="flex-row justify-between items-center px-4 py-4 border-b-[0.5px]"
           style={{ borderColor: appTheme.borderLineColor }}
         >
           <View className="flex-row items-center gap-3">
             <View
-              className="h-[30px] w-[40px] rounded-full items-center justify-center"
+              className="h-[40px] w-[40px] rounded-full items-center justify-center"
               style={{ backgroundColor: appTheme.sidebarIconBackground }}
             >
               <PageIcon width={16} height={16} color={appTheme.iconColor} />
             </View>
             <Text
               className="text-sm font-semibold"
-              style={{
-                color: appTheme.buttonText,
-              }}
+              style={{ color: appTheme.fontMainColor }}
             >
               {t("Product Page")}
             </Text>
           </View>
         </TouchableOpacity>
-        {/* Logout Button */}
+      )}
 
-        <TouchableOpacity
-          onPress={handleLogoutConfirmation}
-          className="flex-row justify-between items-center px-4 py-4 border-b-[0.5px]"
-          style={{ borderColor: appTheme.borderLineColor }}
-        >
-          <View className="flex-row items-center gap-3">
-            <View
-              className="h-[30px] w-[40px] rounded-full items-center justify-center"
-              style={{ backgroundColor: appTheme.sidebarIconBackground }}
-            >
-              <LogoutIcon width={16} height={16} color={appTheme.iconColor} />
-            </View>
-            <Text
-              className="text-sm font-semibold"
-              style={{
-                color: appTheme.buttonText,
-              }}
-            >
-              {t("Logout")}
-            </Text>
+      <TouchableOpacity
+        onPress={handleLogoutConfirmation}
+        className="flex-row justify-between items-center px-4 py-4 border-b-[0.5px]"
+        style={{ borderColor: appTheme.borderLineColor }}
+      >
+        <View className="flex-row items-center gap-3">
+          <View
+            className="h-[40px] w-[40px] rounded-full items-center justify-center"
+            style={{ backgroundColor: appTheme.sidebarIconBackground }}
+          >
+            <LogoutIcon width={16} height={16} color={appTheme.iconColor} />
           </View>
-        </TouchableOpacity>
-      </ScrollView>
+          <Text
+            className="text-sm font-semibold"
+            style={{ color: appTheme.fontMainColor }}
+          >
+            {t("Logout")}
+          </Text>
+        </View>
+      </TouchableOpacity>
     </DrawerContentScrollView>
   );
 }

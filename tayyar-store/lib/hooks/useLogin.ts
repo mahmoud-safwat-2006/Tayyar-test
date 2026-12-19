@@ -1,24 +1,31 @@
-import { ApolloError, useApolloClient, useMutation } from "@apollo/client";
+import {
+  ApolloClient,
+  ApolloError,
+  NormalizedCacheObject,
+  useApolloClient,
+  useMutation,
+} from "@apollo/client";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
-import { useContext, useState } from "react";
-
 import { router } from "expo-router";
+import * as SecureStore from "expo-secure-store";
+import { useContext, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { useStoreMode } from "@/lib/context/global/store-mode.context";
+import PublicAccessTokenService from "@/lib/services/public-access-token.service";
 import { STORE_LOGIN } from "../apollo/mutations/login.mutation";
 import { AuthContext } from "../context/global/auth.context";
-import { setItem } from "../services";
+import { removeItem, setItem } from "../services";
 import { FlashMessageComponent } from "../ui/useable-components";
 import { ROUTES } from "../utils/constants";
 import { IStoreLoginCompleteResponse } from "../utils/interfaces/auth.interface";
-import { useStoreMode } from "@/lib/context/global/store-mode.context";
-import PublicAccessTokenService from "@/lib/services/public-access-token.service";
-import * as SecureStore from "expo-secure-store";
-import { removeItem } from "../services";
 
 const useLogin = () => {
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const client = useApolloClient();
+  const client = useApolloClient() as ApolloClient<NormalizedCacheObject>;
+  const { t } = useTranslation();
 
   // Context
   const { setTokenAsync } = useContext(AuthContext);
@@ -60,10 +67,10 @@ const useLogin = () => {
       normalizedMessage.includes("incorrect password") ||
       normalizedMessage.includes("user not found")
     ) {
-      return "Invalid credentials";
+      return t("Invalid credentials");
     }
 
-    return rawMessage || "Login failed";
+    return rawMessage || t("Login failed");
   }
 
   // Handlers
@@ -88,9 +95,11 @@ const useLogin = () => {
     try {
       setIsLoading(true);
 
+      const trimmedUsername = username.trim();
+
       // Validate inputs
-      if (!username || !password) {
-        throw new Error("Username and password are required");
+      if (!trimmedUsername || !password) {
+        throw new Error(t("Username and password are required"));
       }
 
       // A login screen must always begin from a clean session for the active
@@ -139,7 +148,9 @@ const useLogin = () => {
         Device.isDevice
       ) {
         try {
-          const projectId = Constants.expoConfig?.extra?.eas?.projectId;
+          const projectId =
+            Constants.expoConfig?.extra?.eas?.projectId ??
+            Constants.easConfig?.projectId;
 
           if (projectId) {
             const tokenResult = await Notifications.getExpoPushTokenAsync({
@@ -155,9 +166,9 @@ const useLogin = () => {
       // Perform mutation with the obtained data
       await login({
         variables: {
-          username: username,
-          password: password,
-          notificationToken: notificationToken,
+          username: trimmedUsername,
+          password,
+          notificationToken,
         },
         context: {
           headers: {

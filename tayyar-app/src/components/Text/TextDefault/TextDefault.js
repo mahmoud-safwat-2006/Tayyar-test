@@ -1,23 +1,29 @@
 import React, { forwardRef, useContext } from 'react'
 import { Text, StyleSheet } from 'react-native'
+import { useTranslation } from 'react-i18next'
 import color from './styles'
 import { textStyles } from '../../../utils/textStyles'
 import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
-import { useTranslation } from 'react-i18next'
 import { theme } from '../../../utils/themeColors'
-
 
 function TextDefault(props, ref) {
   const { i18n } = useTranslation()
   const themeContext = useContext(ThemeContext)
-  const currentTheme = { isRTL: i18n.dir() === "rtl", ...theme[themeContext.ThemeValue] }
-  const textColor = props.textColor ? props.textColor : themeContext.ThemeValue === 'Dark' ? 'white' : 'black'
+  const currentTheme = {
+    isRTL: i18n.dir() === 'rtl',
+    ...theme[themeContext?.ThemeValue]
+  }
+  const textColor = props.textColor
+    ? props.textColor
+    : themeContext?.ThemeValue === 'Dark'
+      ? 'white'
+      : 'black'
   const defaultStyle = StyleSheet.flatten([
     color(textColor).color,
     textStyles.Regular,
     textStyles.Normal
   ])
-  var customStyles = [defaultStyle]
+  const customStyles = [defaultStyle]
 
   const {
     children,
@@ -44,7 +50,6 @@ function TextDefault(props, ref) {
     adjustsFontSizeToFit,
     minimumFontScale,
     textBreakStrategy,
-    android_hyphenationFrequency,
     ...textProps
   } = props
 
@@ -64,25 +69,26 @@ function TextDefault(props, ref) {
   if (B700) customStyles.push(textStyles.B700)
   if (textItalic) customStyles.push(textStyles.TextItalic)
   if (left) customStyles.push(textStyles.Left)
-  if (isRTL) customStyles.push(currentTheme?.isRTL ? textStyles.Right : textStyles.Left)
+  if (isRTL) {
+    customStyles.push(currentTheme?.isRTL ? textStyles.Right : textStyles.Left)
+  }
 
-  customStyles = StyleSheet.flatten([customStyles, style])
+  const flattenedStyles = StyleSheet.flatten([customStyles, style])
 
   return (
     <Text
-      numberOfLines={numberOfLines ? numberOfLines : 0}
+      numberOfLines={numberOfLines || 0}
       ellipsizeMode={ellipsizeMode}
       adjustsFontSizeToFit={adjustsFontSizeToFit}
       minimumFontScale={minimumFontScale}
       textBreakStrategy={textBreakStrategy}
-      android_hyphenationFrequency={android_hyphenationFrequency}
-      style={customStyles}
+      style={flattenedStyles}
       ref={ref}
       {...textProps}
-      >
+    >
       {children}
     </Text>
   )
 }
 
-export default React.forwardRef(TextDefault)
+export default forwardRef(TextDefault)

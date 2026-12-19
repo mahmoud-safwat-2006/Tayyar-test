@@ -1,7 +1,7 @@
 import * as Print from "expo-print";
-import { formatReceipt } from "./format-receipt";
+import { formatReceipt, IReceiptOrder } from "./format-receipt";
 
-export const printAsync = async (order, printerUrl) => {
+export const printAsync = async (order: IReceiptOrder, printerUrl?: string) => {
   try {
     return await Print.printAsync({
       width: 576, // 80mm=302px,
@@ -10,19 +10,19 @@ export const printAsync = async (order, printerUrl) => {
       printerUrl,
     });
   } catch {
+    return null;
   }
-  return null;
 };
 
-export const printToFileAsync = async (order) => {
+export const printToFileAsync = async (order: IReceiptOrder) => {
   try {
     return await Print.printToFileAsync({
       width: 576, // 80mm=302px,
       html: formatReceipt(order),
     });
   } catch {
+    return null;
   }
-  return null;
 };
 
 export const selectPrinterAsync = async () => {
@@ -30,6 +30,6 @@ export const selectPrinterAsync = async () => {
     const { name, url } = await Print.selectPrinterAsync();
     return { name, url };
   } catch {
+    return null;
   }
-  return null;
 };

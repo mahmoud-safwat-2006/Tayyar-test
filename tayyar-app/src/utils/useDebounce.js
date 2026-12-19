@@ -17,4 +17,3 @@ export const useDebounce = (callback, delay) => {
     }, delay)
   }, [delay])
 }
-

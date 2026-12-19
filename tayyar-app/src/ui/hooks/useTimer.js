@@ -31,4 +31,3 @@ export const useTimer = initialValue => {
 
   return useMemo(() => ({ timeLeft }), [timeLeft])
 }
-

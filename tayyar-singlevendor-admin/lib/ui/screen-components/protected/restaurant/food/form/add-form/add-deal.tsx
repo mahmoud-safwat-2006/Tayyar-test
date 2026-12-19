@@ -1,3 +1,4 @@
+import { useConfiguration } from '@/lib/hooks/useConfiguration';
 import { useTranslations } from 'next-intl';
 import { Sidebar } from 'primereact/sidebar';
 import { Formik, Form } from 'formik';
@@ -30,6 +31,7 @@ const AddDealForm = ({
   variationName,
 }: IAddDealFormProps) => {
   const t = useTranslations();
+  const { CURRENT_SYMBOL } = useConfiguration();
 
   const defaultValues: IDealFormValues = {
     dealName: '',
@@ -135,7 +137,7 @@ const AddDealForm = ({
                   min={0}
                   minFractionDigits={0}
                   maxFractionDigits={2}
-                  prefix={values.discountType === 'FIXED' ? '€' : ''}
+                  prefix={values.discountType === 'FIXED' ? (CURRENT_SYMBOL || '\u062C.\u0645') : ''}
                   suffix={values.discountType === 'PERCENTAGE' ? '%' : ''}
                   max={values.discountType === 'PERCENTAGE' ? 100 : undefined}
                   style={{

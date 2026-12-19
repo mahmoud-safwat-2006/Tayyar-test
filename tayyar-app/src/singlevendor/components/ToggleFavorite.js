@@ -1,5 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import React, { useContext, useState } from 'react'
+import { Pressable, StyleSheet } from 'react-native'
+import React, { useContext } from 'react'
 import { FontAwesome } from '@expo/vector-icons'
 import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../utils/themeColors'
@@ -15,7 +15,7 @@ const ToggleFavorite = ({ id }) => {
   const currentTheme = { isRTL: i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue] }
   const navigation = useNavigation()
   const { profile } = useContext(UserContext)
-  const { loading, handleMutate, isFavorite } = useFavorite({id})
+  const { loading, handleMutate, isFavorite } = useFavorite({ id })
 
   const toggleFavorite = () => {
     if (!profile) return navigation?.navigate('CreateAccount')

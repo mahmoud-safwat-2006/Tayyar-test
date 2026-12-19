@@ -1,13 +1,14 @@
 // Core
 import { SafeAreaView } from "react-native";
 
-// Componnets
+// Components
 import { useApptheme } from "@/lib/context/theme.context";
 import LanguageMain from "../../screen-components/home/language/view/main";
 
-const index = () => {
+const LanguageScreen = () => {
   // Hooks
   const { appTheme } = useApptheme();
+
   return (
     <SafeAreaView
       style={{ backgroundColor: appTheme.themeBackground }}
@@ -18,4 +19,4 @@ const index = () => {
   );
 };
 
-export default index;
+export default LanguageScreen;

@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect } from 'react'
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native'
 import * as Linking from 'expo-linking'
@@ -62,15 +62,20 @@ import Account from '../screens/Account/Account'
 import EditName from '../components/Account/EditName/EditName'
 import UserContext from '../context/User'
 import ConfigurationContext from '../context/Configuration'
-import { ActivityIndicator, Easing, StyleSheet, View } from 'react-native'
-import { SLIDE_RIGHT_WITH_CURVE_ANIM, SLIDE_UP_RIGHT_ANIMATION, AIMATE_FROM_CENTER, SLIDE_UP_RIGHT_ANIMATION_FIXED_HEADER } from '../utils/constants'
+import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import {
+  SLIDE_RIGHT_WITH_CURVE_ANIM,
+  SLIDE_UP_RIGHT_ANIMATION,
+  AIMATE_FROM_CENTER,
+  SLIDE_UP_RIGHT_ANIMATION_FIXED_HEADER
+} from '../utils/constants'
 import ModeProfileTab from '../components/VendorModeToggle/ModeProfileTab'
 import useMultivendorTheme from '../ui/designSystem/useMultivendorTheme'
 
 const NavigationStack = createStackNavigator()
 const Location = createStackNavigator()
 const Tab = createBottomTabNavigator()
-const MultiVendorProfileTab = props => (
+const MultiVendorProfileTab = (props) => (
   <ModeProfileTab
     {...props}
     AuthenticatedComponent={Profile}
@@ -98,63 +103,65 @@ const linking = {
 
 function MainNavigator() {
   const themeContext = useContext(ThemeContext)
-  const currentTheme = theme[themeContext.ThemeValue]
+  const currentTheme = theme[themeContext?.ThemeValue] || theme.Pink
   const { isLoggedIn } = useContext(UserContext)
 
-  const protectedScreens = isLoggedIn ? (
-    <>
-      <NavigationStack.Screen name='Profile' component={Profile} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
-      <NavigationStack.Screen name='Addresses' component={Addresses} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
-      <NavigationStack.Screen name='NewAddress' component={NewAddress} />
-      <NavigationStack.Screen name='EditAddress' component={EditAddress} />
-      <NavigationStack.Screen
-        name='FullMap'
-        getComponent={() => require('../screens/FullMap/FullMap').default}
-        options={SLIDE_UP_RIGHT_ANIMATION}
-      />
-      <NavigationStack.Screen name='CartAddress' component={CartAddress} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
-      <NavigationStack.Screen name='AddNewAddress' component={AddNewAddress} />
-      <NavigationStack.Screen name='SaveAddress' component={SaveAddress} />
-      <NavigationStack.Screen name='Payment' component={Payment} />
-      <NavigationStack.Screen
-        name='OrderDetail'
-        getComponent={() => require('../screens/OrderDetail/OrderDetail').default}
-        options={{
-          headerBackImage: () =>
-            DarkBackButton({
-              iconColor: currentTheme.backIcon,
-              iconBackground: currentTheme.backIconBackground
-            }),
-          ...SLIDE_RIGHT_WITH_CURVE_ANIM
-        }}
-      />
-      <NavigationStack.Screen name='Settings' component={Settings} />
-      <NavigationStack.Screen name='MyOrders' component={MyOrders} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
-      <NavigationStack.Screen name='Reorder' component={Reorder} />
-      <NavigationStack.Screen name='Favourite' component={Favourite} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
-      <NavigationStack.Screen
-        name='ChatWithRider'
-        getComponent={() => require('../screens/ChatWithRider/ChatScreen').default}
-      />
-      <NavigationStack.Screen
-        name='MapSection'
-        getComponent={() => require('../screens/MapSection').default}
-        options={SLIDE_UP_RIGHT_ANIMATION}
-      />
-      <NavigationStack.Screen name='Account' component={Account} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
-      <NavigationStack.Screen
-        name='SearchScreen'
-        getComponent={() => require('../screens/Search/SearchScreen').default}
-      />
-    </>
-  ) : null
+  const protectedScreens = isLoggedIn
+    ? (
+      <>
+        <NavigationStack.Screen name='Profile' component={Profile} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
+        <NavigationStack.Screen name='Addresses' component={Addresses} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
+        <NavigationStack.Screen name='NewAddress' component={NewAddress} />
+        <NavigationStack.Screen name='EditAddress' component={EditAddress} />
+        <NavigationStack.Screen
+          name='FullMap'
+          getComponent={() => require('../screens/FullMap/FullMap').default}
+          options={SLIDE_UP_RIGHT_ANIMATION}
+        />
+        <NavigationStack.Screen name='CartAddress' component={CartAddress} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
+        <NavigationStack.Screen name='AddNewAddress' component={AddNewAddress} />
+        <NavigationStack.Screen name='SaveAddress' component={SaveAddress} />
+        <NavigationStack.Screen name='Payment' component={Payment} />
+        <NavigationStack.Screen
+          name='OrderDetail'
+          getComponent={() => require('../screens/OrderDetail/OrderDetail').default}
+          options={{
+            headerBackImage: () =>
+              DarkBackButton({
+                iconColor: currentTheme.backIcon,
+                iconBackground: currentTheme.backIconBackground
+              }),
+            ...SLIDE_RIGHT_WITH_CURVE_ANIM
+          }}
+        />
+        <NavigationStack.Screen name='Settings' component={Settings} />
+        <NavigationStack.Screen name='MyOrders' component={MyOrders} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
+        <NavigationStack.Screen name='Reorder' component={Reorder} />
+        <NavigationStack.Screen name='Favourite' component={Favourite} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
+        <NavigationStack.Screen
+          name='ChatWithRider'
+          getComponent={() => require('../screens/ChatWithRider/ChatScreen').default}
+        />
+        <NavigationStack.Screen
+          name='MapSection'
+          getComponent={() => require('../screens/MapSection').default}
+          options={SLIDE_UP_RIGHT_ANIMATION}
+        />
+        <NavigationStack.Screen name='Account' component={Account} options={SLIDE_RIGHT_WITH_CURVE_ANIM} />
+        <NavigationStack.Screen
+          name='SearchScreen'
+          getComponent={() => require('../screens/Search/SearchScreen').default}
+        />
+      </>
+      )
+    : null
 
   return (
     <NavigationStack.Navigator
       key={isLoggedIn ? 'authed' : 'guest'}
       screenOptions={{
         ...screenOptions({
-          theme: themeContext.ThemeValue,
+          theme: themeContext?.ThemeValue,
           headerMenuBackground: currentTheme.headerMenuBackground,
           backColor: currentTheme.headerBackground,
           lineColor: currentTheme.horizontalLine,
@@ -271,7 +278,7 @@ function LocationStack() {
 
 function BottomTabNavigator() {
   const themeContext = useContext(ThemeContext)
-  const currentTheme = theme[themeContext.ThemeValue]
+  const currentTheme = theme[themeContext?.ThemeValue] || theme.Pink
   const { t } = useTranslation()
   const { tokens } = useMultivendorTheme()
   return (
@@ -375,7 +382,7 @@ function BottomTabNavigator() {
 
 function AppContainer() {
   const themeContext = useContext(ThemeContext)
-  const currentTheme = theme[themeContext.ThemeValue]
+  const currentTheme = theme[themeContext?.ThemeValue] || theme.Pink
   const { permissionState, setPermissionState, location, isLocationLoaded } = useContext(LocationContext)
   const configuration = useContext(ConfigurationContext)
   const { isLoggedIn } = useContext(UserContext)
@@ -387,70 +394,88 @@ function AppContainer() {
   // scale/zoom push transition (e.g. Discovery -> Restaurant) the area around
   // the scaling card shows that background, which flashes white on the dark
   // theme. Match it to the app background so transitions never flash white.
-  const navigationTheme = {
-    ...DefaultTheme,
-    colors: {
-      ...DefaultTheme.colors,
-      background: currentTheme.themeBackground
-    }
-  }
+  const navigationTheme = useMemo(
+    () => ({
+      ...DefaultTheme,
+      colors: {
+        ...DefaultTheme.colors,
+        background: currentTheme.themeBackground
+      }
+    }),
+    [currentTheme.themeBackground]
+  )
 
-  const [isLoadingPermission, setIsLoadingPermission] = React.useState(true)
+  const [isLoadingPermission, setIsLoadingPermission] = useState(true)
 
   const handleNotification = useCallback(
-    async (response) => {
-      const { _id } = response.notification.request.content.data
-      const notificationMode = await inferNotificationMode(
-        response.notification.request.content.data
-      )
+    async(response) => {
+      const data = response?.notification?.request?.content?.data
+      const orderId = data?._id || data?.orderId
+      if (!orderId) return
+
+      const notificationMode = await inferNotificationMode(data)
       if (notificationMode && notificationMode !== APP_MODES.MULTI) return
       const lastNotificationHandledId = await getModeItem(
         '@lastNotificationHandledId',
         APP_MODES.MULTI
       )
-      const identifier = response.notification.request.identifier
-      if (lastNotificationHandledId === identifier) return
-      await setModeItem(
-        '@lastNotificationHandledId',
-        identifier,
-        APP_MODES.MULTI
-      )
+      const identifier = response?.notification?.request?.identifier
+      if (identifier && lastNotificationHandledId === identifier) return
+      if (identifier) {
+        await setModeItem(
+          '@lastNotificationHandledId',
+          identifier,
+          APP_MODES.MULTI
+        )
+      }
       navigationService.navigate('OrderDetail', {
-        _id
+        _id: orderId
       })
     },
     []
   )
 
-  // Handlers
-  const init = async () => {
-    try {
-      const Location = await import('expo-location')
-      const permission_state = await Location.getForegroundPermissionsAsync()
-      console.log({permission_state})
+  useEffect(() => {
+    let isMounted = true
 
-      setPermissionState(permission_state)
-      setIsLoadingPermission(false)
-    } finally {
-      setIsLoadingPermission(false)
+    const init = async() => {
+      try {
+        const ExpoLocation = await import('expo-location')
+        const currentPermissionState = await ExpoLocation.getForegroundPermissionsAsync()
+        if (isMounted) setPermissionState(currentPermissionState)
+      } catch (error) {
+        if (__DEV__) {
+          console.warn('Unable to read location permission:', error?.message)
+        }
+      } finally {
+        if (isMounted) setIsLoadingPermission(false)
+      }
     }
-  }
 
-  useEffect(() => {
     init()
-  }, [])
+
+    return () => {
+      isMounted = false
+    }
+  }, [setPermissionState])
 
   useEffect(() => {
-    if (lastNotificationResponse && lastNotificationResponse.notification.request.content.data?.type === 'order' && lastNotificationResponse.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
+    if (
+      lastNotificationResponse &&
+      lastNotificationResponse.notification.request.content.data?.type === 'order' &&
+      lastNotificationResponse.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER
+    ) {
       handleNotification(lastNotificationResponse)
     }
-  }, [lastNotificationResponse])
+  }, [lastNotificationResponse, handleNotification])
 
   useEffect(() => {
-    consumePendingOrderNavigation(APP_MODES.MULTI).then(pendingOrderId => {
-      if (!pendingOrderId) return
-      navigationService.navigate('OrderDetail', { _id: pendingOrderId })
-    })
+    consumePendingOrderNavigation(APP_MODES.MULTI)
+      .then((pendingOrderId) => {
+        if (!pendingOrderId) return
+        navigationService.navigate('OrderDetail', { _id: pendingOrderId })
+      })
+      .catch(() => {})
   }, [])
 
   if (isLoadingPermission || !isConfigurationLoaded || !isLocationLoaded) {
@@ -481,9 +506,6 @@ function AppContainer() {
         }}
       >
         {shouldShowLocationStack ? <LocationStack /> : <MainNavigator key={isLoggedIn ? 'authed' : 'guest'} />}
-
-        {/* {<LocationStack />}
-        <MainNavigator /> */}
       </NavigationContainer>
     </SafeAreaProvider>
   )

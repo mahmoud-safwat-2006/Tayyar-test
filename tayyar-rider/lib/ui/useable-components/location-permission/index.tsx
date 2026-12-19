@@ -36,57 +36,74 @@ export default function LocationPermissionComponent({
 
   const getLocationPermission = useCallback(async () => {
     setLoading(true);
-    const { status } = await Location.getForegroundPermissionsAsync();
-    setLoading(false);
-    if (status === "granted") {
-      setLocationPermission(true);
-      setIsModalVisible(false);
-    } else {
-      setIsModalVisible(true);
-    }
-  }, [setLocationPermission]);
-
-  const LocationAlert = async () => {
-    Alert.alert(
-      "Location access",
-      "Location permissions are required to use this app. Kindly open settings to allow location access.",
-      [
-        {
-          text: "Open settings",
-          onPress: async () => {
-            await Linking.openSettings();
-          },
-        },
-      ],
-    );
-    const { status } = await Location.getForegroundPermissionsAsync();
-    if (status === "granted") {
-      setLocationPermission(true);
-      setIsModalVisible(false);
-    }
-  };
-
-  const askLocationPermission = async () => {
-    setLoading(true);
-    const { status, canAskAgain } =
-      await Location.getForegroundPermissionsAsync();
-    setLoading(false);
-    if (status === "granted") {
-      setLocationPermission(true);
-      setIsModalVisible(false);
-    }
-    if (canAskAgain) {
-      setLoading(true);
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      setLoading(false);
+    try {
+      const { status } = await Location.getForegroundPermissionsAsync();
       if (status === "granted") {
         setLocationPermission(true);
         setIsModalVisible(false);
       } else {
-        LocationAlert();
+        setIsModalVisible(true);
       }
-    } else {
-      LocationAlert();
+    } catch (error) {
+      if (__DEV__) {
+        console.warn("Unable to read location permission:", error);
+      }
+      setIsModalVisible(true);
+    } finally {
+      setLoading(false);
+    }
+  }, [setLocationPermission]);
+
+  const showLocationSettingsAlert = () => {
+    Alert.alert(
+      t("Location access"),
+      t(
+        "Location permissions are required to use this app. Kindly open settings to allow location access.",
+      ),
+      [
+        {
+          text: t("Cancel"),
+          style: "cancel",
+        },
+        {
+          text: t("Open settings"),
+          onPress: () => {
+            void Linking.openSettings().catch(() => {});
+          },
+        },
+      ],
+    );
+  };
+
+  const askLocationPermission = async () => {
+    setLoading(true);
+    try {
+      const { status, canAskAgain } =
+        await Location.getForegroundPermissionsAsync();
+
+      if (status === "granted") {
+        setLocationPermission(true);
+        setIsModalVisible(false);
+        return;
+      }
+
+      if (canAskAgain) {
+        const requested = await Location.requestForegroundPermissionsAsync();
+        if (requested.status === "granted") {
+          setLocationPermission(true);
+          setIsModalVisible(false);
+          return;
+        }
+      }
+
+      showLocationSettingsAlert();
+    } catch (error) {
+      if (__DEV__) {
+        console.warn("Unable to request foreground location permission:", error);
+      }
+      showLocationSettingsAlert();
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -96,7 +113,7 @@ export default function LocationPermissionComponent({
       await requestBackgroundLocationPermission();
     } catch (error) {
       if (__DEV__) {
-        console.log("Unable to request background location permission", error);
+        console.warn("Unable to request background location permission", error);
       }
       Alert.alert(t("Location access"), t("Please check for permissions"));
     } finally {
@@ -105,24 +122,27 @@ export default function LocationPermissionComponent({
   };
 
   useEffect(() => {
-    getLocationPermission();
+    void getLocationPermission();
   }, [getLocationPermission]);
 
   // Re-check permission when the app returns to the foreground (e.g. after the
-  // user grants access in Settings). Checking synchronously right after opening
-  // Settings always reads "denied" because the user hasn't acted yet.
+  // user grants access in Settings).
   useEffect(() => {
     const subscription = AppState.addEventListener(
       "change",
       async (nextState) => {
         if (nextState !== "active") return;
-        const { status } = await Location.getForegroundPermissionsAsync();
-        if (status === "granted") {
-          setLocationPermission(true);
-          setIsModalVisible(false);
-        } else {
-          setLocationPermission(false);
-          setIsModalVisible(true);
+        try {
+          const { status } = await Location.getForegroundPermissionsAsync();
+          if (status === "granted") {
+            setLocationPermission(true);
+            setIsModalVisible(false);
+          } else {
+            setLocationPermission(false);
+            setIsModalVisible(true);
+          }
+        } catch {
+          // Ignore transient permission read error on app resume
         }
       },
     );
@@ -140,7 +160,7 @@ export default function LocationPermissionComponent({
       >
         <View className="h-fit w-full bg-transparent justify-around items-center">
           <View
-            className="h-fit w-[95%] p-4 items-center justify-around  rounded-[16px]"
+            className="h-fit w-[95%] p-4 items-center justify-around rounded-[16px]"
             style={{
               backgroundColor: appTheme.themeBackground,
               borderColor: appTheme.borderLineColor,
@@ -165,11 +185,14 @@ export default function LocationPermissionComponent({
             </View>
 
             <TouchableOpacity
-              className="h-10 rounded-3xl py-2 mt-4 w-[90%]"
-              style={{ backgroundColor: appTheme.primary }}
-              onPress={() => {
-                askLocationPermission();
+              accessibilityRole="button"
+              disabled={isLoading}
+              className="h-10 rounded-3xl mt-4 w-[90%] items-center justify-center"
+              style={{
+                backgroundColor: appTheme.primary,
+                opacity: isLoading ? 0.6 : 1,
               }}
+              onPress={() => void askLocationPermission()}
             >
               {isLoading ? (
                 <SpinnerComponent />
@@ -178,7 +201,7 @@ export default function LocationPermissionComponent({
                   className="text-center text-[14px] font-medium"
                   style={{ color: appTheme.black }}
                 >
-                  Continue
+                  {t("Continue")}
                 </Text>
               )}
             </TouchableOpacity>
@@ -217,10 +240,14 @@ export default function LocationPermissionComponent({
             </Text>
 
             <TouchableOpacity
-              className="h-11 rounded-3xl py-2.5 mt-5 w-full"
-              style={{ backgroundColor: appTheme.primary }}
+              accessibilityRole="button"
+              className="h-11 rounded-3xl mt-5 w-full items-center justify-center"
+              style={{
+                backgroundColor: appTheme.primary,
+                opacity: isBackgroundPermissionLoading ? 0.6 : 1,
+              }}
               disabled={isBackgroundPermissionLoading}
-              onPress={allowBackgroundLocation}
+              onPress={() => void allowBackgroundLocation()}
             >
               {isBackgroundPermissionLoading ? (
                 <SpinnerComponent />
@@ -235,7 +262,8 @@ export default function LocationPermissionComponent({
             </TouchableOpacity>
 
             <TouchableOpacity
-              className="h-11 py-2.5 mt-2 w-full"
+              accessibilityRole="button"
+              className="h-11 mt-2 w-full items-center justify-center"
               disabled={isBackgroundPermissionLoading}
               onPress={dismissBackgroundLocationDisclosure}
             >

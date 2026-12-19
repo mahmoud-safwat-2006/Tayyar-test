@@ -140,24 +140,26 @@ export const SUBSCRIPTION_ORDER = gql`
 export const SUBSCRIPTION_ORDER_MULTI_VENDOR =
   // @multi-vendor-only
   gql`
-  subscription SubscriptionOrder($id: String!) {
-    subscriptionOrder(id: $id) {
-      _id
-      orderStatus
-      isPickedUp
-      rider { _id }
-      completionTime
-      preparationTime
-      eta {
-        phase
-        source
-        readyAt
-        estimatedArrivalAt
-        windowStartAt
-        windowEndAt
-        calculatedAt
-        lastLocationAt
+    subscription SubscriptionOrder($id: String!) {
+      subscriptionOrder(id: $id) {
+        _id
+        orderStatus
+        isPickedUp
+        rider {
+          _id
+        }
+        completionTime
+        preparationTime
+        eta {
+          phase
+          source
+          readyAt
+          estimatedArrivalAt
+          windowStartAt
+          windowEndAt
+          calculatedAt
+          lastLocationAt
+        }
       }
     }
-  }
-`;
+  `;

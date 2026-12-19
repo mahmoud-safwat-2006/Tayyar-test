@@ -29,8 +29,8 @@ const AddPaymentMethod = () => {
         currentTheme={currentTheme}
         onBack={() => navigation.goBack()}
       />
-      
-      <ScrollView 
+
+      <ScrollView
         style={styles(currentTheme).scrollView}
         showsVerticalScrollIndicator={false}
       >
@@ -48,7 +48,7 @@ const AddPaymentMethod = () => {
           <View style={styles(currentTheme).inputContainer}>
             <TextInput
               style={styles(currentTheme).input}
-              placeholder={t('Card number') || "Card number"}
+              placeholder={t('Card number') || 'Card number'}
               placeholderTextColor="#9CA3AF"
               value={cardNumber}
               onChangeText={setCardNumber}
@@ -63,7 +63,7 @@ const AddPaymentMethod = () => {
           <View style={styles(currentTheme).inputContainer}>
             <TextInput
               style={styles(currentTheme).input}
-              placeholder={t('Expiration date (MM / YY)') || "Expiration date (MM / YY)"}
+              placeholder={t('Expiration date (MM / YY)') || 'Expiration date (MM / YY)'}
               placeholderTextColor="#9CA3AF"
               value={expiryDate}
               onChangeText={setExpiryDate}
@@ -76,7 +76,7 @@ const AddPaymentMethod = () => {
           <View style={styles(currentTheme).inputContainer}>
             <TextInput
               style={styles(currentTheme).input}
-              placeholder={t('Security code') || "Security code"}
+              placeholder={t('Security code') || 'Security code'}
               placeholderTextColor="#9CA3AF"
               value={cvv}
               onChangeText={setCvv}

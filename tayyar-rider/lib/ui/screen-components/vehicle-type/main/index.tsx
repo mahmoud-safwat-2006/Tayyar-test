@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
 import { EDIT_RIDER } from "@/lib/apollo/mutations/rider.mutation";
 import { RIDER_PROFILE } from "@/lib/apollo/queries";
 import { useApptheme } from "@/lib/context/global/theme.context";
@@ -14,7 +13,7 @@ import {
 import { VEHICLE_TYPE } from "@/lib/utils/constants";
 import { IVehicleTypeItem } from "@/lib/utils/interfaces";
 import { useMutation } from "@apollo/client";
-import { useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   FlatList,
@@ -31,8 +30,9 @@ export default function VehicleTypeMainScreen() {
   // Hooks
   const { appTheme } = useApptheme();
   const { t } = useTranslation();
+  const { width } = useWindowDimensions();
 
-  const vehicleMap: Record<string, JSX.Element> = {
+  const vehicleMap: Record<string, ReactNode> = {
     bicycle: <BikeRidingIcon color={appTheme.fontMainColor} />,
     motorbike: <MotorBikeIcon color={appTheme.fontMainColor} />,
     car: <CarIcon color={appTheme.fontMainColor} />,
@@ -44,33 +44,40 @@ export default function VehicleTypeMainScreen() {
     VEHICLE_TYPE.find((vt) => vt.code === dataProfile?.vehicleType)?.code || "",
   );
 
+  useEffect(() => {
+    if (!selectedCode && dataProfile?.vehicleType) {
+      const matched = VEHICLE_TYPE.find(
+        (vt) => vt.code === dataProfile.vehicleType,
+      );
+      if (matched?.code) {
+        setSelectedCode(matched.code);
+      }
+    }
+  }, [dataProfile?.vehicleType, selectedCode]);
+
   // API Hook
   const [mutate, { loading: mutationLoading }] = useMutation(EDIT_RIDER, {
-    refetchQueries: [
-      { query: RIDER_PROFILE, variables: { id: dataProfile?._id } },
-    ],
+    refetchQueries: dataProfile?._id
+      ? [{ query: RIDER_PROFILE, variables: { id: dataProfile._id } }]
+      : [],
   });
-
-  // Hook
-  const { width } = useWindowDimensions();
 
   // Components
   const renderItem = ({ item }: { item: IVehicleTypeItem }) => {
     const isSelected = item.code === selectedCode;
     return (
       <TouchableOpacity
-        className={`flex-row items-center p-4  border-b my-1`}
+        accessibilityRole="radio"
+        accessibilityState={{ selected: isSelected }}
+        className="flex-row items-center gap-3 p-4 border-b my-1"
         style={{
           width: width * 0.95,
           borderColor: isSelected ? appTheme.primary : appTheme.gray,
         }}
         onPress={() => setSelectedCode(item.code)}
       >
-        <View
-          className="mr-2"
-          style={{ backgroundColor: appTheme.themeBackground }}
-        >
-          {vehicleMap[item.code as string]}
+        <View style={{ backgroundColor: appTheme.themeBackground }}>
+          {vehicleMap[item.code] ?? null}
         </View>
         <Text
           className="flex-1 font-inter font-semibold leading-5 tracking-normal"
@@ -79,7 +86,7 @@ export default function VehicleTypeMainScreen() {
           {t(item.label)}
         </Text>
         <View
-          className={`w-5 h-5 rounded-full border-2 flex items-center justify-center `}
+          className="w-5 h-5 rounded-full border-2 flex items-center justify-center"
           style={{ borderColor: isSelected ? appTheme.primary : appTheme.gray }}
         >
           {isSelected && (
@@ -95,16 +102,23 @@ export default function VehicleTypeMainScreen() {
 
   // Form Submission
   const onHandlerSubmit = () => {
+    if (!dataProfile?._id || !selectedCode || mutationLoading) {
+      FlashMessageComponent({
+        message: t("Please try again later"),
+      });
+      return;
+    }
+
     mutate({
       variables: {
         riderInput: {
-          _id: dataProfile?._id,
-          name: dataProfile?.name, //
-          username: dataProfile?.username,
-          phone: dataProfile?.phone?.toString(),
-          zone: dataProfile?.zone._id,
+          _id: dataProfile._id,
+          name: dataProfile.name,
+          username: dataProfile.username,
+          phone: dataProfile.phone?.toString(),
+          zone: dataProfile.zone?._id,
           vehicleType: selectedCode,
-          available: dataProfile?.available,
+          available: dataProfile.available,
         },
       },
       onCompleted: () => {
@@ -115,18 +129,25 @@ export default function VehicleTypeMainScreen() {
       onError: (error) => {
         FlashMessageComponent({
           message:
-            error.graphQLErrors[0]?.message ?? t("Please try again later"),
+            error.graphQLErrors?.[0]?.message ||
+            error.message ||
+            t("Please try again later"),
         });
       },
     });
   };
 
+  const isSubmitDisabled = mutationLoading || !selectedCode;
+
   return (
-    <View className="flex-1 items-center mt-5">
+    <View
+      className="flex-1 items-center pt-5"
+      style={{ backgroundColor: appTheme.themeBackground }}
+    >
       <View className="h-[80%]">
         <FlatList
           data={VEHICLE_TYPE}
-          keyExtractor={(item) => item.id}
+          keyExtractor={(item) => String(item.id)}
           renderItem={renderItem}
           extraData={selectedCode}
         />
@@ -134,14 +155,20 @@ export default function VehicleTypeMainScreen() {
 
       <View className="h-[20%]">
         <TouchableOpacity
-          className="h-12 rounded-3xl py-3 mt-2"
-          style={{ width: width * 0.9, backgroundColor: appTheme.primary }}
-          onPress={() => onHandlerSubmit()}
+          accessibilityRole="button"
+          disabled={isSubmitDisabled}
+          className="h-12 rounded-3xl mt-2 items-center justify-center"
+          style={{
+            width: width * 0.9,
+            backgroundColor: appTheme.primary,
+            opacity: isSubmitDisabled ? 0.6 : 1,
+          }}
+          onPress={onHandlerSubmit}
         >
           {mutationLoading ? (
-            <SpinnerComponent color={appTheme.white} />
+            <SpinnerComponent color="#111827" />
           ) : (
-            <Text className="text-center text-white text-lg font-medium">
+            <Text className="text-center text-lg font-semibold text-[#111827]">
               {t("Update")}
             </Text>
           )}

@@ -4,10 +4,10 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useState,
+  useMemo,
 } from "react";
 
-// Interfaces§
+// Interfaces
 import {
   IConfiguration,
   IConfigurationProviderProps,
@@ -22,19 +22,20 @@ import { useLazyQueryQL } from "@/lib/hooks/useLazyQueryQL";
 import { AuthContext } from "@/lib/context/global/auth.context";
 import { useStoreMode } from "@/lib/context/global/store-mode.context";
 
-export const ConfigurationContext = createContext<IConfiguration | undefined>({
+const DEFAULT_CONFIGURATION: IConfiguration = {
   _id: "",
-  currency: "",
-  currencySymbol: "",
+  currency: "EGP",
+  currencySymbol: "EGP",
   restaurantAppSentryUrl: "",
-});
+};
+
+export const ConfigurationContext = createContext<IConfiguration | undefined>(
+  DEFAULT_CONFIGURATION,
+);
 
 export const ConfigurationProvider: React.FC<IConfigurationProviderProps> = ({
   children,
 }) => {
-  const [configuration, setConfiguration] = useState<
-    IConfiguration | undefined
-  >();
   const { isInitialized, token } = useContext(AuthContext);
   const { isSingleVendor } = useStoreMode();
 
@@ -46,33 +47,26 @@ export const ConfigurationProvider: React.FC<IConfigurationProviderProps> = ({
     undefined
   >;
 
-  // Handlers
-  const onFetchConfiguration = () => {
-    const configuration: IConfiguration | undefined =
-      loading || error || !data
-        ? {
-            _id: "",
-            restaurantAppSentryUrl: "",
-            currency: "",
-            currencySymbol: "",
-          }
-        : data?.configuration;
-
-    setConfiguration(configuration);
-  };
-
   const fetchConfiguration = useCallback(() => {
     if (!isInitialized || (isSingleVendor && !token)) return;
     fetch();
   }, [fetch, isInitialized, isSingleVendor, token]);
 
-  // Use Effect
   useEffect(() => {
     fetchConfiguration();
   }, [fetchConfiguration]);
 
-  useEffect(() => {
-    onFetchConfiguration();
+  const configuration = useMemo<IConfiguration>(() => {
+    if (loading || error || !data?.configuration) {
+      return DEFAULT_CONFIGURATION;
+    }
+
+    return {
+      ...DEFAULT_CONFIGURATION,
+      ...data.configuration,
+      currency: data.configuration.currency || "EGP",
+      currencySymbol: data.configuration.currencySymbol || "EGP",
+    };
   }, [data, error, loading]);
 
   return (

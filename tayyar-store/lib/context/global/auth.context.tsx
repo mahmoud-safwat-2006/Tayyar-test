@@ -13,7 +13,6 @@ import { useStoreMode } from "@/lib/context/global/store-mode.context";
 import { IAuthContext, IAuthProviderProps } from "@/lib/utils/interfaces";
 
 // Expo
-import * as Localization from "expo-localization";
 import { router } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 
@@ -29,40 +28,27 @@ export const AuthProvider: React.FC<IAuthProviderProps> = ({
   children,
 }) => {
   // States
-  const [isSelected, setIsSelected] = useState("");
+  const [isSelected, setIsSelected] = useState("en");
   const [isInitialized, setIsInitialized] = useState(false);
   const [token, setToken] = useState<string>("");
-  const { storeIdKey, tokenKey } = useStoreMode();
+  const { isModeReady, storeIdKey, tokenKey } = useStoreMode();
 
   const setTokenAsync = useCallback(
-    async (token: string) => {
-      await SecureStore.setItemAsync(tokenKey, token);
-      await client.clearStore();
-      setToken(token);
+    async (nextToken: string) => {
+      await SecureStore.setItemAsync(tokenKey, nextToken);
+      await client.clearStore().catch(() => {});
+      setToken(nextToken);
     },
     [client, tokenKey],
   );
 
   // Handlers
-  const handleSetCurrentLanguage = async () => {
+  const handleSetCurrentLanguage = useCallback(async () => {
     try {
-      const lng = await AsyncStorage.getItem("lang");
-
-      // Safe handling of Localization
-      let systemLanguage = "en"; // default fallback
-
-      const locales = Localization.getLocales();
-      if (locales && locales.length > 0 && locales[0].languageCode) {
-        systemLanguage = locales[0].languageCode;
-      }
-
-      // Use stored language preference or fall back to system language
-      const selectedLanguage = lng || systemLanguage;
-
-      const appliedLanguage = await setAppLanguage(selectedLanguage);
+      const storedLanguage = await AsyncStorage.getItem("lang");
+      const appliedLanguage = await setAppLanguage(storedLanguage || "en");
       setIsSelected(appliedLanguage);
     } catch {
-      // Ultimate fallback
       try {
         const appliedLanguage = await setAppLanguage("en");
         setIsSelected(appliedLanguage);
@@ -70,32 +56,29 @@ export const AuthProvider: React.FC<IAuthProviderProps> = ({
         setIsSelected("en");
       }
     }
-  };
+  }, []);
 
   const logout = useCallback(async () => {
-    try {
-      await Promise.all([
-        client.clearStore(),
-        SecureStore.deleteItemAsync(tokenKey),
-        removeItem(storeIdKey),
-      ]);
+    await Promise.allSettled([
+      client.clearStore(),
+      SecureStore.deleteItemAsync(tokenKey),
+      removeItem(storeIdKey),
+    ]);
 
-      setToken("");
-      router.replace("/(un-protected)/login");
-    } catch {
-      return;
-    }
+    setToken("");
+    router.replace("/(un-protected)/login");
   }, [client, storeIdKey, tokenKey]);
 
   const checkAuth = useCallback(async () => {
     try {
-      const token = await SecureStore.getItemAsync(tokenKey);
+      const storedToken = await SecureStore.getItemAsync(tokenKey);
       const storeId = await getStoreId(storeIdKey);
 
-      if (!storeId || !token) {
-        return await logout();
+      if (!storeId || !storedToken) {
+        await logout();
+        return;
       }
-      setToken(token);
+      setToken(storedToken);
     } catch {
       await logout();
     } finally {
@@ -105,12 +88,13 @@ export const AuthProvider: React.FC<IAuthProviderProps> = ({
 
   // UseEffects
   useEffect(() => {
-    handleSetCurrentLanguage();
-  }, []);
+    void handleSetCurrentLanguage();
+  }, [handleSetCurrentLanguage]);
 
   useEffect(() => {
-    checkAuth();
-  }, [checkAuth]);
+    if (!isModeReady) return;
+    void checkAuth();
+  }, [checkAuth, isModeReady]);
 
   useEffect(() => {
     if (__DEV__) {

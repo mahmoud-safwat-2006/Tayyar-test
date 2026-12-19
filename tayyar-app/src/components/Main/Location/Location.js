@@ -17,10 +17,11 @@ function Location({
   location: locationParam,
   locationLabel,
   forwardIcon = false,
-  screenName }) {
+  screenName
+}) {
   const { t, i18n } = useTranslation()
   const themeContext = useContext(ThemeContext)
-  const currentTheme = {isRTL : i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue]}
+  const currentTheme = { isRTL: i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue] }
   const { location } = useContext(LocationContext)
 
   let translatedLabel
@@ -34,7 +35,6 @@ function Location({
       ? t('currentLocation')
       : location?.deliveryAddress
   const onLocationPress = (event) => {
-
     if (screenName === 'checkout') {
       if (addresses && !addresses.length) {
         navigation.navigate('AddNewAddress', {
@@ -47,9 +47,7 @@ function Location({
           address: location
         })
       }
-    }
-    else
-      modalOn()
+    } else { modalOn() }
   }
   return (
     <TouchableOpacity
@@ -71,19 +69,21 @@ function Location({
         >
           <View style={[styles(currentTheme).locationIcon, locationIconGray]}>
             {location?.label === 'Current Location' ||
-            location?.deliveryAddress === 'Current Location' ? (
+            location?.deliveryAddress === 'Current Location'
+              ? (
               <Feather
                 name="crosshair"
                 size={scale(18)}
                 color={currentTheme.secondaryText}
               />
-            ) : (
+                )
+              : (
               <Feather
                 name='map-pin'
                 size={scale(17)}
                 color={currentTheme.secondaryText}
               />
-            )}
+                )}
           </View>
           <View style={styles(currentTheme).headerContainer}>
             <View style={styles(currentTheme).titleWrap}>

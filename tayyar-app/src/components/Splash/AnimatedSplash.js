@@ -31,8 +31,7 @@ import Animated, {
   withSequence,
   Easing,
   cancelAnimation,
-  interpolate,
-  runOnJS
+  interpolate
 } from 'react-native-reanimated'
 
 const PIN = require('./assets/pin.png')
@@ -97,6 +96,7 @@ export default function AnimatedSplash({
   const whitePin = useSharedValue(0) // crossfade to white mark during outro
   const outroStarted = useRef(false)
   const mountedAt = useRef(Date.now())
+  const finishTimerRef = useRef(null)
 
   // ---- intro + idle ----
   useEffect(() => {
@@ -121,6 +121,13 @@ export default function AnimatedSplash({
         true
       )
     )
+
+    return () => {
+      cancelAnimation(bob)
+      if (finishTimerRef.current) {
+        clearTimeout(finishTimerRef.current)
+      }
+    }
   }, [])
 
   // ---- outro: wait for `ready` AND the minimum display time ----
@@ -143,7 +150,7 @@ export default function AnimatedSplash({
       whitePin.value = withDelay(140, withTiming(1, { duration: 260, easing: INOUT_CUBIC }))
       if (onFinish) {
         // small hold on the green end-frame, then hand off to the app
-        setTimeout(() => onFinish(), 680)
+        finishTimerRef.current = setTimeout(() => onFinish(), 680)
       }
     }, wait)
     return () => clearTimeout(id)

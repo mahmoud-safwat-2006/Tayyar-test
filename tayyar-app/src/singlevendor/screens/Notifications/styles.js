@@ -1,5 +1,4 @@
 import { StyleSheet } from 'react-native'
-import { alignment } from '../../../utils/alignment'
 import { scale, verticalScale } from '../../../utils/scaling'
 import { theme } from '../../../utils/themeColors'
 
@@ -34,7 +33,7 @@ const styles = (props = null) =>
       backgroundColor: theme?.Dark?.singleVendorBrand,
       borderRadius: scale(8),
       paddingVertical: verticalScale(6),
-      paddingHorizontal: scale(16),
+      paddingHorizontal: scale(16)
     },
     showMoreText: {
       fontSize: scale(14),

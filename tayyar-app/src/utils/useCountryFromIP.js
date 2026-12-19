@@ -1,6 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import * as Localization from 'expo-localization'
 import countryCallingCodes from '../screens/PhoneNumber/countryCodes'
+
+const DEFAULT_COUNTRY_CODE = 'EG'
+const DEFAULT_CALLING_CODE = '20'
+
+function resolveRegionCode(code) {
+  const normalized = typeof code === 'string' ? code.trim().toUpperCase() : ''
+  return normalized && countryCallingCodes[normalized] ? normalized : DEFAULT_COUNTRY_CODE
+}
 
 function getDeviceRegionCode() {
   try {
@@ -8,15 +16,15 @@ function getDeviceRegionCode() {
       typeof Localization.getLocales === 'function'
         ? Localization.getLocales()
         : []
-    return locales?.[0]?.regionCode || Localization.region || 'PK'
+    return resolveRegionCode(locales?.[0]?.regionCode || Localization.region)
   } catch {
-    return 'PK'
+    return DEFAULT_COUNTRY_CODE
   }
 }
 
 function buildCountryFromRegion(code) {
-  const normalizedCode = code || 'PK'
-  const callingCode = countryCallingCodes[normalizedCode] || countryCallingCodes.PK || '92'
+  const normalizedCode = resolveRegionCode(code)
+  const callingCode = countryCallingCodes[normalizedCode] || DEFAULT_CALLING_CODE
   return {
     callingCode: [callingCode.toString()],
     cca2: normalizedCode,
@@ -28,50 +36,40 @@ function buildCountryFromRegion(code) {
   }
 }
 
-// SEC-008: The previous implementation sent the user's IP to api.ipify.org and
-// then ipinfo.io on every mount, disclosing PII to third parties with no
-// consent. Country is now derived on-device from the locale/region — no network
+// SEC-008: Country is derived on-device from the locale/region — no network
 // request is made and no IP is collected. The hook API is unchanged for callers.
 export const useCountryFromIP = () => {
-  const initialRegion = getDeviceRegionCode()
-  const [country, setCountry] = useState(buildCountryFromRegion(initialRegion))
-  const [currentCountry, setCurrentCountry] = useState(initialRegion)
+  const [currentCountry, setCurrentCountry] = useState(() => getDeviceRegionCode())
+  const [country, setCountry] = useState(() => buildCountryFromRegion(currentCountry))
   // Kept for backwards compatibility with consumers; no IP is ever collected.
   const [ipAddress] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState(null)
   const [trigger, setTrigger] = useState(0)
 
-  const detectCountry = () => {
+  const detectCountry = useCallback(() => {
     setIsLoading(true)
     setError(null)
     try {
-      const locales =
-        typeof Localization.getLocales === 'function'
-          ? Localization.getLocales()
-          : []
-      const code = locales?.[0]?.regionCode || Localization.region || null
-
-      if (code) {
-        setCurrentCountry(code)
-        setCountry(buildCountryFromRegion(code))
-      }
+      const code = getDeviceRegionCode()
+      setCurrentCountry(code)
+      setCountry(buildCountryFromRegion(code))
     } catch (err) {
-      console.error('Error determining country from device locale:', err)
+      if (__DEV__) console.warn('Error determining country from device locale:', err)
       setError('Failed to determine country from device locale.')
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
+    if (trigger === 0) return
     detectCountry()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trigger])
+  }, [trigger, detectCountry])
 
-  const refetch = () => {
+  const refetch = useCallback(() => {
     setTrigger((prev) => prev + 1)
-  }
+  }, [])
 
   return {
     country,

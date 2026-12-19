@@ -6,23 +6,24 @@ import { scale } from '../../../utils/scaling'
 import Spinner from '../../../components/Spinner/Spinner'
 import { theme } from '../../../utils/themeColors'
 import ThemeContext from '../../ThemeContext/ThemeContext'
-import { alignment } from '../../../utils/alignment'
 import TextDefault from '../../../components/Text/TextDefault/TextDefault'
 import { useTranslation } from 'react-i18next'
 
 const FdEmailBtn = props => {
   const { t, i18n } = useTranslation()
   const themeContext = useContext(ThemeContext)
-  const currentTheme = { isRTL: i18n.dir() === 'rtl' , ...theme[themeContext.ThemeValue]}
+  const currentTheme = { isRTL: i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue] }
 
   return (
     <TouchableOpacity
       activeOpacity={0.7}
       style={styles(currentTheme).mainContainer}
       onPress={props?.onPress}>
-      {props?.loadingIcon ? (
+      {props?.loadingIcon
+        ? (
         <Spinner backColor="rgba(0,0,0,0.1)" spinnerColor={currentTheme.main} />
-      ) : (
+          )
+        : (
         <>
           <MaterialIcons
             name="mail-outline"
@@ -36,7 +37,7 @@ const FdEmailBtn = props => {
             {t('ContinueWithEmail')}
           </TextDefault>
         </>
-      )}
+          )}
     </TouchableOpacity>
   )
 }

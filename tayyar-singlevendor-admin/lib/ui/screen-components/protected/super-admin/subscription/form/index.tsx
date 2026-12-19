@@ -1,3 +1,4 @@
+import { useConfiguration } from '@/lib/hooks/useConfiguration';
 'use client';
 
 // Components
@@ -41,6 +42,7 @@ export default function SubscriptionForm({
   // Hooks
   const { showToast } = useToast();
   const t = useTranslations();
+  const { CURRENT_SYMBOL } = useConfiguration();
 
   const [createPrice, { loading: mutationLoading }] = useMutation(
     CREATE_SUBSCRIPTION_PLAN,
@@ -184,7 +186,7 @@ export default function SubscriptionForm({
                   minFractionDigits={0}
                   maxFractionDigits={2}
                   showLabel={true}
-                  prefix="€"
+                  prefix={CURRENT_SYMBOL || '\u062C.\u0645'}
                   placeholder={t('Price')}
                   onChange={setFieldValue}
                   min={0}

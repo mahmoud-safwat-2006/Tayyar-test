@@ -35,6 +35,7 @@ const ACTIVE_ORDER_STATUSES = new Set(['PENDING', 'ACCEPTED', 'ASSIGNED', 'PICKE
 const OrdersContext = React.createContext()
 
 const dedupeById = (list = []) => {
+  if (!Array.isArray(list)) return []
   const seen = new Set()
   return list.filter((order) => {
     const id = order?._id
@@ -45,8 +46,10 @@ const dedupeById = (list = []) => {
 }
 
 const mergeOrderUpdates = (orders = [], updates = []) => {
-  const byId = new Map(orders.map(order => [String(order?._id), order]))
-  updates.forEach(update => {
+  const safeOrders = Array.isArray(orders) ? orders : []
+  const safeUpdates = Array.isArray(updates) ? updates : []
+  const byId = new Map(safeOrders.map((order) => [String(order?._id), order]))
+  safeUpdates.forEach((update) => {
     if (!update?._id) return
     const id = String(update._id)
     byId.set(id, { ...(byId.get(id) || {}), ...update })
@@ -64,9 +67,12 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
   const activeOrdersRef = useRef([])
   const backgroundOrderIdsRef = useRef(new Set())
 
-  function onError(error) {
-    console.log('error context orders', error?.message)
-  }
+  const onError = useCallback((error) => {
+    // eslint-disable-next-line no-undef
+    if (__DEV__) {
+      console.warn('error context orders:', error?.message)
+    }
+  }, [])
 
   const {
     loading: loadingActive,
@@ -79,7 +85,7 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
     variables: { page: 1, limit: PAGE_LIMIT, offset: 0 },
     fetchPolicy: 'network-only',
     notifyOnNetworkStatusChange: true,
-    skip: !profile,
+    skip: !profile?._id,
     onError
   })
 
@@ -94,12 +100,12 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
     variables: { page: 1, limit: PAGE_LIMIT, offset: 0 },
     fetchPolicy: 'network-only',
     notifyOnNetworkStatusChange: true,
-    skip: !profile,
+    skip: !profile?._id,
     onError
   })
 
   const liveOrderUpdates = useMemo(
-    () => isSingleVendor ? Object.values(singleVendorLiveOrders) : [],
+    () => (isSingleVendor ? Object.values(singleVendorLiveOrders) : []),
     [isSingleVendor, singleVendorLiveOrders]
   )
   const activeOrders = useMemo(() => {
@@ -107,14 +113,16 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
       dataActive?.getUsersActiveOrders ?? [],
       liveOrderUpdates
     )
-    return dedupeById(merged).filter(order => ACTIVE_ORDER_STATUSES.has(order?.orderStatus))
+    return dedupeById(merged).filter((order) => ACTIVE_ORDER_STATUSES.has(order?.orderStatus))
   }, [dataActive, liveOrderUpdates])
   const pastOrders = useMemo(() => {
-    const terminalUpdates = liveOrderUpdates.filter(order => !ACTIVE_ORDER_STATUSES.has(order?.orderStatus))
-    return dedupeById(mergeOrderUpdates(
-      dataPast?.getUsersPastOrders ?? [],
-      terminalUpdates
-    )).filter(order => !ACTIVE_ORDER_STATUSES.has(order?.orderStatus))
+    const terminalUpdates = liveOrderUpdates.filter((order) => !ACTIVE_ORDER_STATUSES.has(order?.orderStatus))
+    return dedupeById(
+      mergeOrderUpdates(
+        dataPast?.getUsersPastOrders ?? [],
+        terminalUpdates
+      )
+    ).filter((order) => !ACTIVE_ORDER_STATUSES.has(order?.orderStatus))
   }, [dataPast, liveOrderUpdates])
   // Combined list kept for backward compatibility: screens that filter by
   // orderStatus (MyOrders, Profile, OrderDetail) keep working unchanged.
@@ -132,18 +140,18 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
   // then reconcile them from the network on foreground and surface the same
   // review prompt the live subscription would have shown.
   useEffect(() => {
-    if (isSingleVendor || !profile) return undefined
+    if (isSingleVendor || !profile?._id) return undefined
 
     let appState = AppState.currentState
     let isMounted = true
 
-    const subscription = AppState.addEventListener('change', async nextState => {
+    const subscription = AppState.addEventListener('change', async(nextState) => {
       const wasActive = appState === 'active'
       const isReturningToForeground = appState.match(/inactive|background/) && nextState === 'active'
 
       if (wasActive && nextState.match(/inactive|background/)) {
         backgroundOrderIdsRef.current = new Set(
-          activeOrdersRef.current.map(order => String(order?._id)).filter(Boolean)
+          activeOrdersRef.current.map((order) => String(order?._id)).filter(Boolean)
         )
       }
 
@@ -160,7 +168,7 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
         ])
         if (!isMounted) return
 
-        const deliveredOrder = pastResult?.data?.getUsersPastOrders?.find(order =>
+        const deliveredOrder = pastResult?.data?.getUsersPastOrders?.find((order) =>
           previouslyActiveIds.has(String(order?._id)) &&
           ['DELIVERED', 'COMPLETED'].includes(order?.orderStatus) &&
           !order?.review
@@ -168,7 +176,7 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
 
         if (deliveredOrder) onOrderDelivered?.(deliveredOrder)
       } catch (error) {
-        console.log('error reconciling delivered orders on foreground', error?.message)
+        console.warn('error reconciling delivered orders on foreground:', error?.message)
       }
     })
 
@@ -176,14 +184,14 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
       isMounted = false
       subscription.remove()
     }
-  }, [isSingleVendor, onOrderDelivered, profile, refetchActive, refetchPast])
+  }, [isSingleVendor, onOrderDelivered, profile?._id, refetchActive, refetchPast])
 
   useEffect(() => {
     setSingleVendorLiveOrders({})
   }, [mode, profile?._id])
 
   useEffect(() => {
-    orders.forEach(order => {
+    orders.forEach((order) => {
       recordOrderOrigin(order, mode).catch(() => {})
     })
   }, [mode, orders])
@@ -194,13 +202,13 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
     isSingleVendor ? SINGLE_SUBSCRIPTION_ORDERS : SUBSCRIPTION_ORDERS,
     {
       variables: { userId: profile?._id },
-      skip: !profile,
+      skip: !profile?._id,
       onData: ({ data }) => {
         const payload = data?.data?.orderStatusChanged
         const order = isSingleVendor ? payload?.rawOrder : payload?.order
         if (order) recordOrderOrigin(order, mode).catch(() => {})
         if (isSingleVendor && order?._id) {
-          setSingleVendorLiveOrders(current => ({
+          setSingleVendorLiveOrders((current) => ({
             ...current,
             [String(order._id)]: {
               ...(current[String(order._id)] || {}),
@@ -208,8 +216,8 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
             }
           }))
         } else if (order) {
-          refetchActive?.()
-          refetchPast?.()
+          refetchActive?.().catch(() => {})
+          refetchPast?.().catch(() => {})
         }
         if (['DELIVERED', 'COMPLETED'].includes(order?.orderStatus) && !order?.review) {
           onOrderDelivered?.(order)
@@ -244,6 +252,8 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
           ])
         }
       }
+    }).catch(() => {
+      setPastPage(pastPage)
     })
   }, [loadingPast, networkStatusPast, dataPast, pastPage, fetchMorePast])
 
@@ -264,10 +274,12 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
           ])
         }
       }
+    }).catch(() => {
+      setActivePage(activePage)
     })
   }, [loadingActive, networkStatusActive, dataActive, activePage, fetchMoreActive])
 
-  const calledOrders = !!profile
+  const calledOrders = !!profile?._id
   const value = useMemo(() => ({
     loadingOrders: (loadingActive || loadingPast) && calledOrders,
     errorOrders: errorActive || errorPast,
@@ -283,7 +295,21 @@ export const OrdersProvider = ({ children, onOrderDelivered }) => {
     errorPastOrders: errorPast,
     fetchMoreActiveOrdersFunc,
     networkStatusActiveOrders: networkStatusActive
-  }), [activeOrders, calledOrders, errorActive, errorPast, fetchMoreActiveOrdersFunc, fetchMoreOrdersFunc, loadingActive, loadingPast, networkStatusActive, networkStatusPast, orders, pastOrders, reFetchOrders])
+  }), [
+    activeOrders,
+    calledOrders,
+    errorActive,
+    errorPast,
+    fetchMoreActiveOrdersFunc,
+    fetchMoreOrdersFunc,
+    loadingActive,
+    loadingPast,
+    networkStatusActive,
+    networkStatusPast,
+    orders,
+    pastOrders,
+    reFetchOrders
+  ])
 
   return (
     <OrdersContext.Provider value={value}>

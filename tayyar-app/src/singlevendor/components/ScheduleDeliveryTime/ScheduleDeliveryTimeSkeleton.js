@@ -1,12 +1,12 @@
-import React, { useContext, useEffect, useRef } from 'react';
-import { View, StyleSheet, Animated } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import ThemeContext from '../../../ui/ThemeContext/ThemeContext';
-import { theme } from '../../../utils/themeColors';
-import { scale } from '../../../utils/scaling';
+import React, { useContext, useEffect, useRef } from 'react'
+import { View, StyleSheet, Animated } from 'react-native'
+import { LinearGradient } from 'expo-linear-gradient'
+import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
+import { theme } from '../../../utils/themeColors'
+import { scale } from '../../../utils/scaling'
 
 const ShimmerSkeleton = ({ width, height, borderRadius, delay = 0, style }) => {
-  const animatedValue = useRef(new Animated.Value(0)).current;
+  const animatedValue = useRef(new Animated.Value(0)).current
 
   useEffect(() => {
     const animation = Animated.loop(
@@ -18,15 +18,15 @@ const ShimmerSkeleton = ({ width, height, borderRadius, delay = 0, style }) => {
           useNativeDriver: true
         })
       ])
-    );
-    animation.start();
-    return () => animation.stop();
-  }, []);
+    )
+    animation.start()
+    return () => animation.stop()
+  }, [])
 
   const translateX = animatedValue.interpolate({
     inputRange: [0, 1],
     outputRange: [-width * 2, width * 2]
-  });
+  })
 
   return (
     <View style={[styles().skeletonBase, { width, height, borderRadius }, style]}>
@@ -52,15 +52,15 @@ const ShimmerSkeleton = ({ width, height, borderRadius, delay = 0, style }) => {
         />
       </Animated.View>
     </View>
-  );
-};
+  )
+}
 
 const ScheduleDeliveryTimeSkeleton = () => {
-  const themeContext = useContext(ThemeContext);
-  const currentTheme = theme[themeContext.ThemeValue];
-  
+  const themeContext = useContext(ThemeContext)
+  const currentTheme = theme[themeContext.ThemeValue]
+
   // Subtle pulse animation for containers
-  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const pulseAnim = useRef(new Animated.Value(1)).current
 
   useEffect(() => {
     Animated.loop(
@@ -76,8 +76,8 @@ const ScheduleDeliveryTimeSkeleton = () => {
           useNativeDriver: true
         })
       ])
-    ).start();
-  }, []);
+    ).start()
+  }, [])
 
   return (
     <View style={styles(currentTheme).container}>
@@ -96,24 +96,24 @@ const ScheduleDeliveryTimeSkeleton = () => {
       {/* Time Slots Skeleton - Exact match with staggered shimmer */}
       <View style={styles(currentTheme).timeSlotsContainer}>
         {[0, 120, 240, 360].map((delay, index) => (
-          <Animated.View 
-            key={index} 
+          <Animated.View
+            key={index}
             style={[
               styles(currentTheme).timeSlotButton,
-              { 
-                transform: [{ 
+              {
+                transform: [{
                   scale: pulseAnim.interpolate({
                     inputRange: [0.98, 1],
                     outputRange: [0.99, 1]
                   })
-                }] 
+                }]
               }
             ]}
           >
-            <ShimmerSkeleton 
-              width="65%" 
-              height={20} 
-              borderRadius={6} 
+            <ShimmerSkeleton
+              width="65%"
+              height={20}
+              borderRadius={6}
               delay={delay}
             />
           </Animated.View>
@@ -123,10 +123,10 @@ const ScheduleDeliveryTimeSkeleton = () => {
       {/* Info Message Skeleton - Exact match with icon shimmer */}
       <View style={styles(currentTheme).bottomInfoContainer}>
         <Animated.View style={[styles(currentTheme).infoContainer, { transform: [{ scale: pulseAnim }] }]}>
-          <ShimmerSkeleton 
-            width={scale(16)} 
-            height={scale(16)} 
-            borderRadius={scale(8)} 
+          <ShimmerSkeleton
+            width={scale(16)}
+            height={scale(16)}
+            borderRadius={scale(8)}
             delay={250}
             style={{ marginRight: scale(8) }}
           />
@@ -141,8 +141,8 @@ const ScheduleDeliveryTimeSkeleton = () => {
         </Animated.View>
       </View>
     </View>
-  );
-};
+  )
+}
 
 const styles = (props = null) =>
   StyleSheet.create({
@@ -282,6 +282,6 @@ const styles = (props = null) =>
       shadowRadius: 3,
       elevation: 3
     }
-  });
+  })
 
-export default ScheduleDeliveryTimeSkeleton;
+export default ScheduleDeliveryTimeSkeleton

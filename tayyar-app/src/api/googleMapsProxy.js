@@ -32,7 +32,7 @@ const createProxyError = (fallbackMessage, error) => {
   return new Error(fallbackMessage)
 }
 
-export const fetchPlaceAutocomplete = async ({
+export const fetchPlaceAutocomplete = async({
   baseUrl,
   input,
   language = 'en',
@@ -56,7 +56,7 @@ export const fetchPlaceAutocomplete = async ({
   }
 }
 
-export const fetchPlaceDetails = async ({
+export const fetchPlaceDetails = async({
   baseUrl,
   placeId,
   language = 'en'
@@ -76,7 +76,7 @@ export const fetchPlaceDetails = async ({
   }
 }
 
-export const fetchReverseGeocode = async ({
+export const fetchReverseGeocode = async({
   baseUrl,
   latitude,
   longitude,

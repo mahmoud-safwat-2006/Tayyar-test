@@ -1,7 +1,5 @@
 import { useApptheme } from "@/lib/context/global/theme.context";
-import { useUserContext } from "@/lib/context/global/user.context";
 import { Stack } from "expo-router";
-import SpinnerComponent from "../../useable-components/spinner";
 
 export default function RootStackLayout() {
   // Hooks
@@ -13,6 +11,8 @@ export default function RootStackLayout() {
         headerShown: false,
         headerTintColor: appTheme.mainTextColor,
         headerTitleStyle: { color: appTheme.mainTextColor },
+        headerStyle: { backgroundColor: appTheme.themeBackground },
+        contentStyle: { backgroundColor: appTheme.themeBackground },
       }}
       initialRouteName="(tabs)"
     >
@@ -22,7 +22,6 @@ export default function RootStackLayout() {
       <Stack.Screen
         name="order-detail"
         options={{
-          // headerShown: false,
           headerTintColor: appTheme.fontMainColor,
         }}
       />

@@ -1,4 +1,4 @@
-import { View, FlatList, TouchableOpacity, ScrollView } from 'react-native'
+import { View, FlatList, TouchableOpacity } from 'react-native'
 import React, { useContext } from 'react'
 import TextDefault from '../../components/Text/TextDefault/TextDefault'
 import { scale } from '../../utils/scaling'
@@ -36,7 +36,7 @@ const Section = ({ itemId, restaurantId }) => {
   const restaurant = result?.restaurant
   const renderItem = ({ item }) => {
     const food = client.readFragment({ id: `Food:${item}`, fragment: FOOD })
-    const imageUrl = food?.image && food?.image.trim() !== '' ? food?.image : IMAGE_LINK;
+    const imageUrl = food?.image && food?.image.trim() !== '' ? food?.image : IMAGE_LINK
 
     const onAdd = () => {
       navigation.push('ItemDetail', {
@@ -90,7 +90,6 @@ const Section = ({ itemId, restaurantId }) => {
       </View>
     </View>
   }
-
 
   return (
     <View>

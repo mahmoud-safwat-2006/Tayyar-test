@@ -22,11 +22,18 @@ const OrderItem = ({
   onToggleDetails,
   showDetails,
 }: OrderItemProps) => {
-  const { appTheme } = useApptheme();
-  const { t } = useTranslation();
+  const { appTheme, currentTheme } = useApptheme();
+  const { i18n, t } = useTranslation();
+  const isRTL = i18n.dir() === "rtl" || i18n.language?.startsWith("ar");
+  const accentTextColor =
+    currentTheme === "dark" ? appTheme.primary : appTheme.orderComplete;
+  const displayCurrency = currencySymbol || t("EGP");
+
   const variation = item.variation || {};
   const itemTotal = (variation.price ?? 0) * (item.quantity ?? 1);
-  const hasDetails = Boolean(variation.title || item.addons?.length);
+  const hasDetails = Boolean(
+    variation.title || item.addons?.some((addon) => addon?.options?.length),
+  );
 
   return (
     <View
@@ -45,16 +52,18 @@ const OrderItem = ({
         ]}
       >
         <Ionicons
-          color={appTheme.primary}
+          color={accentTextColor}
           name="restaurant-outline"
           size={24}
           style={styles.itemImagePlaceholder}
         />
-        <Image
-          accessibilityLabel={item.title}
-          src={item.image}
-          style={styles.itemImage}
-        />
+        {Boolean(item.image) && (
+          <Image
+            accessibilityLabel={item.title}
+            source={{ uri: item.image }}
+            style={styles.itemImage}
+          />
+        )}
       </View>
 
       <View style={styles.itemContent}>
@@ -66,10 +75,11 @@ const OrderItem = ({
               fontSize: 15,
               fontWeight: "600",
               lineHeight: 20,
+              textAlign: isRTL ? "right" : "left",
             }}
           >
-            <Text style={{ color: appTheme.primary, fontWeight: "700" }}>
-              {`${item.quantity}× `}
+            <Text style={{ color: accentTextColor, fontWeight: "700" }}>
+              {`${item.quantity ?? 1}× `}
             </Text>
             {item.title}
           </Text>
@@ -85,17 +95,18 @@ const OrderItem = ({
               marginStart: 12,
             }}
           >
-            {`${currencySymbol}${formatAmount(itemTotal)}`}
+            {`${displayCurrency} ${formatAmount(itemTotal)}`}
           </Text>
         </View>
 
-        {!!item.description && (
+        {Boolean(item.description) && (
           <Text
             style={{
               color: appTheme.fontSecondColor,
               fontSize: 13,
               lineHeight: 18,
               marginTop: 3,
+              textAlign: isRTL ? "right" : "left",
             }}
           >
             {item.description}
@@ -112,7 +123,7 @@ const OrderItem = ({
           >
             <Text
               style={{
-                color: appTheme.primary,
+                color: accentTextColor,
                 fontSize: 13,
                 fontWeight: "600",
               }}
@@ -120,7 +131,7 @@ const OrderItem = ({
               {showDetails ? t("Hide Details") : t("Show Details")}
             </Text>
             <Ionicons
-              color={appTheme.primary}
+              color={accentTextColor}
               name={showDetails ? "chevron-up" : "chevron-down"}
               size={16}
             />
@@ -129,13 +140,14 @@ const OrderItem = ({
 
         {showDetails && (
           <View style={styles.detailsContent}>
-            {variation.title && (
+            {Boolean(variation.title) && (
               <View style={styles.detailLine}>
                 <Text
                   style={{
                     color: appTheme.fontSecondColor,
                     flex: 1,
                     fontSize: 12,
+                    textAlign: isRTL ? "right" : "left",
                   }}
                 >
                   {variation.title}
@@ -147,25 +159,29 @@ const OrderItem = ({
                     fontWeight: "600",
                   }}
                 >
-                  {`${currencySymbol}${formatAmount(variation.price)}`}
+                  {`${displayCurrency} ${formatAmount(variation.price)}`}
                 </Text>
               </View>
             )}
 
-            {item.addons?.flatMap((addon) =>
-              addon.options?.map((option) => (
-                <View key={option._id} style={styles.detailLine}>
+            {item.addons?.flatMap((addon, addonIndex) =>
+              (addon?.options ?? []).map((option, optionIndex) => (
+                <View
+                  key={`${addon._id ?? addonIndex}-${option._id ?? optionIndex}`}
+                  style={styles.detailLine}
+                >
                   <Text
                     style={{
                       color: appTheme.fontSecondColor,
                       flex: 1,
                       fontSize: 12,
+                      textAlign: isRTL ? "right" : "left",
                     }}
                   >
                     {option.title}
                   </Text>
                   <Text style={{ color: appTheme.fontMainColor, fontSize: 12 }}>
-                    {`+${currencySymbol}${formatAmount(option.price)}`}
+                    {`+${displayCurrency} ${formatAmount(option.price)}`}
                   </Text>
                 </View>
               )),

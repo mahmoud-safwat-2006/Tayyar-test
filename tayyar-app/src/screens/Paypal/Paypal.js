@@ -154,12 +154,15 @@ function Paypal(props) {
           loadingSetter(false)
         }}
       />
-      {loading ? (
+      {loading
+        ? (
         <ActivityIndicator
           style={{ position: 'absolute', bottom: '50%', left: '50%' }}
         />
-      ) : null}
-      {isConfirmingOrder ? (
+          )
+        : null}
+      {isConfirmingOrder
+        ? (
         <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, backgroundColor: '#fff' }}>
           <ActivityIndicator size="large" />
           <View style={{ marginTop: 20 }}>
@@ -168,7 +171,8 @@ function Paypal(props) {
             </Text>
           </View>
         </View>
-      ) : null}
+          )
+        : null}
     </View>
   )
 }

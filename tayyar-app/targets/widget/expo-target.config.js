@@ -1,18 +1,21 @@
-
-
 /** @type {import('@bacons/apple-targets/app.plugin').ConfigFunction} */
-module.exports = config => ({
-  type: "widget",
-  icon: '../../assets/icon.png',
-  name: "orderActivity",
-  bundleIdentifier: "com.tayyar.orderActivity",
-  deploymentTarget: "16.2",
+module.exports = (config) => {
+  const mainBundleId = config?.ios?.bundleIdentifier || 'com.tayyar.eg.customer'
+  const appGroups = config?.ios?.entitlements?.[
+    'com.apple.security.application-groups'
+  ] || ['group.com.tayyar.eg.customer.shared']
 
-  entitlements: {
-    "com.apple.security.application-groups": [
-      "group.com.tayyar.shared"
-    ],
-  },
+  return {
+    type: 'widget',
+    icon: '../../assets/icon.png',
+    name: 'orderActivity',
+    bundleIdentifier: `${mainBundleId}.orderActivity`,
+    deploymentTarget: '16.2',
 
-  frameworks: ["SwiftUI", "ActivityKit"],
-});
+    entitlements: {
+      'com.apple.security.application-groups': appGroups
+    },
+
+    frameworks: ['SwiftUI', 'ActivityKit']
+  }
+}

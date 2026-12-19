@@ -405,7 +405,7 @@ const AppTopbar = () => {
                           : 'text-[#484848] dark:hover:text-white dark:text-dark-950 bg-secondary-color'
                       } hover:bg-gray-300 dark:hover:bg-dark-600`}
                       href={getSafeInternalRoute(
-                        notification.navigateTo,
+                        notification.navigateTo ?? undefined,
                         '/management/notifications'
                       )}
                       onClick={() => {

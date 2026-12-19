@@ -1,17 +1,15 @@
 import { useState, useContext, useEffect, useRef, useCallback } from 'react'
-import { sendOtpToPhoneNumber, updateUser, VERIFY_OTP } from '../../../apollo/mutations'
-import gql from 'graphql-tag'
 import { useMutation } from '@apollo/client'
+import gql from 'graphql-tag'
+import { useNavigation, useRoute } from '@react-navigation/native'
+import { useTranslation } from 'react-i18next'
+import { sendOtpToPhoneNumber, updateUser, VERIFY_OTP } from '../../../apollo/mutations'
 import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../../utils/themeColors'
 import { FlashMessage } from '../../../ui/FlashMessage/FlashMessage'
 import UserContext from '../../../context/User'
-import { useNavigation, useRoute } from '@react-navigation/native'
 import AuthContext from '../../../context/Auth'
-
 import useEnvVars from '../../../../environment'
-
-import { useTranslation } from 'react-i18next'
 import ConfigurationContext from '../../../context/Configuration'
 import { useAppMode } from '../../../mode/AppModeContext'
 import {
@@ -36,15 +34,15 @@ const usePhoneOtp = () => {
   const { mode } = useAppMode()
   const configuration = useContext(ConfigurationContext)
   const isMobileVerificationSkipped =
-    !!configuration?.skipMobileVerification
-  const isDemoOtpEnabled = !!TEST_OTP
+    Boolean(configuration?.skipMobileVerification)
+  const isDemoOtpEnabled = Boolean(TEST_OTP)
   const route = useRoute()
   const [otp, setOtp] = useState('')
   const [otpError, setOtpError] = useState(false)
   const [authReady, setAuthReady] = useState(false)
   const { profile, loadingProfile } = useContext(UserContext)
   const themeContext = useContext(ThemeContext)
-  const currentTheme = theme[themeContext.ThemeValue]
+  const currentTheme = theme[themeContext?.ThemeValue]
   const [seconds, setSeconds] = useState(30)
   const { name, phone, screen, token, prevScreen } = route?.params || {}
   const { setTokenAsync } = useContext(AuthContext)
@@ -56,10 +54,10 @@ const usePhoneOtp = () => {
 
     if (!token) {
       setAuthReady(true)
-      return
+      return undefined
     }
 
-    ;(async () => {
+    ;(async() => {
       await setTokenAsync(token)
       if (isMounted) setAuthReady(true)
     })()
@@ -69,41 +67,34 @@ const usePhoneOtp = () => {
     }
   }, [setTokenAsync, token])
 
-  function onError(error) {
-    if (error.networkError) {
-      // networkError.result is null on raw connectivity failures — guard the
-      // chain and fall back to a friendly message instead of crashing (QUAL-004).
-      FlashMessage({
-        message:
-          error.networkError?.result?.errors?.[0]?.message ?? t('networkError')
-      })
-    } else if (error.graphQLErrors) {
-      FlashMessage({
-        message: error.graphQLErrors[0].message
-      })
-    }
+  function extractErrorMessage(error) {
+    return (
+      error?.graphQLErrors?.[0]?.message ||
+      error?.networkError?.result?.errors?.[0]?.message ||
+      error?.message ||
+      t('networkError')
+    )
   }
 
-  function onCompleted(data) {
+  function onError(error) {
+    FlashMessage({
+      message: extractErrorMessage(error)
+    })
+  }
+
+  function onCompleted() {
     FlashMessage({
       message: t('otpSentToPhone')
     })
   }
 
   function onUpdateUserError(error) {
-    if (error.networkError) {
-      FlashMessage({
-        message:
-          error.networkError?.result?.errors?.[0]?.message ?? t('networkError')
-      })
-    } else if (error.graphQLErrors) {
-      FlashMessage({
-        message: error.graphQLErrors[0].message
-      })
-    }
+    FlashMessage({
+      message: extractErrorMessage(error)
+    })
   }
 
-  async function onUpdateUserCompleted(data) {
+  async function onUpdateUserCompleted() {
     if (token) {
       await setTokenAsync(token)
     }
@@ -114,9 +105,7 @@ const usePhoneOtp = () => {
     if (token) {
       navigation.reset({
         index: 0,
-        routes: [
-          getModeHomeRoute(mode)
-        ]
+        routes: [getModeHomeRoute(mode)]
       })
     } else if (!profile?.name) {
       const profileRoute = getModeProfileRoute(mode, { editName: true })
@@ -150,51 +139,59 @@ const usePhoneOtp = () => {
     onError: onUpdateUserError
   })
 
-  const onCodeFilled = useCallback(async (otp_code) => {
-    if (token && !authReady) {
-      await setTokenAsync(token)
-      setAuthReady(true)
-    }
-
-    if (isMobileVerificationSkipped) {
-      await mutateUser({
-        variables: {
-          name: resolvedName,
-          phone: resolvedPhone,
-          phoneIsVerified: true
+  const onCodeFilled = useCallback(
+    async(otpCode) => {
+      try {
+        setOtpError(false)
+        if (token && !authReady) {
+          await setTokenAsync(token)
+          setAuthReady(true)
         }
-      })
-      return
-    }
 
-    const { data } = await verifyOTP({
-      variables: {
-        otp: otp_code,
-        phone: resolvedPhone
+        if (isMobileVerificationSkipped) {
+          await mutateUser({
+            variables: {
+              name: resolvedName,
+              phone: resolvedPhone,
+              phoneIsVerified: true
+            }
+          })
+          return
+        }
+
+        const { data } = await verifyOTP({
+          variables: {
+            otp: otpCode,
+            phone: resolvedPhone
+          }
+        })
+
+        if (data?.verifyOtp) {
+          await mutateUser({
+            variables: {
+              name: resolvedName,
+              phone: resolvedPhone,
+              phoneIsVerified: true
+            }
+          })
+        } else {
+          setOtpError(true)
+        }
+      } catch (err) {
+        setOtpError(true)
       }
-    })
-
-    if (data?.verifyOtp) {
-      await mutateUser({
-        variables: {
-          name: resolvedName,
-          phone: resolvedPhone,
-          phoneIsVerified: true
-        }
-      })
-    } else {
-      setOtpError(true)
-    }
-  }, [
-    authReady,
-    isMobileVerificationSkipped,
-    mutateUser,
-    resolvedName,
-    resolvedPhone,
-    setTokenAsync,
-    token,
-    verifyOTP
-  ])
+    },
+    [
+      authReady,
+      isMobileVerificationSkipped,
+      mutateUser,
+      resolvedName,
+      resolvedPhone,
+      setTokenAsync,
+      token,
+      verifyOTP
+    ]
+  )
 
   const onSendOTPHandler = () => {
     try {
@@ -219,9 +216,6 @@ const usePhoneOtp = () => {
   }
 
   useEffect(() => {
-    // Depend on [seconds] so the interval is recreated per tick instead of on
-    // every render — otherwise the countdown resets continuously and the resend
-    // button never re-enables (PERF-003 / QUAL-005).
     const myInterval = setInterval(() => {
       if (seconds > 0) {
         setSeconds(seconds - 1)
@@ -244,12 +238,22 @@ const usePhoneOtp = () => {
 
   useEffect(() => {
     if (!configuration) return
-    if ((isMobileVerificationSkipped || isDemoOtpEnabled) && !autoSubmittedRef.current) {
+    if (
+      (isMobileVerificationSkipped || isDemoOtpEnabled) &&
+      !autoSubmittedRef.current
+    ) {
       autoSubmittedRef.current = true
       setOtp(demoOtp)
-      void onCodeFilled(demoOtp)
+      onCodeFilled(demoOtp).catch(() => {})
     }
-  }, [authReady, configuration, demoOtp, isDemoOtpEnabled, onCodeFilled])
+  }, [
+    authReady,
+    configuration,
+    demoOtp,
+    isDemoOtpEnabled,
+    isMobileVerificationSkipped,
+    onCodeFilled
+  ])
 
   return {
     otp,

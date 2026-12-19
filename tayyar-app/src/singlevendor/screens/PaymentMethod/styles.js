@@ -24,7 +24,7 @@ export const styles = (currentTheme) =>
       fontSize: scale(14),
       color: currentTheme?.colorTextMuted || '#6B7280',
       marginBottom: verticalScale(24),
-      lineHeight: scale(20),
+      lineHeight: scale(20)
     },
     paymentMethodsList: {
       marginBottom: verticalScale(20)
@@ -37,8 +37,8 @@ export const styles = (currentTheme) =>
       paddingVertical: verticalScale(12),
       // paddingHorizontal: scale(16),
       borderRadius: 12,
-    //   marginBottom: verticalScale(12),
-    //   borderWidth: 1,
+      //   marginBottom: verticalScale(12),
+      //   borderWidth: 1,
       borderColor: currentTheme?.newBorderColor || '#F3F4F6'
     },
     lastCard: {
@@ -125,7 +125,7 @@ export const styles = (currentTheme) =>
     defaultText: {
       fontSize: scale(14),
       // fontWeight: '500',
-      color: currentTheme?.headerMainFontColor 
+      color: currentTheme?.headerMainFontColor
     },
     cardRight: {
       marginLeft: scale(12)

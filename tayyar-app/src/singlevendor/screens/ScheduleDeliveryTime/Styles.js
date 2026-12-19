@@ -1,5 +1,5 @@
-import { StyleSheet } from 'react-native';
-import { scale } from '../../../utils/scaling';
+import { StyleSheet } from 'react-native'
+import { scale } from '../../../utils/scaling'
 
 const styles = (props = null) =>
   StyleSheet.create({
@@ -33,21 +33,21 @@ const styles = (props = null) =>
       // paddingHorizontal: scale(16),
       paddingTop: scale(12),
       paddingBottom: scale(8),
-      width: "100%",
-      
+      width: '100%'
+
       // borderTopWidth: 1,
       // borderTopColor: props !== null ? props.gray200 : '#E5E7EB'
     },
     infoIcon: {
       // marginRight: scale(8)
-      fontWeight: "bold"
+      fontWeight: 'bold'
     },
     infoText: {
-      textAlign: "center",
-      display: "flex",
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
+      textAlign: 'center',
+      display: 'flex',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center'
       // width: "100%",
       // flex: 1
 
@@ -56,7 +56,7 @@ const styles = (props = null) =>
       backgroundColor: props !== null ? props.themeBackground : '#fff',
       paddingHorizontal: scale(16),
       paddingTop: scale(8),
-      paddingBottom: scale(30),
+      paddingBottom: scale(30)
       // borderTopWidth: 1,
       // borderTopColor: props !== null ? props.gray200 : '#E5E7EB',
       // shadowColor: '#000',
@@ -103,6 +103,6 @@ const styles = (props = null) =>
       paddingVertical: scale(32),
       alignItems: 'center'
     }
-  });
+  })
 
-export default styles;
+export default styles

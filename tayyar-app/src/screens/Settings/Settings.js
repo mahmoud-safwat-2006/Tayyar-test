@@ -1,4 +1,4 @@
-import React, { useState, useContext, useEffect, useRef } from 'react'
+import React, { useState, useContext, useEffect, useCallback } from 'react'
 import {
   AppState,
   View,
@@ -6,17 +6,17 @@ import {
   Platform,
   Linking,
   StatusBar,
-  ActivityIndicator,
+  ActivityIndicator
 } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as Notifications from 'expo-notifications'
 import Modal from 'react-native-modal'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { profile } from '../../apollo/queries'
+import { profile as profileQuery } from '../../apollo/queries'
 
 import {
   pushToken,
-  updateNotificationStatus,
+  updateNotificationStatus
 } from '../../apollo/mutations'
 
 import gql from 'graphql-tag'
@@ -29,7 +29,7 @@ import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../utils/themeColors'
 import UserContext from '../../context/User'
 import { FlashMessage } from '../../ui/FlashMessage/FlashMessage'
-import * as Constants from 'expo-constants'
+import Constants from 'expo-constants'
 import TextDefault from '../../components/Text/TextDefault/TextDefault'
 import { alignment } from '../../utils/alignment'
 import * as Device from 'expo-device'
@@ -43,16 +43,11 @@ import { useTranslation } from 'react-i18next'
 import useNetworkStatus from '../../utils/useNetworkStatus'
 import ErrorView from '../../components/ErrorView/ErrorView'
 
+const LANGUAGE_STORAGE_KEY = 'tayyar-language'
+
 const languageTypes = [
   { value: 'English', code: 'en', index: 0 },
-  { value: 'français', code: 'fr', index: 1 },
-  { value: 'ភាសាខ្មែរ', code: 'km', index: 2 },
-  { value: '中文', code: 'zh', index: 3 },
-  { value: 'Deutsche', code: 'de', index: 4 },
-  { value: 'العربية', code: 'ar', index: 5 },
-  { value: 'עִברִית', code: 'he', index: 6 },
-  { value: 'Қазақша', code: 'kk', index: 7 },
-  { value: 'русский', code: 'ru', index: 8 }
+  { value: 'العربية', code: 'ar', index: 1 }
 ]
 
 const PUSH_TOKEN = gql`
@@ -62,10 +57,10 @@ const UPDATE_NOTIFICATION_TOKEN = gql`
   ${updateNotificationStatus}
 `
 const PROFILE = gql`
-  ${profile}
+  ${profileQuery}
 `
 
-const appVersion = Constants.default.expoConfig.version
+const appVersion = Constants.expoConfig?.version ?? ''
 
 function Settings(props) {
   const Analytics = analytics()
@@ -73,22 +68,24 @@ function Settings(props) {
   const {
     profile,
     loadingProfile,
-    errorProfile,
+    errorProfile
   } = useContext(UserContext)
   const themeContext = useContext(ThemeContext)
-  const currentTheme = theme[themeContext.ThemeValue]
+  const currentTheme = theme[themeContext?.ThemeValue] || theme.Pink
+  const isDarkTheme = themeContext?.ThemeValue === 'Dark'
 
   const { t } = useTranslation()
 
-  const [languageName, languageNameSetter] = useState('English')
-  const [orderNotification, orderNotificationSetter] = useState()
-  const [offerNotification, offerNotificationSetter] = useState()
+  const [languageName, languageNameSetter] = useState(languageTypes[0].value)
+  const [orderNotification, orderNotificationSetter] = useState(false)
+  const [offerNotification, offerNotificationSetter] = useState(false)
   const [modalVisible, modalVisibleSetter] = useState(false)
   const [loadinglang, setLoadingLang] = useState(false)
   const [activeRadio, activeRadioSetter] = useState(languageTypes[0].index)
-  const [darkTheme, setDarkTheme] = useState(themeContext.ThemeValue === 'Dark')
   const [btnText, setBtnText] = useState(null)
-  const [appState, setAppState] = useState(AppState.currentState)
+
+  const { isConnected: connect } = useNetworkStatus()
+
   const [uploadToken] = useMutation(PUSH_TOKEN)
   const [mutate, { loading }] = useMutation(UPDATE_NOTIFICATION_TOKEN, {
     onCompleted,
@@ -96,30 +93,65 @@ function Settings(props) {
     refetchQueries: [{ query: PROFILE }]
   })
 
+  const getPermission = useCallback(async() => {
+    const { status } = await Notifications.getPermissionsAsync()
+    return status
+  }, [])
+
+  const selectLanguage = useCallback(async() => {
+    try {
+      const storedLang = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY)
+      const activeLang = storedLang || i18next.language || 'en'
+      const matched = languageTypes.find((el) => el.code === activeLang) || languageTypes[0]
+      activeRadioSetter(matched.index)
+      languageNameSetter(matched.value)
+    } catch (error) {
+      if (__DEV__) console.warn('[Settings] selectLanguage failed:', error)
+    }
+  }, [])
+
+  const checkPermission = useCallback(async() => {
+    try {
+      const permission = await getPermission()
+      if (permission !== 'granted' || !profile) {
+        offerNotificationSetter(false)
+        orderNotificationSetter(false)
+      } else {
+        offerNotificationSetter(Boolean(profile.isOfferNotification))
+        orderNotificationSetter(Boolean(profile.isOrderNotification))
+      }
+    } catch (error) {
+      if (__DEV__) console.warn('[Settings] checkPermission failed:', error)
+    }
+  }, [getPermission, profile])
+
   useEffect(() => {
     async function Track() {
-      await Analytics.track(Analytics.events.NAVIGATE_TO_SETTINGS)
+      try {
+        await Analytics.track(Analytics.events.NAVIGATE_TO_SETTINGS)
+      } catch (err) {
+        if (__DEV__) console.warn('[Settings] analytics track failed:', err)
+      }
     }
     Track()
-  }, [])
+  }, [Analytics])
+
   useEffect(() => {
     if (Platform.OS === 'android') {
       StatusBar.setBackgroundColor(currentTheme.menuBar)
     }
-    StatusBar.setBarStyle(
-      themeContext.ThemeValue === 'Dark' ? 'light-content' : 'dark-content'
-    )
-  }, [])
+    StatusBar.setBarStyle(isDarkTheme ? 'light-content' : 'dark-content')
+  }, [currentTheme.menuBar, isDarkTheme])
 
   useEffect(() => {
-    props?.navigation.setOptions({
+    props?.navigation?.setOptions({
       headerRight: null,
       headerLeft: () => (
         <HeaderBackButton
           truncatedLabel=''
           backImage={() => (
             <View>
-              <MaterialIcons name="arrow-back" size={25} color={currentTheme.newIconColor} />
+              <MaterialIcons name='arrow-back' size={25} color={currentTheme.newIconColor} />
             </View>
           )}
           onPress={() => {
@@ -147,84 +179,77 @@ function Settings(props) {
     })
     selectLanguage()
     checkPermission()
-  }, [props?.navigation, languageName, themeContext.ThemeValue])
-
-  const _handleAppStateChange = async nextAppState => {
-    if (nextAppState === 'active') {
-      let token = null
-      const permission = await getPermission()
-      if (permission === 'granted') {
-        if (!profile.notificationToken) {
-          token = await Notifications.getExpoPushTokenAsync({  projectId: Constants.expoConfig.extra.eas.projectId})
-          uploadToken({ variables: { token: token.data } })
-        }
-        offerNotificationSetter(profile.isOfferNotification)
-        orderNotificationSetter(profile.isOrderNotification)
-      } else {
-        offerNotificationSetter(false)
-        orderNotificationSetter(false)
-      }
-    }
-    setAppState(nextAppState)
-  }
+  }, [
+    props?.navigation,
+    languageName,
+    themeContext?.ThemeValue,
+    currentTheme.newIconColor,
+    currentTheme.newFontcolor,
+    currentTheme.newheaderBG,
+    t,
+    selectLanguage,
+    checkPermission
+  ])
 
   useEffect(() => {
-    AppState.addEventListener('change', _handleAppStateChange)
-  }, [])
-
-  async function checkPermission() {
-    const permission = await getPermission()
-    if (permission !== 'granted') {
-      offerNotificationSetter(false)
-      orderNotificationSetter(false)
-    } else {
-      offerNotificationSetter(profile.isOfferNotification)
-      orderNotificationSetter(profile.isOrderNotification)
+    const handleAppStateChange = async(nextAppState) => {
+      if (nextAppState !== 'active') return
+      try {
+        const permission = await getPermission()
+        if (permission === 'granted' && profile) {
+          if (!profile.notificationToken && Device.isDevice) {
+            const projectId = Constants.expoConfig?.extra?.eas?.projectId
+            const tokenResponse = await Notifications.getExpoPushTokenAsync(
+              projectId ? { projectId } : undefined
+            )
+            if (tokenResponse?.data) {
+              uploadToken({ variables: { token: tokenResponse.data } })
+            }
+          }
+          offerNotificationSetter(Boolean(profile.isOfferNotification))
+          orderNotificationSetter(Boolean(profile.isOrderNotification))
+        } else {
+          offerNotificationSetter(false)
+          orderNotificationSetter(false)
+        }
+      } catch (err) {
+        if (__DEV__) console.warn('[Settings] AppState refresh failed:', err)
+      }
     }
-  }
 
-  async function getPermission() {
-    const { status } = await Notifications.getPermissionsAsync()
-    return status
-  }
+    const subscription = AppState.addEventListener('change', handleAppStateChange)
+    return () => {
+      subscription?.remove()
+    }
+  }, [getPermission, profile, uploadToken])
+
+  useEffect(() => {
+    if (errorProfile) {
+      FlashMessage({
+        message: t('errorInProfile')
+      })
+    }
+  }, [errorProfile, t])
 
   function toggleTheme() {
-    if (themeContext.ThemeValue === 'Pink') {
+    if (themeContext?.ThemeValue === 'Pink') {
       themeContext.dispatch({ type: 'Dark' })
-    } else themeContext.dispatch({ type: 'Pink' })
-    setDarkTheme(!darkTheme)
-  }
-
-  async function selectLanguage() {
-    const lang = await AsyncStorage.getItem('tayyar-language')
-    if (lang) {
-      const defLang = languageTypes.findIndex((el) => el.code === lang)
-      const langName = languageTypes[defLang].value
-      activeRadioSetter(defLang)
-      languageNameSetter(langName)
+    } else {
+      themeContext?.dispatch?.({ type: 'Pink' })
     }
   }
 
   async function onSelectedLanguage() {
+    if (loadinglang) return
     try {
-      // Display loading indicator
       setLoadingLang(true)
-      const languageInd = activeRadio
-      await AsyncStorage.setItem(
-        'tayyar-language',
-        languageTypes[languageInd].code
-      )
-
-      var lang = await AsyncStorage.getItem('tayyar-language')
-      if (lang) {
-        const defLang = languageTypes.findIndex((el) => el.code === lang)
-        const langName = languageTypes[defLang].value
-        languageNameSetter(langName)
-      }
-      i18next.changeLanguage(lang)
+      const selected = languageTypes.find((el) => el.index === activeRadio) || languageTypes[0]
+      await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, selected.code)
+      languageNameSetter(selected.value)
+      await i18next.changeLanguage(selected.code)
       modalVisibleSetter(false)
     } catch (error) {
-      console.error('Error during language selection:', error)
+      if (__DEV__) console.warn('Error during language selection:', error)
     } finally {
       setLoadingLang(false)
     }
@@ -237,15 +262,16 @@ function Settings(props) {
   }
 
   function onError(error) {
-    try {
-      FlashMessage({
-        message: error.networkError.result.errors[0].message
-      })
-    } catch (err) {}
+    const message =
+      error?.graphQLErrors?.[0]?.message ||
+      error?.networkError?.result?.errors?.[0]?.message ||
+      error?.networkError?.message ||
+      t('somethingWentWrong')
+
+    FlashMessage({ message })
   }
 
-  async function updateNotificationStatus(notificationCheck) {
-    let orderNotify, offerNotify
+  async function updateNotificationPreference(notificationCheck) {
     if (!Device.isDevice) {
       FlashMessage({
         message: t('notificationNotWork')
@@ -253,21 +279,34 @@ function Settings(props) {
       return
     }
 
-    const permission = await getPermission()
-    if (!profile.notificationToken || permission !== 'granted') {
-      Linking.openSettings()
+    if (!profile) {
+      FlashMessage({ message: t('loginRequired') })
+      return
     }
+
+    const permission = await getPermission()
+    if (permission !== 'granted') {
+      await Linking.openSettings()
+      return
+    }
+
+    if (!profile.notificationToken) {
+      await Linking.openSettings()
+    }
+
+    let orderNotify = orderNotification
+    let offerNotify = offerNotification
+
     if (notificationCheck === 'offer') {
-      offerNotificationSetter(!offerNotification)
-      orderNotify = orderNotification
       offerNotify = !offerNotification
+      offerNotificationSetter(offerNotify)
     }
 
     if (notificationCheck === 'order') {
-      orderNotificationSetter(!orderNotification)
       orderNotify = !orderNotification
-      offerNotify = offerNotification
+      orderNotificationSetter(orderNotify)
     }
+
     mutate({
       variables: {
         offerNotification: offerNotify,
@@ -275,18 +314,15 @@ function Settings(props) {
       }
     })
   }
-  if (errorProfile) {
-    FlashMessage({
-      message: t('errorInProfile')
-    })
-  }
-  if (loadingProfile)
+
+  if (loadingProfile) {
     return (
       <Spinner backColor={currentTheme.CustomLoadingBG} spinnerColor={currentTheme.main} />
     )
+  }
 
-    const { isConnected:connect,setIsConnected :setConnect} = useNetworkStatus();
-    if (!connect) return <ErrorView refetchFunctions={[]} />
+  if (connect === false) return <ErrorView refetchFunctions={[]} />
+
   return (
     <SafeAreaView
       edges={['bottom', 'left', 'right']}
@@ -338,7 +374,7 @@ function Settings(props) {
               <CheckboxBtn
                 checked={orderNotification}
                 onPress={() => {
-                  updateNotificationStatus('order')
+                  updateNotificationPreference('order')
                   setBtnText('order')
                 }}
               />
@@ -346,7 +382,7 @@ function Settings(props) {
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => {
-                updateNotificationStatus('order')
+                updateNotificationPreference('order')
                 setBtnText('order')
               }}
             >
@@ -377,7 +413,7 @@ function Settings(props) {
               <CheckboxBtn
                 checked={offerNotification}
                 onPress={() => {
-                  updateNotificationStatus('offer')
+                  updateNotificationPreference('offer')
                   setBtnText('offer')
                 }}
               />
@@ -385,7 +421,7 @@ function Settings(props) {
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => {
-                updateNotificationStatus('offer')
+                updateNotificationPreference('offer')
                 setBtnText('offer')
               }}
             >
@@ -413,9 +449,9 @@ function Settings(props) {
             ]}
           >
             <View>
-              <CheckboxBtn checked={darkTheme} onPress={() => toggleTheme()} />
+              <CheckboxBtn checked={isDarkTheme} onPress={toggleTheme} />
             </View>
-            <TouchableOpacity activeOpacity={0.7} onPress={() => toggleTheme()}>
+            <TouchableOpacity activeOpacity={0.7} onPress={toggleTheme}>
               <View style={styles().notificationChekboxContainer}>
                 <TextDefault
                   numberOfLines={1}
@@ -431,13 +467,12 @@ function Settings(props) {
         </View>
         <View style={styles().versionContainer}>
           <TextDefault textColor={currentTheme.statusSecondColor}>
-            Version: {appVersion}
+            {t('version', { defaultValue: 'Version' })}: {appVersion}
           </TextDefault>
         </View>
       </View>
 
       {/* Modal for language Changes */}
-
       <Modal
         isVisible={modalVisible}
         onBackdropPress={() => modalVisibleSetter(false)}
@@ -453,15 +488,15 @@ function Settings(props) {
             {t('selectLanguage')}
           </TextDefault>
 
-          {languageTypes.map((item, index) => (
+          {languageTypes.map((item) => (
             <TouchableOpacity
               activeOpacity={0.7}
-              key={index}
+              key={item.code}
               onPress={() => activeRadioSetter(item.index)}
               style={[styles(currentTheme).radioContainer]}
             >
               <RadioButton
-                animation={'bounceIn'}
+                animation='bounceIn'
                 size={13}
                 outerColor={currentTheme.iconColorDark}
                 innerColor={currentTheme.main}
@@ -483,6 +518,7 @@ function Settings(props) {
               activeOpacity={0.7}
               style={styles().modalButtons}
               onPress={() => modalVisibleSetter(false)}
+              disabled={loadinglang}
             >
               <TextDefault
                 numberOfLines={1}
@@ -497,7 +533,8 @@ function Settings(props) {
             <TouchableOpacity
               activeOpacity={0.7}
               style={styles().modalButtons}
-              onPress={() => onSelectedLanguage()}
+              onPress={onSelectedLanguage}
+              disabled={loadinglang}
             >
               <TextDefault
                 textColor={currentTheme.main}
@@ -519,4 +556,5 @@ function Settings(props) {
     </SafeAreaView>
   )
 }
+
 export default Settings

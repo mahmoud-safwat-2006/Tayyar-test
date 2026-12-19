@@ -1,4 +1,4 @@
-import React, { useContext, useMemo } from 'react'
+import React from 'react'
 import { View, TouchableOpacity, Pressable } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import TextDefault from '../../../components/Text/TextDefault/TextDefault'
@@ -10,15 +10,15 @@ const PlanCard = ({ plan, isSelected, onSelect, currentTheme, configurations, on
   // Determine period label based on intervalCount and interval
   const getPeriodLabel = () => {
     if (plan.interval === 'month' && plan.intervalCount === 12) {
-      return t('Yearly');
+      return t('Yearly')
     } else if (plan.interval === 'month' && plan.intervalCount === 1) {
-      return t('Monthly');
+      return t('Monthly')
     }
-    return `${plan.intervalCount} ${plan.interval}`;
-  };
+    return `${plan.intervalCount} ${plan.interval}`
+  }
 
-  const periodLabel = getPeriodLabel();
-  
+  const periodLabel = getPeriodLabel()
+
   return (
     <TouchableOpacity style={[styles(currentTheme).planCard, isSelected && styles(currentTheme).planCardSelected]} onPress={onSelect} activeOpacity={0.7}>
       {plan.popular && (
@@ -52,7 +52,7 @@ const PlanCard = ({ plan, isSelected, onSelect, currentTheme, configurations, on
           </TextDefault>
           <TextDefault textColor={isSelected ? currentTheme.colorTextPrimary : currentTheme.colorTextMuted} style={styles(currentTheme).planBilling}>
             {(plan?.amount)?.toFixed(2)}&nbsp;
-             {configurations?.currencySymbol} {t('billed')} <TextDefault bold style={{fontWeight: 'bold'}}>{periodLabel}</TextDefault>
+             {configurations?.currencySymbol} {t('billed')} <TextDefault bold style={{ fontWeight: 'bold' }}>{periodLabel}</TextDefault>
           </TextDefault>
         </View>
 
@@ -67,9 +67,9 @@ const PlanCard = ({ plan, isSelected, onSelect, currentTheme, configurations, on
         </View>
       </View>
       {isActive && (
-        <View style={{alignItems: 'flex-start', width: '100%'}}>
+        <View style={{ alignItems: 'flex-start', width: '100%' }}>
           <Pressable onPress={() => onCancel()} style={styles(currentTheme).cancelButton}>
-            <TextDefault textColor={currentTheme.white} bold>{t("Cancel subscription")}</TextDefault>
+            <TextDefault textColor={currentTheme.white} bold>{t('Cancel subscription')}</TextDefault>
           </Pressable>
           </View>
       )}

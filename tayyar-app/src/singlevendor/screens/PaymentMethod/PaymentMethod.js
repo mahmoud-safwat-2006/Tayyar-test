@@ -1,5 +1,5 @@
 import React, { useContext, useState, useRef } from 'react'
-import { SafeAreaView, View, Text, TouchableOpacity, ScrollView, Switch } from 'react-native'
+import { SafeAreaView, View, TouchableOpacity, ScrollView } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
 import { useTranslation } from 'react-i18next'
 import { Ionicons } from '@expo/vector-icons'
@@ -20,24 +20,24 @@ const PaymentMethod = () => {
   }
 
   // Mock payment methods data
-  const [paymentMethods, setPaymentMethods] = useState([
+  const [paymentMethods] = useState([
     {
       id: 1,
       type: 'visa',
       lastFourDigits: '9432',
-      isDefault: true,
+      isDefault: true
     },
     {
       id: 2,
       type: 'mastercard',
       lastFourDigits: '4891',
-      isDefault: false,
+      isDefault: false
     },
     {
       id: 3,
       type: 'applepay',
       lastFourDigits: '0284',
-      isDefault: false,
+      isDefault: false
     }
   ])
 
@@ -60,7 +60,6 @@ const PaymentMethod = () => {
     console.log('Remove payment method clicked')
     // Add your logic here
   }
-
 
   const renderPaymentIcon = (type) => {
     switch (type) {
@@ -95,8 +94,8 @@ const PaymentMethod = () => {
         currentTheme={currentTheme}
         onBack={() => navigation.goBack()}
       />
-      
-      <ScrollView 
+
+      <ScrollView
         style={styles(currentTheme).scrollView}
         showsVerticalScrollIndicator={false}
       >
@@ -110,8 +109,8 @@ const PaymentMethod = () => {
 
           <View style={styles(currentTheme).paymentMethodsList}>
             {paymentMethods.map((method, index) => (
-              <View 
-                key={method.id} 
+              <View
+                key={method.id}
                 style={[
                   styles(currentTheme).paymentCard,
                   index === paymentMethods.length - 1 && styles(currentTheme).lastCard
@@ -119,7 +118,7 @@ const PaymentMethod = () => {
               >
                 <TouchableOpacity style={styles(currentTheme).cardLeft} onPress={() => navigation.navigate('AddPaymentMethod')}>
                   {renderPaymentIcon(method.type)}
-                  
+
                   <View style={styles(currentTheme).cardInfo}>
                     <View style={styles(currentTheme).cardNumberRow}>
                       <TextDefault bold style={styles(currentTheme).cardNumber}>
@@ -137,12 +136,12 @@ const PaymentMethod = () => {
                 </TouchableOpacity>
 
                 <View style={styles(currentTheme).cardRight}>
-                  
+
                     <TouchableOpacity style={styles(currentTheme).menuButton}>
-                      <Ionicons 
-                        name="ellipsis-vertical" 
-                        size={20} 
-                        color={currentTheme.black} 
+                      <Ionicons
+                        name="ellipsis-vertical"
+                        size={20}
+                        color={currentTheme.black}
                       />
                     </TouchableOpacity>
                 </View>
@@ -153,14 +152,14 @@ const PaymentMethod = () => {
       </ScrollView>
 
       <View style={styles(currentTheme).footer}>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles(currentTheme).addButton}
           activeOpacity={0.7}
           onPress={handleAddPaymentMethod}
         >
-          <Ionicons 
-            name="add" 
-            size={24} 
+          <Ionicons
+            name="add"
+            size={24}
             color={currentTheme.headerMainFontColor}
           />
           <TextDefault bold style={styles(currentTheme).addButtonText}>

@@ -17,7 +17,7 @@ export default function WorkScheduleStack({
   addSlot,
   dropdown,
   setDropdown,
-  isTogglingDay
+  isTogglingDay,
 }: {
   item: WorkSchedule;
   index: number;

@@ -1,5 +1,5 @@
 import React, { useContext } from 'react'
-import Svg, { Path, G, Ellipse, Rect } from 'react-native-svg'
+import Svg, { Path, Rect } from 'react-native-svg'
 import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../../utils/themeColors'
 import { View, StyleSheet } from 'react-native'

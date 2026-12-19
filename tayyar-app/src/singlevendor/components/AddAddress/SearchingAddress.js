@@ -30,7 +30,7 @@ const SearchingAddress = ({
       onPress={() => handlePlaceSelect(item)}
       style={({ pressed }) => [styles.resultRow, { opacity: pressed ? 0.58 : 1 }]}
     >
-      <View style={[styles.resultIcon, { backgroundColor: currentTheme.singleVendorBrandSubtle }]}> 
+      <View style={[styles.resultIcon, { backgroundColor: currentTheme.singleVendorBrandSubtle }]}>
         <Feather name='map-pin' size={17} color={accent} />
       </View>
       <View style={styles.resultCopy}>
@@ -95,7 +95,7 @@ const SearchingAddress = ({
           { borderBottomColor: borderColor, opacity: pressed ? 0.62 : 1 }
         ]}
       >
-        <View style={[styles.mapIcon, { backgroundColor: currentTheme.singleVendorBrandSubtle }]}> 
+        <View style={[styles.mapIcon, { backgroundColor: currentTheme.singleVendorBrandSubtle }]}>
           <Feather name='map' size={20} color={accent} />
         </View>
         <View style={styles.mapCopy}>

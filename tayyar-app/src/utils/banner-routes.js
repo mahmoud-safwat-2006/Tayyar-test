@@ -13,6 +13,6 @@ const BANNER_PARAMETERS = {
     name: 'Menu',
     selectedType: '',
     queryType: 'topBrands'
-  },
+  }
 }
 export { BANNER_PARAMETERS }

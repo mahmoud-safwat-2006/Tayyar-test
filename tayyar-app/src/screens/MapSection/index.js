@@ -8,8 +8,7 @@ import React, {
 import MapView, { Marker } from 'react-native-maps'
 import styles from './styles'
 import { View, FlatList, TouchableOpacity, Platform, Image } from 'react-native'
-import { useNavigation } from '@react-navigation/native'
-import { useRoute } from '@react-navigation/native'
+import { useNavigation, useRoute } from '@react-navigation/native'
 import TextDefault from '../../components/Text/TextDefault/TextDefault'
 import Bicycle from '../../assets/SVG/Bicycle'
 import { AntDesign, FontAwesome5, Ionicons } from '@expo/vector-icons'
@@ -45,7 +44,7 @@ export default function MapSection() {
   const { i18n } = useTranslation()
   const mapRef = useRef()
   const themeContext = useContext(ThemeContext)
-  const currentTheme = {isRTL : i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue]}
+  const currentTheme = { isRTL: i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue] }
   const route = useRoute()
   const navigation = useNavigation()
   const location = route?.params?.location
@@ -82,7 +81,7 @@ export default function MapSection() {
       longitude: parseFloat(rest.location.coordinates[0])
     }
     handleMarkerAnimate(coord)
-}, [visibleMarkerIndex])
+  }, [visibleMarkerIndex])
 
   return (
     <View style={{ flex: 1, backgroundColor: currentTheme.themeBackground }}>
@@ -238,7 +237,7 @@ export default function MapSection() {
           horizontal={true}
           onViewableItemsChanged={onViewableItemsChanged}
           viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
-          inverted={currentTheme?.isRTL ? true : false}
+          inverted={!!currentTheme?.isRTL}
         />
       </View>
       <TouchableOpacity

@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native'
+import { TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native'
 import React, { useContext } from 'react'
 import { AntDesign } from '@expo/vector-icons'
 import { theme } from '../../utils/themeColors'
@@ -18,9 +18,7 @@ const ProductImageOverlay = ({ hasDeal, onAddToCart, product, isAddingToCart, de
         </View>
       )} */}
 
-      {control ? (
-        control
-      ) : (
+      {control || (
         <TouchableOpacity
           style={styles(currentTheme).addButton}
           onPress={

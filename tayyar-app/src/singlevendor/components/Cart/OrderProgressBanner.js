@@ -1,13 +1,13 @@
-import React, { useContext, useState } from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
-import { Feather } from '@expo/vector-icons';
-import { scale } from '../../../utils/scaling';
-import ThemeContext from '../../../ui/ThemeContext/ThemeContext';
-import { theme } from '../../../utils/themeColors';
-import TextDefault from '../../../components/Text/TextDefault/TextDefault';
-import { useTranslation } from 'react-i18next';
-import OrderFeesModal from './OrderFeesModal';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import React, { useContext, useState } from 'react'
+import { View, StyleSheet, TouchableOpacity } from 'react-native'
+import { Feather } from '@expo/vector-icons'
+import { scale } from '../../../utils/scaling'
+import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
+import { theme } from '../../../utils/themeColors'
+import TextDefault from '../../../components/Text/TextDefault/TextDefault'
+import { useTranslation } from 'react-i18next'
+import OrderFeesModal from './OrderFeesModal'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 const OrderProgressBanner = ({
   currentTotal = 0,
@@ -16,82 +16,78 @@ const OrderProgressBanner = ({
   lowOrderFee = 2,
   currencySymbol = '€'
 }) => {
-  const { t, i18n } = useTranslation();
-  const themeContext = useContext(ThemeContext);
+  const { t, i18n } = useTranslation()
+  const themeContext = useContext(ThemeContext)
   const currentTheme = {
     isRTL: i18n.dir() === 'rtl',
     ...theme[themeContext.ThemeValue]
-  };
+  }
 
-  const [showModal, setShowModal] = useState(false);
+  const [showModal, setShowModal] = useState(false)
 
   const insets = useSafeAreaInsets()
   // Determine message and progress state
   const getState = () => {
     // State 1: Below minimum order
     if (currentTotal < minimumOrder) {
-      const progress = (currentTotal / minimumOrder) * 33.33;
+      const progress = (currentTotal / minimumOrder) * 33.33
       return {
         text: t("You can't place order below ") || "You can't place order below ",
         boldText: `${minimumOrder}${currencySymbol}`,
         progress1: Math.min(progress, 33.33),
         progress2: 0,
         progress3: 0
-      };
-    }
-    // State 2: Just reached minimum order
-    else if (currentTotal >= minimumOrder && currentTotal < minimumOrder + 0.5) {
+      }
+    } else if (currentTotal >= minimumOrder && currentTotal < minimumOrder + 0.5) {
+      // State 2: Just reached minimum order
       return {
         text: t("You've reached minimum spend limit") || "You've reached minimum spend limit",
         boldText: null,
         progress1: 33.33,
         progress2: 0,
         progress3: 0
-      };
-    }
-    // State 3: Above minimum but low-order fee applies
-    else if (currentTotal >= minimumOrder && currentTotal < lowOrderFeeThreshold - 2) {
-      const progress = ((currentTotal - minimumOrder) / (lowOrderFeeThreshold - minimumOrder)) * 33.33;
+      }
+    } else if (currentTotal >= minimumOrder && currentTotal < lowOrderFeeThreshold - 2) {
+      // State 3: Above minimum but low-order fee applies
+      const progress = ((currentTotal - minimumOrder) / (lowOrderFeeThreshold - minimumOrder)) * 33.33
       return {
-        text: `A `,
+        text: 'A ',
         boldText: `${lowOrderFee}${currencySymbol}`,
         text2: ` ${t('low-order fee applies') || 'low-order fee applies'}`,
         progress1: 33.33,
         progress2: Math.min(progress, 33.33),
         progress3: 0
-      };
-    }
-    // State 4: Close to avoiding fee
-    else if (currentTotal >= lowOrderFeeThreshold - 2 && currentTotal < lowOrderFeeThreshold) {
-      const remaining = (lowOrderFeeThreshold - currentTotal).toFixed(2);
-      const progress = ((currentTotal - minimumOrder) / (lowOrderFeeThreshold - minimumOrder)) * 33.33;
+      }
+    } else if (currentTotal >= lowOrderFeeThreshold - 2 && currentTotal < lowOrderFeeThreshold) {
+      // State 4: Close to avoiding fee
+      const remaining = (lowOrderFeeThreshold - currentTotal).toFixed(2)
+      const progress = ((currentTotal - minimumOrder) / (lowOrderFeeThreshold - minimumOrder)) * 33.33
       return {
-        text: `Add `,
+        text: 'Add ',
         boldText: `${remaining}${currencySymbol}`,
-        text2: ` more to avoid the `,
+        text2: ' more to avoid the ',
         boldText2: `${lowOrderFee}${currencySymbol}`,
-        text3: ` low-order fee`,
+        text3: ' low-order fee',
         progress1: 33.33,
         progress2: Math.min(progress, 33.33),
         progress3: 0
-      };
-    }
-    // State 5: No fee applied
-    else {
+      }
+    } else {
+      // State 5: No fee applied
       return {
         text: 'No low-order fee applied',
         boldText: null,
         progress1: 33.33,
         progress2: 33.33,
         progress3: 33.33
-      };
+      }
     }
-  };
+  }
 
-  const state = getState();
+  const state = getState()
 
   return (
-    <View style={[styles(currentTheme).container, { paddingTop:  insets.top + 10 }]}>
+    <View style={[styles(currentTheme).container, { paddingTop: insets.top + 10 }]}>
       <View style={styles().content}>
         <View style={styles().textWrapper}>
           <TextDefault
@@ -177,15 +173,15 @@ const OrderProgressBanner = ({
         currencySymbol={currencySymbol}
       />
     </View>
-  );
-};
+  )
+}
 
 const styles = (currentTheme = null) =>
   StyleSheet.create({
     container: {
       backgroundColor: currentTheme ? currentTheme.themeBackground : '#fff',
       paddingHorizontal: scale(16),
-      paddingVertical: scale(12),
+      paddingVertical: scale(12)
       //   borderBottomWidth: 1,
       //   borderBottomColor: currentTheme ? currentTheme.gray200 : '#E5E7EB'
     },
@@ -222,6 +218,6 @@ const styles = (currentTheme = null) =>
       backgroundColor: currentTheme ? currentTheme.singleVendorBrand : '#90E36D',
       borderRadius: scale(2)
     }
-  });
+  })
 
-export default OrderProgressBanner;
+export default OrderProgressBanner

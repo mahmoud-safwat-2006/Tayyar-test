@@ -9,11 +9,15 @@ import { CustomContinueButton } from "@/lib/ui/useable-components";
 import { useMutation } from "@apollo/client";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 
 // Core
 import {
+  Alert,
+  I18nManager,
   Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
   Text,
   TextInput,
   TouchableWithoutFeedback,
@@ -27,7 +31,7 @@ export default function BankManagementMain() {
   const { t } = useTranslation();
   const { userId, dataProfile } = useUserContext();
 
-  // states
+  // States
   const [isError, setIsError] = useState({
     field: "",
     message: "",
@@ -44,112 +48,141 @@ export default function BankManagementMain() {
     UPDATE_BUSINESS_DETAILS,
     {
       onError: (error) => {
+        if (__DEV__) {
+          console.warn("Failed to update bank details:", error);
+        }
         showMessage({
-          message: t("Failed to update bank details"),
+          message:
+            error.graphQLErrors?.[0]?.message ||
+            t("Failed to update bank details"),
           type: "danger",
         });
-        console.log("Failed to update bank details", error);
       },
       onCompleted: () => {
-        setFormData({
-          bankName: "",
-          accountName: "",
-          accountNumber: "",
-          accountCode: "",
-        });
         setIsError({
           field: "",
           message: "",
         });
+        Alert.alert(
+          t("Bank Details Updated"),
+          t("Your bank details have been updated successfully"),
+        );
       },
-      refetchQueries: [{ query: RIDER_PROFILE, variables: { id: userId } }],
+      refetchQueries: userId
+        ? [{ query: RIDER_PROFILE, variables: { id: userId } }]
+        : [],
     },
   );
 
   // Handlers
-  const handleChange = (field: string, value: string) => {
-    setFormData({ ...formData, [field]: value });
+  const handleChange = (field: keyof typeof formData, value: string) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
   };
+
   const handleSubmit = async () => {
+    const bankName = formData.bankName.trim();
+    const accountName = formData.accountName.trim();
+    const accountCode = formData.accountCode.trim();
+    const accountNumberRaw = formData.accountNumber.replace(/\s+/g, "");
+
+    if (!bankName) {
+      const message = t("Bank Name is required");
+      setIsError({ field: "bankName", message });
+      showMessage({ message, type: "danger" });
+      return;
+    }
+
+    if (!accountName) {
+      const message = t("Account Name is required");
+      setIsError({ field: "accountName", message });
+      showMessage({ message, type: "danger" });
+      return;
+    }
+
+    if (!accountCode) {
+      const message = t("Account Code is required");
+      setIsError({ field: "accountCode", message });
+      showMessage({ message, type: "danger" });
+      return;
+    }
+
+    if (!accountNumberRaw || !/^\d+$/.test(accountNumberRaw)) {
+      const message = t("Account Number is required");
+      setIsError({ field: "accountNumber", message });
+      showMessage({ message, type: "danger" });
+      return;
+    }
+
+    const parsedAccountNumber = Number(accountNumberRaw);
+    if (!Number.isFinite(parsedAccountNumber)) {
+      const message = t("Account Number is required");
+      setIsError({ field: "accountNumber", message });
+      showMessage({ message, type: "danger" });
+      return;
+    }
+
+    if (!userId) {
+      showMessage({
+        message: t("Please try again later"),
+        type: "danger",
+      });
+      return;
+    }
+
     try {
-      if (!formData.bankName) {
-        setIsError({
-          field: "bankName",
-          message: t("Bank Name is required"),
-        });
-        return showMessage({
-          message: t("Bank Name is required"),
-          type: "danger",
-        });
-      } else if (!formData.accountName) {
-        setIsError({
-          field: "accountName",
-          message: t("Account Name is required"),
-        });
-        return showMessage({
-          message: t("Account Name is required"),
-          type: "danger",
-        });
-      } else if (!formData.accountNumber) {
-        setIsError({
-          field: "accountNumber",
-          message: t("Account Number is required"),
-        });
-        return showMessage({
-          message: t("Account Number is required"),
-          type: "danger",
-        });
-      } else if (!formData.accountCode) {
-        setIsError({
-          field: "accountCode",
-          message: t("Account Code is required"),
-        });
-        return showMessage({
-          message: t("Account Code is required"),
-          type: "danger",
-        });
-      }
       await mutateBankDetails({
         variables: {
           updateRiderBussinessDetailsId: userId,
           bussinessDetails: {
-            bankName: formData.bankName,
-            accountName: formData.accountName,
-            accountNumber: Number(formData.accountNumber),
-            accountCode: formData.accountCode,
+            bankName,
+            accountName,
+            accountNumber: parsedAccountNumber,
+            accountCode,
           },
         },
       });
-      Alert.alert(
-        t("Bank Details Updated"),
-        t("Your bank details have been updated successfully"),
-      );
     } catch (error) {
-      console.log(error);
+      if (__DEV__) {
+        console.warn("Bank details submit error:", error);
+      }
     }
   };
 
-  // UseEffect
+  // Sync existing profile bank details
   useEffect(() => {
     if (
       !areBankDetailsLoading &&
       dataProfile?.bussinessDetails &&
-      Object.values(dataProfile?.bussinessDetails).length > 0
+      Object.values(dataProfile.bussinessDetails).length > 0
     ) {
       setFormData({
-        bankName: dataProfile?.bussinessDetails.bankName ?? "",
-        accountName: dataProfile?.bussinessDetails.accountName ?? "",
-        accountNumber: String(
-          dataProfile?.bussinessDetails.accountNumber ?? "",
-        ),
-        accountCode: dataProfile?.bussinessDetails.accountCode ?? "",
+        bankName: dataProfile.bussinessDetails.bankName ?? "",
+        accountName: dataProfile.bussinessDetails.accountName ?? "",
+        accountNumber: dataProfile.bussinessDetails.accountNumber
+          ? String(dataProfile.bussinessDetails.accountNumber)
+          : "",
+        accountCode: dataProfile.bussinessDetails.accountCode ?? "",
       });
     }
   }, [dataProfile?.bussinessDetails, areBankDetailsLoading]);
+
+  const inputTextAlign = I18nManager.isRTL ? "right" : "left";
+
   return (
-    <View>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: appTheme.screenBackground }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
       <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-        <View className="flex flex-col justify-between items-center w-full h-[75%] my-6 px-4">
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            flexGrow: 1,
+            paddingHorizontal: 16,
+            paddingVertical: 24,
+            gap: 16,
+          }}
+        >
           <View className="flex flex-col w-full items-start justify-start gap-2">
             <Text
               className="text-lg font-normal"
@@ -158,17 +191,29 @@ export default function BankManagementMain() {
               {t("Bank Name")}
             </Text>
             <TextInput
-              className={`min-w-[100%] rounded-md border ${isError.field === "bankName" ? "border-red-600 border-2" : "border-2 border-gray-300"} p-3 my-2`}
-              style={{ color: appTheme.fontSecondColor }}
+              className="w-full rounded-md border-2 p-3"
+              style={{
+                color: appTheme.fontMainColor,
+                borderColor:
+                  isError.field === "bankName"
+                    ? "#DC2626"
+                    : appTheme.borderLineColor,
+                backgroundColor: appTheme.themeBackground,
+                textAlign: inputTextAlign,
+              }}
               value={formData.bankName}
-              placeholder={t("Swiss Bank")}
+              placeholder={t("National Bank of Egypt")}
               placeholderTextColor={appTheme.fontSecondColor}
               onChangeText={(val) => {
                 setIsError({ field: "", message: "" });
                 handleChange("bankName", val);
               }}
             />
+            {isError.field === "bankName" && (
+              <Text className="text-xs text-red-500">{isError.message}</Text>
+            )}
           </View>
+
           <View className="flex flex-col w-full items-start justify-start gap-2">
             <Text
               className="text-lg font-normal"
@@ -177,36 +222,62 @@ export default function BankManagementMain() {
               {t("Account holder name")}
             </Text>
             <TextInput
-              className={`min-w-[100%] rounded-md border ${isError.field === "accountName" ? "border-red-600 border-2" : "border-2 border-gray-300"} p-3 my-2`}
-              style={{ color: appTheme.fontSecondColor }}
+              className="w-full rounded-md border-2 p-3"
+              style={{
+                color: appTheme.fontMainColor,
+                borderColor:
+                  isError.field === "accountName"
+                    ? "#DC2626"
+                    : appTheme.borderLineColor,
+                backgroundColor: appTheme.themeBackground,
+                textAlign: inputTextAlign,
+              }}
               value={formData.accountName}
+              placeholder={t("Account holder name")}
               placeholderTextColor={appTheme.fontSecondColor}
-              placeholder="Micheal Kim"
               onChangeText={(val) => {
                 setIsError({ field: "", message: "" });
                 handleChange("accountName", val);
               }}
             />
+            {isError.field === "accountName" && (
+              <Text className="text-xs text-red-500">{isError.message}</Text>
+            )}
           </View>
+
           <View className="flex flex-col w-full items-start justify-start gap-2">
             <Text
               className="text-lg font-normal"
               style={{ color: appTheme.fontMainColor }}
             >
-              IBAN / Swift / BSB
+              {t("IBAN / Swift / BSB")}
             </Text>
             <TextInput
-              className={`min-w-[100%] rounded-md border ${isError.field === "accountCode" ? "border-red-600 border-2" : "border-2 border-gray-300"} p-3 my-2`}
-              style={{ color: appTheme.fontSecondColor }}
+              className="w-full rounded-md border-2 p-3"
+              style={{
+                color: appTheme.fontMainColor,
+                borderColor:
+                  isError.field === "accountCode"
+                    ? "#DC2626"
+                    : appTheme.borderLineColor,
+                backgroundColor: appTheme.themeBackground,
+                textAlign: inputTextAlign,
+              }}
+              autoCapitalize="characters"
+              autoCorrect={false}
               value={formData.accountCode}
+              placeholder="EG380002..."
               placeholderTextColor={appTheme.fontSecondColor}
-              placeholder="PK33"
               onChangeText={(val) => {
                 setIsError({ field: "", message: "" });
                 handleChange("accountCode", val);
               }}
             />
+            {isError.field === "accountCode" && (
+              <Text className="text-xs text-red-500">{isError.message}</Text>
+            )}
           </View>
+
           <View className="flex flex-col w-full items-start justify-start gap-2">
             <Text
               className="text-lg font-normal"
@@ -215,25 +286,39 @@ export default function BankManagementMain() {
               {t("Account Number")}
             </Text>
             <TextInput
-              className={`min-w-[100%] rounded-md border ${isError.field === "accountNumber" ? "border-red-600 border-2" : "border-2 border-gray-300"} p-3 my-2`}
-              style={{ color: appTheme.fontSecondColor }}
+              className="w-full rounded-md border-2 p-3"
+              style={{
+                color: appTheme.fontMainColor,
+                borderColor:
+                  isError.field === "accountNumber"
+                    ? "#DC2626"
+                    : appTheme.borderLineColor,
+                backgroundColor: appTheme.themeBackground,
+                textAlign: inputTextAlign,
+              }}
+              keyboardType="number-pad"
               value={formData.accountNumber}
+              placeholder="10001234567890"
               placeholderTextColor={appTheme.fontSecondColor}
-              placeholder="7838246824682346"
               onChangeText={(val) => {
                 setIsError({ field: "", message: "" });
                 handleChange("accountNumber", val);
               }}
             />
+            {isError.field === "accountNumber" && (
+              <Text className="text-xs text-red-500">{isError.message}</Text>
+            )}
           </View>
-          <View>
+
+          <View className="items-center mt-2">
             <CustomContinueButton
               title={areBankDetailsLoading ? t("Please wait") : t("Confirm")}
-              onPress={handleSubmit}
+              onPress={() => void handleSubmit()}
+              disabled={areBankDetailsLoading}
             />
           </View>
-        </View>
+        </ScrollView>
       </TouchableWithoutFeedback>
-    </View>
+    </KeyboardAvoidingView>
   );
 }

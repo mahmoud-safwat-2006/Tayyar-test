@@ -9,7 +9,6 @@ import { theme } from '../../../utils/themeColors'
 import AccountSectionHeader from '../../components/AccountSectionHeader'
 import TextDefault from '../../../components/Text/TextDefault/TextDefault'
 import StarIcon from '../../../assets/SVG/imageComponents/starIcon'
-import { scale, verticalScale } from '../../../utils/scaling'
 import { FlashMessage } from '../../../ui/FlashMessage/FlashMessage'
 import Spinner from '../../../components/Spinner/Spinner'
 import styles from './styles'
@@ -38,8 +37,7 @@ const FeedBack = () => {
 
   const [rating, setRating] = useState(0)
   const [feedbackText, setFeedbackText] = useState('')
-  console.log('rating_data',rating);
-  
+  console.log('rating_data', rating)
 
   const [submitReview, { loading: submittingReview }] = useMutation(REVIEWORDER, {
     onCompleted: (data) => {
@@ -86,7 +84,7 @@ const FeedBack = () => {
       submitFeedback({
         variables: {
           feedbackInput: {
-            rating: rating,
+            rating,
             comments: feedbackText.trim()
           }
         }
@@ -99,7 +97,7 @@ const FeedBack = () => {
         variables: {
           reviewInput: {
             order: orderId,
-            rating: rating,
+            rating,
             description: feedbackText.trim()
           }
         }
@@ -114,9 +112,9 @@ const FeedBack = () => {
 
   return (
     <SafeAreaView style={styles(currentTheme).container}>
-      <AccountSectionHeader 
-        currentTheme={currentTheme} 
-        onBack={() => navigation.goBack()} 
+      <AccountSectionHeader
+        currentTheme={currentTheme}
+        onBack={() => navigation.goBack()}
         headerText={t('Feedback') || 'Feedback'}
       />
       <KeyboardAvoidingView
@@ -129,8 +127,8 @@ const FeedBack = () => {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles(currentTheme).content}>
-            <TextDefault 
-              textColor={currentTheme.fontMainColor} 
+            <TextDefault
+              textColor={currentTheme.fontMainColor}
               style={styles(currentTheme).questionText}
               bolder
             >
@@ -148,8 +146,8 @@ const FeedBack = () => {
               ))}
             </View>
 
-            <TextDefault 
-              textColor={currentTheme.fontSecondColor} 
+            <TextDefault
+              textColor={currentTheme.fontSecondColor}
               style={styles(currentTheme).helperText}
             >
               {isDelivered ? t('Your feedback helps us improve our delivery.') : t('Your feedback helps us serve you better.')}
@@ -169,9 +167,11 @@ const FeedBack = () => {
           </View>
         </ScrollView>
         <View style={styles(currentTheme).buttonContainer}>
-          {isSubmitting ? (
+          {isSubmitting
+            ? (
             <Spinner spinnerColor={'#000000'} />
-          ) : (
+              )
+            : (
             <TouchableOpacity
               style={[
                 styles(currentTheme).submitButton,
@@ -189,7 +189,7 @@ const FeedBack = () => {
                 {t('Submit') }
               </TextDefault>
             </TouchableOpacity>
-          )}
+              )}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

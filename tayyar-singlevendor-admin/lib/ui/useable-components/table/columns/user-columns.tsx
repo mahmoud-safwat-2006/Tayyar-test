@@ -92,9 +92,7 @@ export const USERS_TABLE_COLUMNS = (
       headerName: t('Created At'),
       propertyName: 'createdAt',
       body: (user: IUserResponse) => {
-        const formattedDate = new Date(
-          Number(user.createdAt)
-        ).toLocaleDateString('en-GB');
+        const formattedDate = new Date(/^\d+$/.test(String(user.createdAt)) ? Number(user.createdAt) : String(user.createdAt)).toLocaleDateString('en-GB');
         return <div className="flex items-center gap-2">{formattedDate}</div>;
       },
     },

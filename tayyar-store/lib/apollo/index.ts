@@ -8,27 +8,47 @@ import {
   Operation,
   split,
 } from "@apollo/client";
+import { onError } from "@apollo/client/link/error";
 import { WebSocketLink } from "@apollo/client/link/ws";
 import { getMainDefinition } from "@apollo/client/utilities";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { router } from "expo-router";
+import * as SecureStore from "expo-secure-store";
+import { DefinitionNode, FragmentDefinitionNode } from "graphql";
+import { Platform } from "react-native";
+import { Subscription } from "zen-observable-ts";
 
 import { StoreEnvironment } from "@/environment";
-import * as SecureStore from "expo-secure-store";
-import { onError } from "@apollo/client/link/error";
-import { router } from "expo-router";
-import { DefinitionNode, FragmentDefinitionNode } from "graphql";
-import { Subscription } from "zen-observable-ts";
-import { Platform } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { removeItem } from "../services";
 import PublicAccessTokenService, {
   STORE_PUBLIC_ACCESS_USER_AGENT,
 } from "../services/public-access-token.service";
 
 let isAuthRedirecting = false;
 
+const getRequestLocale = async (): Promise<"en" | "ar"> => {
+  try {
+    const stored =
+      (await AsyncStorage.getItem("lang")) ??
+      (await AsyncStorage.getItem("tayyar-language"));
+    return stored?.toLowerCase().startsWith("ar") ? "ar" : "en";
+  } catch {
+    return "en";
+  }
+};
+
+const decodeBase64Url = (value: string): string => {
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padding = base64.length % 4;
+  return globalThis.atob(padding ? base64 + "=".repeat(4 - padding) : base64);
+};
+
 const isExpiredJwt = (token: string | null): boolean => {
   if (!token) return false;
   try {
-    const payload = JSON.parse(globalThis.atob(token.split(".")[1]));
+    const parts = token.split(".");
+    if (parts.length !== 3 || !parts[1]) return true;
+    const payload = JSON.parse(decodeBase64Url(parts[1])) as { exp?: unknown };
     return (
       typeof payload.exp === "number" &&
       payload.exp * 1000 <= Date.now() + 15000
@@ -54,7 +74,8 @@ async function handleInvalidSession(
   try {
     await Promise.all([
       SecureStore.deleteItemAsync(tokenKey),
-      SecureStore.deleteItemAsync(storeIdKey),
+      SecureStore.deleteItemAsync(storeIdKey).catch(() => undefined),
+      removeItem(storeIdKey).catch(() => undefined),
     ]);
     router.replace("/(un-protected)/login");
   } finally {
@@ -71,16 +92,13 @@ const setupApollo = ({
 }: ApolloSetupOptions) => {
   const { GRAPHQL_URL, WS_GRAPHQL_URL, PUBLIC_ACCESS_REQUIRED } = environment;
 
-  const cache = new InMemoryCache(); // eslint-disable-next-line new-cap
+  const cache = new InMemoryCache();
   const httpLink = createHttpLink({
     uri: GRAPHQL_URL,
   });
 
   // Authenticate the subscription WebSocket the same way HTTP requests are
-  // authenticated. Without connectionParams the socket connects anonymously
-  // and the server rejects `subscribePlaceOrder` (ensureRestaurantAccess),
-  // silently falling back to polling. connectionParams is evaluated on every
-  // (re)connect, so a fresh token is always sent.
+  // authenticated so `subscribePlaceOrder` receives valid credentials.
   const wsLink = new WebSocketLink({
     uri: WS_GRAPHQL_URL,
     options: {
@@ -89,7 +107,7 @@ const setupApollo = ({
       timeout: 30000,
       connectionParams: async () => {
         const token = await SecureStore.getItemAsync(tokenKey);
-        const locale = (await AsyncStorage.getItem("lang")) || "en";
+        const locale = await getRequestLocale();
         if (isExpiredJwt(token)) {
           await handleInvalidSession(tokenKey, storeIdKey);
           return {
@@ -127,7 +145,7 @@ const setupApollo = ({
     const skipPublicAuth =
       operation.getContext().headers?.["x-skip-public-auth"];
     const token = await SecureStore.getItemAsync(tokenKey);
-    const locale = (await AsyncStorage.getItem("lang")) || "en";
+    const locale = await getRequestLocale();
     if (isExpiredJwt(token)) {
       await handleInvalidSession(tokenKey, storeIdKey);
       throw new Error("Session expired");
@@ -154,7 +172,7 @@ const setupApollo = ({
   const requestLink = new ApolloLink(
     (operation, forward) =>
       new Observable((observer) => {
-        let handle: Subscription;
+        let handle: Subscription | undefined;
         Promise.resolve(operation)
           .then((oper) => request(oper))
           .then(() => {
@@ -167,7 +185,7 @@ const setupApollo = ({
           .catch(observer.error.bind(observer));
 
         return () => {
-          if (handle) handle.unsubscribe();
+          handle?.unsubscribe();
         };
       }),
   );
@@ -242,16 +260,6 @@ const setupApollo = ({
     },
   );
 
-  // const terminatingLink = split(({ query }) => {
-  //   const {
-  //     kind,
-  //     operation,
-  //   }: OperationDefinitionNode | FragmentDefinitionNode =
-  //     getMainDefinition(query);
-  //   return kind === "OperationDefinition" && operation === "subscription";
-  // }, wsLink);
-  // Terminating Link
-
   const terminatingLink = split(
     ({ query }) => {
       const definition = getMainDefinition(query) as
@@ -279,12 +287,12 @@ const setupApollo = ({
     disposeModeClient: () => {
       const subscriptionClient = (
         wsLink as unknown as {
-          subscriptionClient: {
+          subscriptionClient?: {
             close: (isForced?: boolean, closedByUser?: boolean) => void;
           };
         }
       ).subscriptionClient;
-      subscriptionClient.close(true, true);
+      subscriptionClient?.close(true, true);
       client.stop();
     },
   });

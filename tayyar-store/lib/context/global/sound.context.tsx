@@ -13,7 +13,6 @@ import {
   ISoundContext,
   ISoundContextProviderProps,
 } from "@/lib/utils/interfaces";
-// Context/Hooks
 
 // Hook
 import useOrders from "@/lib/hooks/useOrders";
@@ -22,8 +21,7 @@ const SoundContext = createContext<ISoundContext>({} as ISoundContext);
 
 export const SoundProvider = ({ children }: ISoundContextProviderProps) => {
   const soundRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
-  const silencedRef = useRef(false);
-  const silencedOrderIdsRef = useRef("");
+  const silencedOrderIdsRef = useRef<Set<string>>(new Set());
   // Context/Hooks
   const { hasNewOrders, ringedOrderIds } = useOrders();
 
@@ -56,8 +54,8 @@ export const SoundProvider = ({ children }: ISoundContextProviderProps) => {
   }, []);
 
   const silenceRing = useCallback(async () => {
-    silencedRef.current = true;
-    silencedOrderIdsRef.current = ringedOrderIds;
+    const currentIds = ringedOrderIds.split(",").filter(Boolean);
+    silencedOrderIdsRef.current = new Set(currentIds);
     await stopSound();
   }, [ringedOrderIds, stopSound]);
 
@@ -70,40 +68,44 @@ export const SoundProvider = ({ children }: ISoundContextProviderProps) => {
       shouldPlayInBackground: true,
       interruptionMode: "duckOthers",
       playsInSilentMode: true,
-      shouldRouteThroughEarpiece: true,
+      shouldRouteThroughEarpiece: false,
     }).catch(() => {});
 
     return () => {
       soundRef.current = null;
-      player.remove();
+      try {
+        player.remove();
+      } catch {
+        // no-op: player may already be disposed.
+      }
     };
   }, []);
 
   useEffect(() => {
     if (!hasNewOrders) {
-      silencedRef.current = false;
-      silencedOrderIdsRef.current = "";
-      stopSound();
+      silencedOrderIdsRef.current.clear();
+      void stopSound();
       return () => {
-        stopSound();
+        void stopSound();
       };
     }
 
-    if (hasNewOrders) {
-      if (
-        silencedRef.current &&
-        silencedOrderIdsRef.current === ringedOrderIds
-      ) {
-        stopSound();
-      } else {
-        silencedRef.current = false;
-        silencedOrderIdsRef.current = "";
-        playSound();
-      }
+    const currentIds = ringedOrderIds.split(",").filter(Boolean);
+    const allCurrentSilenced =
+      currentIds.length > 0 &&
+      currentIds.every((id) => silencedOrderIdsRef.current.has(id));
+
+    if (allCurrentSilenced) {
+      // Prune resolved order IDs while preserving still-active silenced IDs.
+      silencedOrderIdsRef.current = new Set(currentIds);
+      void stopSound();
+    } else {
+      silencedOrderIdsRef.current.clear();
+      void playSound();
     }
 
     return () => {
-      stopSound();
+      void stopSound();
     };
   }, [hasNewOrders, playSound, ringedOrderIds, stopSound]);
 

@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Text, View } from "react-native";
+import { I18nManager, StyleSheet, Text, View } from "react-native";
 import { useTranslation } from "react-i18next";
 
 import { useApptheme } from "@/lib/context/theme.context";
@@ -12,9 +12,14 @@ export const InstructionCard = ({
   instructions?: string;
   compact?: boolean;
 }) => {
-  const { appTheme } = useApptheme();
-  const { t } = useTranslation();
+  const { appTheme, currentTheme } = useApptheme();
+  const { i18n, t } = useTranslation();
   const content = instructions?.trim();
+  const isRTL = i18n.dir() === "rtl" || i18n.language?.startsWith("ar");
+  const rowDirection =
+    isRTL !== I18nManager.isRTL ? "row-reverse" : ("row" as const);
+  const accentTextColor =
+    currentTheme === "dark" ? appTheme.primary : appTheme.orderComplete;
 
   if (!content) return null;
 
@@ -24,23 +29,24 @@ export const InstructionCard = ({
         alignItems: "flex-start",
         backgroundColor: appTheme.lowOpacityPrimaryColor,
         borderRadius: 12,
-        flexDirection: "row",
+        flexDirection: rowDirection,
         gap: compact ? 8 : 10,
         marginTop: compact ? 8 : 12,
         padding: compact ? 10 : 12,
       }}
     >
       <Ionicons
-        color={appTheme.primary}
+        color={accentTextColor}
         name="document-text-outline"
         size={compact ? 16 : 18}
       />
       <View style={{ flex: 1 }}>
         <Text
           style={{
-            color: appTheme.primary,
+            color: accentTextColor,
             fontSize: compact ? 11 : 12,
             fontWeight: "700",
+            textAlign: isRTL ? "right" : "left",
           }}
         >
           {t("Special Instructions")}
@@ -51,6 +57,7 @@ export const InstructionCard = ({
             fontSize: compact ? 13 : 14,
             lineHeight: compact ? 18 : 20,
             marginTop: 2,
+            textAlign: isRTL ? "right" : "left",
           }}
         >
           {content}
@@ -69,12 +76,19 @@ export const AmountRow = ({
   label: string;
   value: string;
 }) => {
-  const { appTheme } = useApptheme();
+  const { appTheme, currentTheme } = useApptheme();
+  const { i18n } = useTranslation();
+  const isRTL = i18n.dir() === "rtl" || i18n.language?.startsWith("ar");
+  const rowDirection =
+    isRTL !== I18nManager.isRTL ? "row-reverse" : ("row" as const);
+  const accentTextColor =
+    currentTheme === "dark" ? appTheme.primary : appTheme.orderComplete;
 
   return (
     <View
       style={[
         styles.amountRow,
+        { flexDirection: rowDirection },
         emphasized && {
           borderColor: appTheme.borderLineColor,
           borderTopWidth: StyleSheet.hairlineWidth,
@@ -89,6 +103,7 @@ export const AmountRow = ({
           flex: 1,
           fontSize: emphasized ? 17 : 14,
           fontWeight: emphasized ? "700" : "500",
+          textAlign: isRTL ? "right" : "left",
         }}
       >
         {label}
@@ -98,13 +113,12 @@ export const AmountRow = ({
         minimumFontScale={0.75}
         numberOfLines={1}
         style={{
-          color: emphasized ? appTheme.primary : appTheme.fontMainColor,
+          color: emphasized ? accentTextColor : appTheme.fontMainColor,
           flexShrink: 1,
           fontSize: emphasized ? 20 : 14,
           fontVariant: ["tabular-nums"],
           fontWeight: emphasized ? "700" : "600",
-          marginStart: 16,
-          textAlign: "right",
+          textAlign: isRTL ? "left" : "right",
         }}
       >
         {value}
@@ -144,6 +158,7 @@ export const styles = StyleSheet.create({
   amountRow: {
     alignItems: "center",
     flexDirection: "row",
+    gap: 16,
     justifyContent: "space-between",
     minHeight: 30,
   },

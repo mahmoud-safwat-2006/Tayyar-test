@@ -30,9 +30,10 @@ export const getOrCreateNonce = async(scope) => {
 }
 
 export const savePublicToken = async(token, expiry, scope) => {
+  if (!token) return
   await AsyncStorage.multiSet([
-    [scopedKey(STORAGE_KEYS.TOKEN, scope), token],
-    [scopedKey(STORAGE_KEYS.EXPIRY, scope), expiry]
+    [scopedKey(STORAGE_KEYS.TOKEN, scope), String(token)],
+    [scopedKey(STORAGE_KEYS.EXPIRY, scope), expiry != null ? String(expiry) : '']
   ])
 }
 
@@ -52,9 +53,14 @@ export const getTokenExpiry = async(scope) => {
 const EXPIRY_SKEW_MS = 15000
 
 export const isTokenExpired = async(scope) => {
-  const expiry = await getTokenExpiry(scope)
-  if (!expiry) return true
-  return new Date(expiry).getTime() - EXPIRY_SKEW_MS <= Date.now()
+  const [token, expiry] = await Promise.all([
+    getPublicToken(scope),
+    getTokenExpiry(scope)
+  ])
+  if (!token || !expiry) return true
+  const expiryMs = new Date(expiry).getTime()
+  if (!Number.isFinite(expiryMs)) return true
+  return expiryMs - EXPIRY_SKEW_MS <= Date.now()
 }
 
 export const clearPublicToken = async(scope) => {

@@ -53,7 +53,7 @@ export const useForgotPasswordOtp = () => {
 
   const [verifyOTP] = useMutation(VERIFY_OTP)
 
-  const onCodeFilled = async (code) => {
+  const onCodeFilled = async(code) => {
     const { data } = await verifyOTP({
       variables: {
         otp: code,

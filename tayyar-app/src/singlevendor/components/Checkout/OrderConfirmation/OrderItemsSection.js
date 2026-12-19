@@ -8,71 +8,115 @@ import { scale } from '../../../../utils/scaling'
 import TextDefault from '../../../../components/Text/TextDefault/TextDefault'
 import { normalizeSingleVendorMediaUrl } from '../../../../utils/mediaUrl'
 
-const OrderItemRow = ({ item, currencySymbol, currentTheme, isExpanded }) => {
-  const [showDetails, setShowDetails] = useState(false)
-
+const OrderItemRow = ({ item, currencySymbol, currentTheme, isExpanded, t }) => {
   if (!isExpanded) return null
 
+  const unitPrice = Number(item?.variation?.price) || 0
+  const qty = Number(item?.foodQuantity) || 0
+  const lineTotal = (unitPrice * qty).toFixed(2)
+
   return (
-    <TouchableOpacity style={styles(currentTheme).itemRow} onPress={() => setShowDetails(!showDetails)} activeOpacity={0.7}>
-      <Image source={{ uri: normalizeSingleVendorMediaUrl(item.image) }} style={styles().itemImage} />
+    <View style={styles(currentTheme).itemRow}>
+      <Image
+        source={{ uri: normalizeSingleVendorMediaUrl(item?.image) }}
+        style={styles().itemImage}
+      />
       <View style={styles().itemContent}>
-        <TextDefault textColor={currentTheme.fontMainColor} bold isRTL numberOfLines={1}>
-          {item.foodTitle}
-        </TextDefault>
-        {item.description &&
-          <TextDefault textColor={currentTheme.gray500} small bold isRTL 
-        
+        <TextDefault
+          textColor={currentTheme.fontMainColor}
+          bold
+          isRTL
+          numberOfLines={1}
         >
-          {item.description}
-        </TextDefault>}
+          {item?.foodTitle || ''}
+        </TextDefault>
+        {Boolean(item?.description) && (
+          <TextDefault textColor={currentTheme.gray500} small bold isRTL>
+            {item.description}
+          </TextDefault>
+        )}
         <TextDefault textColor={currentTheme.gray500} small bold isRTL>
-          Qty {item.foodQuantity}
+          {t('qty', { defaultValue: currentTheme.isRTL ? 'الكمية' : 'Qty' })}{' '}
+          {item?.foodQuantity ?? 1}
         </TextDefault>
       </View>
       <View style={styles().itemRight}>
         <TextDefault textColor={currentTheme.fontMainColor} isRTL>
-          {currencySymbol} {(item?.variation?.price * item?.foodQuantity).toFixed(2)}
+          {currencySymbol} {lineTotal}
         </TextDefault>
-        {/* <Feather name={showDetails ? 'chevron-up' : 'chevron-down'} size={16} color={currentTheme.gray400} /> */}
       </View>
-    </TouchableOpacity>
+    </View>
   )
 }
 
-const OrderItemsSection = ({ items = [], currencySymbol = '€', initialExpanded = false }) => {
+const OrderItemsSection = ({
+  items = [],
+  currencySymbol,
+  initialExpanded = false
+}) => {
   const { t, i18n } = useTranslation()
   const themeContext = useContext(ThemeContext)
+  const isRTL = i18n.dir() === 'rtl'
   const currentTheme = {
-    isRTL: i18n.dir() === 'rtl',
-    ...theme[themeContext.ThemeValue]
+    isRTL,
+    ...theme[themeContext?.ThemeValue]
   }
+  const resolvedCurrency = currencySymbol || (isRTL ? 'ج.م' : 'EGP')
 
   const [expanded, setExpanded] = useState(initialExpanded)
-  const totalItems = items.length
-  const displayImages = items.slice(0, 3)
+  const safeItems = Array.isArray(items) ? items : []
+  const totalItems = safeItems.length
+  const displayImages = safeItems.slice(0, 3)
   const remainingCount = totalItems - displayImages.length
 
   const getItemsSummary = () => {
-    const names = items.map((item) => item.foodTitle).join(' + ')
-    return names.length > 30 ? names.substring(0, 30) + '...' : names
+    const names = safeItems.map((item) => item?.foodTitle || '').join(' + ')
+    return names.length > 30 ? `${names.substring(0, 30)}...` : names
   }
 
   return (
     <View style={styles(currentTheme).container}>
-      <TextDefault textColor={currentTheme.fontMainColor} H5 bolder isRTL style={styles().sectionTitle}>
-        {t('Order items') || 'Order items'}
+      <TextDefault
+        textColor={currentTheme.fontMainColor}
+        H5
+        bolder
+        isRTL
+        style={styles().sectionTitle}
+      >
+        {t('Order items', {
+          defaultValue: isRTL ? 'أصناف الطلب' : 'Order items'
+        })}
       </TextDefault>
 
-      {/* Collapsed View - Image Stack */}
-      {items.length == 1 ? null : (
-        <TouchableOpacity style={styles().collapsedRow} onPress={() => setExpanded(!expanded)} activeOpacity={0.7}>
-          <View style={styles().imageStack}>
+      {safeItems.length === 1
+        ? null
+        : (
+        <TouchableOpacity
+          style={styles(currentTheme).collapsedRow}
+          onPress={() => setExpanded(!expanded)}
+          activeOpacity={0.7}
+        >
+          <View style={styles(currentTheme).imageStack}>
             {displayImages.map((item, index) => (
-              <Image key={index} source={{ uri: normalizeSingleVendorMediaUrl(item.image) }} style={[styles().stackedImage, { marginLeft: index > 0 ? -scale(12) : 0, zIndex: displayImages.length - index }]} />
+              <Image
+                key={index}
+                source={{ uri: normalizeSingleVendorMediaUrl(item?.image) }}
+                style={[
+                  styles().stackedImage,
+                  {
+                    marginStart: index > 0 ? -scale(12) : 0,
+                    zIndex: displayImages.length - index
+                  }
+                ]}
+              />
             ))}
             {remainingCount > 0 && (
-              <View style={[styles(currentTheme).remainingBadge, { marginLeft: -scale(12) }]}>
+              <View
+                style={[
+                  styles(currentTheme).remainingBadge,
+                  { marginStart: -scale(12) }
+                ]}
+              >
                 <TextDefault textColor={currentTheme.fontMainColor} small bold>
                   +{remainingCount}
                 </TextDefault>
@@ -80,19 +124,40 @@ const OrderItemsSection = ({ items = [], currencySymbol = '€', initialExpanded
             )}
           </View>
           <View style={styles().summaryContent}>
-            <TextDefault textColor={currentTheme.fontMainColor} isRTL numberOfLines={1} style={styles().summaryText} bold>
+            <TextDefault
+              textColor={currentTheme.fontMainColor}
+              isRTL
+              numberOfLines={1}
+              style={styles().summaryText}
+              bold
+            >
               {getItemsSummary()}
             </TextDefault>
           </View>
-          <Feather name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color={currentTheme.fontMainColor} />
+          <Feather
+            name={expanded ? 'chevron-up' : 'chevron-down'}
+            size={20}
+            color={currentTheme.fontMainColor}
+          />
         </TouchableOpacity>
-      )}
+          )}
 
-      {/* Expanded View - Item List */}
-      {(expanded || items.length == 1) && (
-        <View style={[styles().itemsList, { marginTop: items.length == 1 ? 3 : undefined }]}>
-          {items.map((item, index) => (
-            <OrderItemRow key={item.id || index} item={item} currencySymbol={currencySymbol} currentTheme={currentTheme} isExpanded={true} />
+      {(expanded || safeItems.length === 1) && (
+        <View
+          style={[
+            styles().itemsList,
+            { marginTop: safeItems.length === 1 ? 3 : undefined }
+          ]}
+        >
+          {safeItems.map((item, index) => (
+            <OrderItemRow
+              key={item?.id || index}
+              item={item}
+              currencySymbol={resolvedCurrency}
+              currentTheme={currentTheme}
+              isExpanded
+              t={t}
+            />
           ))}
         </View>
       )}
@@ -110,11 +175,11 @@ const styles = (props = null) =>
       marginBottom: scale(12)
     },
     collapsedRow: {
-      flexDirection: 'row',
+      flexDirection: props?.isRTL ? 'row-reverse' : 'row',
       alignItems: 'center'
     },
     imageStack: {
-      flexDirection: 'row',
+      flexDirection: props?.isRTL ? 'row-reverse' : 'row',
       alignItems: 'center'
     },
     stackedImage: {
@@ -135,9 +200,7 @@ const styles = (props = null) =>
       borderColor: props?.colorBorder || '#E5E7EB'
     },
     summaryContent: {
-      // backgroundColor:'red',
       flex: 1,
-      // marginLeft: scale(12),
       justifyContent: 'center',
       alignItems: 'center'
     },
@@ -148,7 +211,7 @@ const styles = (props = null) =>
       marginTop: scale(16)
     },
     itemRow: {
-      flexDirection: 'row',
+      flexDirection: props?.isRTL ? 'row-reverse' : 'row',
       paddingVertical: scale(12),
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: props?.colorBorder || '#E5E7EB'
@@ -160,7 +223,7 @@ const styles = (props = null) =>
     },
     itemContent: {
       flex: 1,
-      marginLeft: scale(12),
+      marginStart: scale(12),
       gap: scale(6)
     },
     itemRight: {

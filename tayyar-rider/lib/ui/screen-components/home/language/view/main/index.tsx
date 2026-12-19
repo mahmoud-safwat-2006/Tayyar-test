@@ -1,57 +1,77 @@
-// Constants
+// Core
+import { useEffect, useState } from "react";
+import { Image, Pressable, ScrollView, Text, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useTranslation } from "react-i18next";
+
+// Constants & Context
 import { useApptheme } from "@/lib/context/global/theme.context";
 import {
   CustomContinueButton,
   CustomRadioButton,
 } from "@/lib/ui/useable-components";
-import { LANGUAGES } from "@/lib/utils/constants";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import i18next, { changeLanguage } from "i18next";
-import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import {
+  DEFAULT_LANGUAGE_CODE,
+  LANGUAGES,
+  SupportedLanguageCode,
+} from "@/lib/utils/constants";
 
-// Core
-import { Image, ScrollView, Text, View } from "react-native";
+const LANGUAGE_STORAGE_KEY = "tayyar-language";
+
+const normalizeLanguage = (lang?: string | null): SupportedLanguageCode =>
+  lang?.toLowerCase().startsWith("ar") ? "ar" : DEFAULT_LANGUAGE_CODE;
 
 export default function LanguageMain() {
-  // States
-  const [isSelected, setIsSelected] = useState(i18next.language);
-  const [isChangingLang, setIsChangingLang] = useState(false);
-
   // Hooks
   const { appTheme } = useApptheme();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+
+  // States
+  const [selectedLanguage, setSelectedLanguage] =
+    useState<SupportedLanguageCode>(() => normalizeLanguage(i18n.language));
+  const [isChangingLang, setIsChangingLang] = useState(false);
+
+  // Load saved preference once on mount
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadCurrentLanguage = async () => {
+      try {
+        const storedLang = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
+        if (isMounted && storedLang) {
+          setSelectedLanguage(normalizeLanguage(storedLang));
+        }
+      } catch (error) {
+        console.warn("Failed to load saved language:", error);
+      }
+    };
+
+    loadCurrentLanguage();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Handlers
-  const handleLanguageSelection = async (selectedLanguage: string) => {
-    setIsSelected(selectedLanguage);
-    await AsyncStorage.setItem("tayyar-language", selectedLanguage);
-  };
-  const handleSetCurrentLanguage = async () => {
-    try {
-      const lng = await AsyncStorage.getItem("tayyar-language");
-      if (lng) {
-        setIsSelected(lng);
-      }
-    } catch (error) {
-      console.log({ error });
-    }
-  };
-  const handleSubmission = async () => {
-    try {
-      setIsChangingLang(true);
-      await AsyncStorage.setItem("tayyar-language", isSelected);
-      changeLanguage(isSelected);
-      setIsChangingLang(false);
-    } catch (e) {
-      console.log(e);
-    }
+  const handleLanguageSelection = (code: SupportedLanguageCode) => {
+    if (isChangingLang) return;
+    setSelectedLanguage(code);
   };
 
-  // UseEffects
-  useEffect(() => {
-    handleSetCurrentLanguage();
-  }, [isSelected]);
+  const handleSubmission = async () => {
+    if (isChangingLang) return;
+
+    try {
+      setIsChangingLang(true);
+      await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, selectedLanguage);
+      await i18n.changeLanguage(selectedLanguage);
+    } catch (error) {
+      console.error("Failed to update language:", error);
+    } finally {
+      setIsChangingLang(false);
+    }
+  };
 
   return (
     <View
@@ -62,33 +82,45 @@ export default function LanguageMain() {
       <ScrollView
         className="w-[90%] flex-1 mt-4"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 20 }} // space before button
+        contentContainerStyle={{ paddingBottom: 20 }}
       >
-        {LANGUAGES.map((lng, index) => (
-          <View
-            key={`lng-${index}`}
-            className="w-full flex flex-row items-center justify-between border-b-2 border-b-gray-300 h-12"
-            style={{ backgroundColor: appTheme.themeBackground }}
-          >
-            <View className="flex flex-row gap-3 items-center justify-center px-3">
-              <View className="overflow-hidden items-center justify-start w-8 h-6">
-                <Image
-                  source={lng.icon}
-                  className="w-8 h-6"
-                  resizeMode="contain"
-                />
-              </View>
-              <Text style={{ color: appTheme.fontMainColor }}>{lng.value}</Text>
-            </View>
+        {LANGUAGES.map((lng) => {
+          const isCurrent = lng.code === selectedLanguage;
 
-            <CustomRadioButton
-              label={lng.code}
-              isSelected={lng.code === isSelected}
-              showLabel={false}
+          return (
+            <Pressable
+              key={lng.code}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: isCurrent }}
               onPress={() => handleLanguageSelection(lng.code)}
-            />
-          </View>
-        ))}
+              className="w-full flex-row items-center justify-between border-b border-gray-300/40 h-14 px-3"
+              style={{ backgroundColor: appTheme.themeBackground }}
+            >
+              <View className="flex-row gap-3 items-center">
+                <View className="overflow-hidden items-center justify-center w-8 h-6">
+                  <Image
+                    source={lng.icon}
+                    className="w-8 h-6"
+                    resizeMode="contain"
+                  />
+                </View>
+                <Text
+                  className="text-base"
+                  style={{ color: appTheme.fontMainColor }}
+                >
+                  {lng.value}
+                </Text>
+              </View>
+
+              <CustomRadioButton
+                label={lng.code}
+                isSelected={isCurrent}
+                showLabel={false}
+                onPress={() => handleLanguageSelection(lng.code)}
+              />
+            </Pressable>
+          );
+        })}
       </ScrollView>
 
       {/* ---------- FIXED BUTTON ---------- */}

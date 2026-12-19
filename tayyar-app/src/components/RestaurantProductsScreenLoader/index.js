@@ -1,7 +1,6 @@
 // Core
 import React from 'react'
-import { View } from 'react-native'
-import { StyleSheet } from 'react-native'
+import { View, StyleSheet } from 'react-native'
 
 // Components
 import ImageHeader from '../Restaurant/ImageHeader'
@@ -9,15 +8,16 @@ import { SkeletonBlock } from '../../ui/designSystem'
 import { scale } from '../../utils/scaling'
 
 const RestaurantProductsScreenLoader = (
-    { styles, currentTheme, iconColor, iconSize, search,
-        iconBackColor, iconRadius, iconTouchWidth,
-        iconTouchHeight, propsData, loading, searchOpen,
-        showSearchResults, searchHandler, searchPopupHandler,
-        translationY, HEADER_MAX_HEIGHT, HEADER_MIN_HEIGHT,
-        TOP_BAR_HEIGHT, data, setSearch
-    }
+  {
+    styles, currentTheme, iconColor, iconSize, search,
+    iconBackColor, iconRadius, iconTouchWidth,
+    iconTouchHeight, propsData, loading, searchOpen,
+    showSearchResults, searchHandler, searchPopupHandler,
+    translationY, HEADER_MAX_HEIGHT, HEADER_MIN_HEIGHT,
+    TOP_BAR_HEIGHT, data, setSearch
+  }
 ) => {
-    return (
+  return (
         <View style={[styles(currentTheme).flex]}>
             <ImageHeader
                 iconColor={iconColor}
@@ -45,11 +45,11 @@ const RestaurantProductsScreenLoader = (
             />
             <View
                 style={[
-                    styles(currentTheme).navbarContainer,
-                    styles(currentTheme).flex,
-                    {
-                        paddingTop: HEADER_MAX_HEIGHT - HEADER_MIN_HEIGHT - TOP_BAR_HEIGHT
-                    }
+                  styles(currentTheme).navbarContainer,
+                  styles(currentTheme).flex,
+                  {
+                    paddingTop: HEADER_MAX_HEIGHT - HEADER_MIN_HEIGHT - TOP_BAR_HEIGHT
+                  }
                 ]}
             >
                 <View style={loaderStyles.tabs}>
@@ -71,7 +71,7 @@ const RestaurantProductsScreenLoader = (
                 </View>
             </View>
         </View>
-    )
+  )
 }
 
 const loaderStyles = StyleSheet.create({

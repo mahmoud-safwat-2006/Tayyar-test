@@ -179,19 +179,21 @@ const CartItem = (props) => {
           ]}
           onPress={props?.removeQuantity}
         >
-          {props?.quantity < 2 ? (
+          {props?.quantity < 2
+            ? (
             <EvilIcons
               name='trash'
               size={scale(25)}
               color={currentTheme.colors.textPrimary}
             />
-          ) : (
+              )
+            : (
             <AntDesign
               name='minus'
               size={scale(18)}
               color={currentTheme.colors.textPrimary}
             />
-          )}
+              )}
         </TouchableOpacity>
 
         <Animated.View

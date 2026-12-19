@@ -138,5 +138,5 @@ export interface IOrder {
   isRinged: boolean;
   isRiderRinged: boolean;
   instructions?: string;
-  discountAmount: number
+  discountAmount: number;
 }

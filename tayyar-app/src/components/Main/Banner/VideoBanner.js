@@ -5,7 +5,10 @@ import { useTranslation } from 'react-i18next'
 import { captureException } from '../../../utils/crashReporter'
 
 class VideoPlaybackBoundary extends React.Component {
-  state = { hasError: false }
+  constructor(props) {
+    super(props)
+    this.state = { hasError: false }
+  }
 
   static getDerivedStateFromError() {
     return { hasError: true }
@@ -31,26 +34,28 @@ function VideoFallback({ message, style }) {
   )
 }
 
-function ActiveVideoBanner({ sourceUri, onPlaybackError, onFirstFrameReady, ...props }) {
+function ActiveVideoBanner({ source, onPlaybackError, onFirstFrameReady, ...props }) {
   const appState = useRef(AppState.currentState)
-  const shouldPlay = !!props?.shouldPlay
+  const shouldPlay = Boolean(props?.shouldPlay)
 
-  const player = useVideoPlayer(sourceUri, (player) => {
-    player.loop = true
-    player.muted = true
+  const player = useVideoPlayer(source, (videoPlayer) => {
+    videoPlayer.loop = true
+    videoPlayer.muted = true
     if (AppState.currentState === 'active' && shouldPlay) {
-      player.play()
+      videoPlayer.play()
     }
   })
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextAppState) => {
-      if (appState.current.match(/active/) && nextAppState === 'background') {
-        player.pause()
-      } else if (nextAppState === 'active' && shouldPlay) {
-        player.play()
-      } else if (nextAppState === 'active') {
-        player.pause()
+      try {
+        if (nextAppState === 'active' && shouldPlay) {
+          player.play()
+        } else {
+          player.pause()
+        }
+      } catch (e) {
+        // Ignore playback calls if native player was released
       }
       appState.current = nextAppState
     })
@@ -59,20 +64,30 @@ function ActiveVideoBanner({ sourceUri, onPlaybackError, onFirstFrameReady, ...p
   }, [player, shouldPlay])
 
   useEffect(() => {
-    if (AppState.currentState !== 'active') return
+    try {
+      if (AppState.currentState !== 'active') {
+        player.pause()
+        return
+      }
 
-    if (shouldPlay) {
-      player.play()
-      return
+      if (shouldPlay) {
+        player.play()
+        return
+      }
+
+      player.pause()
+    } catch (e) {
+      // Ignore playback calls if native player was released
     }
-
-    player.pause()
   }, [player, shouldPlay])
 
   useEffect(() => {
     const subscription = player.addListener('statusChange', (status) => {
-      if (status.error) {
-        const error = status.error instanceof Error ? status.error : new Error(status.error?.message || 'Video playback failed')
+      if (status?.error) {
+        const error =
+          status.error instanceof Error
+            ? status.error
+            : new Error(status.error?.message || 'Video playback failed')
         captureException(error, {
           feature: 'discovery-video-banner'
         })
@@ -87,7 +102,15 @@ function ActiveVideoBanner({ sourceUri, onPlaybackError, onFirstFrameReady, ...p
 
   return (
     <View style={[styles.container, props?.style]}>
-      {props?.posterUri ? <ImageBackground source={{ uri: props.posterUri }} style={styles.video} resizeMode='cover' /> : null}
+      {props?.posterUri
+        ? (
+        <ImageBackground
+          source={{ uri: props.posterUri }}
+          style={styles.video}
+          resizeMode='cover'
+        />
+          )
+        : null}
       <VideoView
         style={[styles.video, !shouldPlay && styles.inactiveVideo]}
         player={player}
@@ -109,19 +132,36 @@ export default function VideoBanner(props) {
   const { t } = useTranslation()
   const [playbackFailed, setPlaybackFailed] = useState(false)
   const [hasFirstFrame, setHasFirstFrame] = useState(false)
-  const sourceUri = typeof props?.source === 'string' ? props.source : props?.source?.uri || ''
-  const fallback = <VideoFallback message={t('videoPlaybackUnavailable')} style={props?.style} />
+  const source =
+    typeof props?.source === 'number'
+      ? props.source
+      : typeof props?.source === 'string'
+        ? props.source
+        : props?.source?.uri || ''
+  const sourceKey = String(source)
+  const fallback = (
+    <VideoFallback
+      message={t('videoPlaybackUnavailable')}
+      style={props?.style}
+    />
+  )
 
   useEffect(() => {
     setPlaybackFailed(false)
     setHasFirstFrame(false)
-  }, [sourceUri])
+  }, [sourceKey])
 
-  if (playbackFailed) return fallback
+  if (!source || playbackFailed) return fallback
 
   return (
-    <VideoPlaybackBoundary key={sourceUri} fallback={fallback}>
-      <ActiveVideoBanner {...props} sourceUri={sourceUri} onPlaybackError={setPlaybackFailed} onFirstFrameReady={() => setHasFirstFrame(true)} posterUri={!hasFirstFrame ? props?.posterUri : null} />
+    <VideoPlaybackBoundary key={sourceKey} fallback={fallback}>
+      <ActiveVideoBanner
+        {...props}
+        source={source}
+        onPlaybackError={setPlaybackFailed}
+        onFirstFrameReady={() => setHasFirstFrame(true)}
+        posterUri={!hasFirstFrame ? props?.posterUri : null}
+      />
     </VideoPlaybackBoundary>
   )
 }

@@ -1,8 +1,8 @@
-import { verticalScale, scale } from '../../../utils/scaling'
 import { Dimensions, StyleSheet } from 'react-native'
-const windowWidth = Dimensions.get('window').width
+import { verticalScale, scale } from '../../../utils/scaling'
 import { alignment } from '../../../utils/alignment'
 
+const windowWidth = Dimensions.get('window').width
 const SCREEN_HEIGHT = Dimensions.get('screen').height
 const MODAL_HEIGHT = Math.floor(SCREEN_HEIGHT / 4)
 
@@ -28,12 +28,10 @@ const styles = (props = null, hasActiveOrders = false) =>
     },
     popularMenuImg: {
       width: '100%',
-      // aspectRatio: 15 / 8
       height: scale(90)
     },
-
     screenBackground: {
-      backgroundColor: props != null ? props?.themeBackground : '#FFF',
+      backgroundColor: props !== null ? props?.themeBackground : '#FFF',
       ...alignment.PBlarge
     },
     mainContentContainer: {
@@ -41,21 +39,20 @@ const styles = (props = null, hasActiveOrders = false) =>
       height: '100%',
       alignSelf: 'center'
     },
-    searchbar:{
-      backgroundColor: props != null ? props?.main : 'black',
+    searchbar: {
+      backgroundColor: props !== null ? props?.main : 'black',
       ...alignment.PBmedium
     },
-
     addressbtn: {
-      backgroundColor: props != null ? props?.color8 : '#f0f0f0',
+      backgroundColor: props !== null ? props?.color8 : '#f0f0f0',
       marginHorizontal: scale(10),
       marginBottom: scale(10),
       borderRadius: scale(10),
       flexDirection: props?.isRTL ? 'row-reverse' : 'row',
       alignItems: 'center',
       padding: scale(5),
-      borderWidth:scale(1),
-      borderColor: props != null ? props?.customBorder : '#FFF'
+      borderWidth: scale(1),
+      borderColor: props !== null ? props?.customBorder : '#FFF'
     },
     addNewAddressbtn: {
       padding: scale(5),
@@ -87,7 +84,7 @@ const styles = (props = null, hasActiveOrders = false) =>
       ...alignment.PTlarge
     },
     modal: {
-      backgroundColor: props != null ? props?.cardBackground : '#181818',
+      backgroundColor: props !== null ? props?.cardBackground : '#181818',
       paddingTop: scale(10),
       borderTopEndRadius: scale(20),
       borderTopStartRadius: scale(20),
@@ -103,24 +100,24 @@ const styles = (props = null, hasActiveOrders = false) =>
     },
     overlay: {
       backgroundColor:
-        props != null ? props?.backgroundColor2 : 'rgba(0, 0, 0, 0.5)'
+        props !== null ? props?.backgroundColor2 : 'rgba(0, 0, 0, 0.5)'
     },
     handle: {
       width: scale(150),
-      backgroundColor: props != null ? props?.backgroundColor : 'transparent'
+      backgroundColor: props !== null ? props?.backgroundColor : 'transparent'
     },
     relative: {
       position: 'relative'
     },
     placeHolderContainer: {
-      backgroundColor: props != null ? props?.cartContainer : '#B8B8B8',
+      backgroundColor: props !== null ? props?.cartContainer : '#B8B8B8',
       borderRadius: scale(3),
       elevation: scale(3),
       marginBottom: scale(12),
       padding: scale(12)
     },
     brandsPlaceHolderContainer: {
-      backgroundColor: props != null ? props?.cartContainer : '#B8B8B8',
+      backgroundColor: props !== null ? props?.cartContainer : '#B8B8B8',
       borderRadius: scale(3),
       paddingHorizontal: scale(20)
     },
@@ -131,15 +128,15 @@ const styles = (props = null, hasActiveOrders = false) =>
       height: scale(80)
     },
     placeHolderFadeColor: {
-      backgroundColor: props != null ? props?.fontSecondColor : '#B8B8B8'
+      backgroundColor: props !== null ? props?.fontSecondColor : '#B8B8B8'
     },
-    emptyViewContainer:{
+    emptyViewContainer: {
       flex: 1,
       justifyContent: 'center',
       alignItems: 'center'
     },
     emptyViewBox: {
-      backgroundColor: props != null ? props?.newBackground : '#f0f0f0',
+      backgroundColor: props !== null ? props?.newBackground : '#f0f0f0',
       borderRadius: scale(10),
       width: '85%',
       height: verticalScale(130),
@@ -148,8 +145,7 @@ const styles = (props = null, hasActiveOrders = false) =>
       padding: scale(15),
       marginTop: scale(30),
       borderColor: props !== null ? props?.gray200 : '#E5E7EB',
-      borderWidth:scale(1),
-      borderRadius:scale(10)
+      borderWidth: scale(1)
     },
     searchList: {
       marginBottom: 70
@@ -172,16 +168,17 @@ const styles = (props = null, hasActiveOrders = false) =>
       textAlignVertical: 'bottom',
       fontSize: scale(14),
       fontWeight: '700',
-      textAlign: 'left'
+      textAlign: props?.isRTL ? 'right' : 'left'
     },
     addressTextContainer: {
       display: 'flex',
       flexDirection: props?.isRTL ? 'row-reverse' : 'row',
       paddingHorizontal: scale(50),
-      width: 'auto',
+      width: 'auto'
     },
     topBrandsMargin: {
       marginBottom: hasActiveOrders ? MODAL_HEIGHT : 0
     }
   })
+
 export default styles

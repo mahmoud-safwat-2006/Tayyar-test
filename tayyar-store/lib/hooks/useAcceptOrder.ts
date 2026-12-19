@@ -1,11 +1,12 @@
 import { useMutation } from "@apollo/client";
-import { GET_ORDERS } from "../apollo/queries/orders";
+import { useTranslation } from "react-i18next";
 import { ACCEPT_ORDER } from "../apollo/mutations/order.mutation";
 import { FlashMessageComponent } from "../ui/useable-components";
-import { IOrder } from "../utils/interfaces/order.interface";
 
 export default function useAcceptOrder() {
+  const { t } = useTranslation();
   const [mutateAccept, { loading, error }] = useMutation(ACCEPT_ORDER);
+
   const acceptOrderFunc = async (_id: string, time: string) => {
     const preparationTime = new Date(
       Date.now() + (parseInt(time, 10) || 0) * 60000,
@@ -24,31 +25,22 @@ export default function useAcceptOrder() {
           },
         },
         update: (cache) => {
-          const data = cache.readQuery<{ restaurantOrders: IOrder[] }>({
-            query: GET_ORDERS,
-          });
-          if (!data?.restaurantOrders) return;
+          const cacheId = cache.identify({ __typename: "Order", _id });
+          if (!cacheId) return;
 
-          cache.writeQuery({
-            query: GET_ORDERS,
-            data: {
-              restaurantOrders: data.restaurantOrders.map((order) =>
-                order._id === _id
-                  ? {
-                      ...order,
-                      orderStatus: "ACCEPTED",
-                      preparationTime,
-                      isRinged: false,
-                    }
-                  : order,
-              ),
+          cache.modify({
+            id: cacheId,
+            fields: {
+              orderStatus: () => "ACCEPTED",
+              preparationTime: () => preparationTime,
+              isRinged: () => false,
             },
           });
         },
       });
-    } catch (error) {
-      FlashMessageComponent({ message: "Failed to accept order" });
-      throw error;
+    } catch (err) {
+      FlashMessageComponent({ message: t("Failed to accept order") });
+      throw err;
     }
   };
 

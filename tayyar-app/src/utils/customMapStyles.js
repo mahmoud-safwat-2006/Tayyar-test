@@ -1,12 +1,12 @@
 import { StyleSheet, Dimensions } from 'react-native'
-const { height, width } = Dimensions.get('window')
 import { scale } from './scaling'
+const { height, width } = Dimensions.get('window')
 
 const styles = (props = null) =>
   StyleSheet.create({
     map: {
-      width: width,
-      height: height
+      width,
+      height
     },
     markerContainer: {
       flex: 1,

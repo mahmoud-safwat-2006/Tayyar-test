@@ -23,7 +23,7 @@ export const timeToMinutes = (time: string | string[]) => {
 };
 export default function transformSchedule(
   schedule: WorkSchedule[] | undefined,
-  _id: string
+  _id: string,
 ) {
   if (!schedule) return { updateTimingsId: null, openingTimes: [] };
 

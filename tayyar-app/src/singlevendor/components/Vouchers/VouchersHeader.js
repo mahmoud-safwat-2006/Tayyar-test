@@ -3,7 +3,6 @@ import { View, TouchableOpacity, StyleSheet } from 'react-native'
 import { useTranslation } from 'react-i18next'
 import { AntDesign } from '@expo/vector-icons'
 import TextDefault from '../../../components/Text/TextDefault/TextDefault'
-import { alignment } from '../../../utils/alignment'
 import { scale, verticalScale } from '../../../utils/scaling'
 
 const VouchersHeader = ({ currentTheme, onBack }) => {

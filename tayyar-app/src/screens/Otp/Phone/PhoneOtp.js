@@ -1,12 +1,5 @@
 import React, { useLayoutEffect } from 'react'
-import {
-  View,
-  TouchableOpacity,
-  StatusBar,
-  Image,
-  KeyboardAvoidingView,
-  ScrollView
-} from 'react-native'
+import { View, TouchableOpacity, StatusBar, ScrollView } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import styles from '../styles'
 import Spinner from '../../../components/Spinner/Spinner'
@@ -16,7 +9,6 @@ import screenOptions from '../screenOptions'
 import OTPInputView from '@twotalltotems/react-native-otp-input'
 import usePhoneOtp from './usePhoneOtp'
 import { useTranslation } from 'react-i18next'
-import { Ionicons } from '@expo/vector-icons'
 import { scale } from '../../../utils/scaling'
 import SignUpSvg from '../../../assets/SVG/imageComponents/SignUpSvg'
 
@@ -152,13 +144,15 @@ function PhoneOtp(props) {
                 </TextDefault>
               </View>
               <View>
-                {loading || updateUserLoading ? (
+                {loading || updateUserLoading
+                  ? (
                   <Spinner
                     backColor={currentTheme.color3}
                     spinnerColor={currentTheme.color3}
                     size='small'
                   />
-                ) : (
+                    )
+                  : (
                   <TouchableOpacity
                     activeOpacity={0.7}
                     style={[
@@ -177,7 +171,7 @@ function PhoneOtp(props) {
                       {t('resendOtpBtn')}
                     </TextDefault>
                   </TouchableOpacity>
-                )}
+                    )}
               </View>
             </View>
           )}

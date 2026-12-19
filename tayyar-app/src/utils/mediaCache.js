@@ -72,7 +72,7 @@ export async function getCachedMediaUri(remoteUrl, type = 'file') {
     return getCachedMediaUri(remoteUrl, type)
   }
 
-  const downloadPromise = (async () => {
+  const downloadPromise = (async() => {
     try {
       const result = await FileSystem.downloadAsync(remoteUrl, localUri)
       if (result.status === 200) {

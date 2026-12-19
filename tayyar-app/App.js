@@ -1,6 +1,6 @@
 import { ApolloProvider } from '@apollo/client'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import 'react-native-get-random-values';
+import 'react-native-get-random-values'
 // import 'expo-dev-client'
 import * as Font from 'expo-font'
 import * as Notifications from 'expo-notifications'
@@ -10,7 +10,7 @@ import { ActivityIndicator, Alert, AppState, BackHandler, InteractionManager, Pl
 import * as NavigationBar from 'expo-navigation-bar'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import FlashMessage from 'react-native-flash-message'
-import 'react-native-gesture-handler'
+import i18next from 'i18next'
 import useEnvVars from './environment'
 import setupApolloClient from './src/apollo/index'
 import { MessageComponent } from './src/components/FlashMessage/MessageComponent'
@@ -60,7 +60,7 @@ import { getGoogleAuthConfigurationErrors } from './src/utils/googleAuthConfig'
 const { getEnvironmentConfig } = require('./environment.config')
 
 Notifications.setNotificationHandler({
-  handleNotification: async (notification) => {
+  handleNotification: async(notification) => {
     return {
       shouldShowAlert: notification?.request?.content?.data?.type !== NOTIFICATION_TYPES.REVIEW_ORDER,
       shouldPlaySound: false,
@@ -103,6 +103,7 @@ function ModeAwareApp() {
       console.warn('[GoogleAuth] Invalid or missing client ID fields:', invalidFields.join(', '))
     }
   }, [EXPO_CLIENT_ID, ANDROID_CLIENT_ID_GOOGLE, IOS_CLIENT_ID_GOOGLE])
+
   const getClientForMode = useCallback((clientMode, config) => {
     const clientKey = `${clientMode}:${config.GRAPHQL_URL}:${config.WS_GRAPHQL_URL}:${config.PUBLIC_ACCESS_REQUIRED}`
     const cachedClient = clientsRef.current.get(clientKey)
@@ -217,31 +218,38 @@ function ModeAwareApp() {
 
   // For Fonts, etc
   useEffect(() => {
-    const loadAppData = async () => {
+    let isMounted = true
+
+    const loadAppData = async() => {
       try {
         const storedTheme = await AsyncStorage.getItem('theme')
-        if (storedTheme === 'Dark' || storedTheme === 'Pink') {
+        if (isMounted && (storedTheme === 'Dark' || storedTheme === 'Pink')) {
           themeSetter({ type: storedTheme })
         }
       } catch (error) {
         console.warn('Unable to restore the saved theme:', error?.message)
       } finally {
-        setIsThemeReady(true)
+        if (isMounted) setIsThemeReady(true)
       }
 
-      await Font.loadAsync({
-        MuseoSans300: require('./src/assets/font/MuseoSans/MuseoSans300.ttf'),
-        MuseoSans500: require('./src/assets/font/MuseoSans/MuseoSans500.ttf'),
-        MuseoSans700: require('./src/assets/font/MuseoSans/MuseoSans700.ttf')
-      })
-      setAppIsReady(true)
+      try {
+        await Font.loadAsync({
+          MuseoSans300: require('./src/assets/font/MuseoSans/MuseoSans300.ttf'),
+          MuseoSans500: require('./src/assets/font/MuseoSans/MuseoSans500.ttf'),
+          MuseoSans700: require('./src/assets/font/MuseoSans/MuseoSans700.ttf')
+        })
+      } catch (error) {
+        console.warn('Unable to load fonts:', error?.message)
+      } finally {
+        if (isMounted) setAppIsReady(true)
+      }
     }
 
     loadAppData()
-    const backHandler = BackHandler.addEventListener('hardwareBackPress', exitAlert);
-
+    const backHandler = BackHandler.addEventListener('hardwareBackPress', exitAlert)
 
     return () => {
+      isMounted = false
       backHandler.remove()
     }
   }, [])
@@ -265,16 +273,17 @@ function ModeAwareApp() {
   }, [])
 
   useEffect(() => {
-    if (!CLARITY_ENABLED || clarityInitialized) return
+    const clarityProjectId = process.env.EXPO_PUBLIC_CLARITY_PROJECT_ID
+    if (!CLARITY_ENABLED || !clarityProjectId || clarityInitialized) return
 
     let isMounted = true
 
-    ;(async () => {
+    ;(async() => {
       try {
         const Clarity = await import('@microsoft/react-native-clarity')
         if (!isMounted) return
 
-        Clarity.initialize('mcdyi6urgs', {
+        Clarity.initialize(clarityProjectId, {
           logLevel: Clarity.LogLevel.None
         })
         setClarityInitialized(true)
@@ -291,28 +300,37 @@ function ModeAwareApp() {
   // For App Update
   useEffect(() => {
     // eslint-disable-next-line no-undef
-    if (__DEV__) return
-    ;(async () => {
-      const { isAvailable } = await Updates.checkForUpdateAsync()
-      if (isAvailable) {
-        try {
+    if (__DEV__ || !Updates.isEnabled) return
+
+    let isMounted = true
+
+    ;(async() => {
+      try {
+        const { isAvailable } = await Updates.checkForUpdateAsync()
+        if (isAvailable && isMounted) {
           setIsUpdating(true)
           const { isNew } = await Updates.fetchUpdateAsync()
           if (isNew) {
             await Updates.reloadAsync()
           }
-        } catch (error) {
-          console.log('error while updating app', JSON.stringify(error))
-        } finally {
+        }
+      } catch (error) {
+        console.warn('Error while updating app:', error?.message ?? error)
+      } finally {
+        if (isMounted) {
           setIsUpdating(false)
         }
       }
     })()
+
+    return () => {
+      isMounted = false
+    }
   }, [])
 
   // For Push Notification
   useEffect(() => {
-    const notifSub  = Notifications.addNotificationReceivedListener((notification) => {
+    const notifSub = Notifications.addNotificationReceivedListener((notification) => {
       if (notification?.request?.content?.data?.type === NOTIFICATION_TYPES.REVIEW_ORDER) {
         const id = notification?.request?.content?.data?._id
         if (id) {
@@ -321,7 +339,7 @@ function ModeAwareApp() {
       }
     })
 
-    const responseSub = Notifications.addNotificationResponseReceivedListener(async (response) => {
+    const responseSub = Notifications.addNotificationResponseReceivedListener(async(response) => {
       const data = response?.notification?.request?.content?.data
       if (data?.type === NOTIFICATION_TYPES.REVIEW_ORDER) {
         const id = data?._id
@@ -336,13 +354,16 @@ function ModeAwareApp() {
         const notificationOrderId = data?._id || data?.orderId
         if (targetMode && targetMode !== mode && notificationOrderId) {
           Alert.alert(
-            'Switch delivery mode?',
-            'This order belongs to your other delivery service.',
+            i18next.t('switchDeliveryModeTitle', { defaultValue: 'Switch delivery mode?' }),
+            i18next.t('switchDeliveryModeMessage', { defaultValue: 'This order belongs to your other delivery service.' }),
             [
-              { text: 'Cancel', style: 'cancel' },
               {
-                text: 'Switch and track',
-                onPress: async () => {
+                text: i18next.t('cancel', { defaultValue: 'Cancel' }),
+                style: 'cancel'
+              },
+              {
+                text: i18next.t('switchAndTrack', { defaultValue: 'Switch and track' }),
+                onPress: async() => {
                   await savePendingOrderNavigation(
                     notificationOrderId,
                     targetMode
@@ -350,8 +371,8 @@ function ModeAwareApp() {
                   const switched = await switchMode(targetMode)
                   if (!switched) {
                     Alert.alert(
-                      'Unable to switch',
-                      'Finish the payment or order request in progress, then try again.'
+                      i18next.t('unableToSwitchTitle', { defaultValue: 'Unable to switch' }),
+                      i18next.t('unableToSwitchMessage', { defaultValue: 'Finish the payment or order request in progress, then try again.' })
                     )
                   }
                 }
@@ -384,9 +405,13 @@ function ModeAwareApp() {
   if (!isModeReady || isUpdating) {
     return (
       <View style={[styles.flex, styles.mainContainer, { backgroundColor: Theme[theme].startColor }]}>
-        <TextDefault textColor={Theme[theme].white} bold>
-          Please wait while app is updating
-        </TextDefault>
+        {isUpdating
+          ? (
+          <TextDefault textColor={Theme[theme].white} bold>
+            {i18next.t('updatingAppMessage', { defaultValue: 'Please wait while app is updating' })}
+          </TextDefault>
+            )
+          : null}
         <ActivityIndicator size='large' color={Theme[theme].white} />
       </View>
     )
@@ -451,13 +476,3 @@ const styles = StyleSheet.create({
     alignItems: 'center'
   }
 })
-// async function schedulePushNotification() {
-//   await Notifications.scheduleNotificationAsync({
-//     content: {
-//       title: "You've got mail! 📬",
-//       body: 'Here is the notification body',
-//       data: { type: NOTIFICATION_TYPES.REVIEW_ORDER, _id: '65e068b2150aab288f2b821f' }
-//     },
-//     trigger: { seconds: 10 }
-//   })
-// }

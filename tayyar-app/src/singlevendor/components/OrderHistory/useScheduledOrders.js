@@ -12,7 +12,7 @@ const EMPTY_ORDERS = []
 const useScheduledOrders = ({
   offset = 0,
   limit = 10,
-  skipQuery = false,
+  skipQuery = false
 } = {}) => {
   const setScheduledOrders = useOrderHistoryStore((state) => state.setScheduledOrders)
 
@@ -21,11 +21,11 @@ const useScheduledOrders = ({
     {
       variables: {
         offset,
-        limit,
+        limit
       },
       skip: skipQuery,
       notifyOnNetworkStatusChange: true,
-      fetchPolicy: 'network-only',
+      fetchPolicy: 'network-only'
     }
   )
 
@@ -55,8 +55,8 @@ const useScheduledOrders = ({
       hasMore,
       nextOffset,
       isEndReached,
-      canShowMore: !isEndReached,
-    },
+      canShowMore: !isEndReached
+    }
   }
 }
 

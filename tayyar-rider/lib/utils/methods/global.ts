@@ -1,34 +1,34 @@
 import {
   ApolloQueryResult,
-  DocumentNode,
   LazyQueryHookOptions,
   OperationVariables,
   QueryResult,
 } from "@apollo/client";
 
 export const retryQuery = async <
-  T extends DocumentNode,
-  V extends OperationVariables | LazyQueryHookOptions,
+  T = unknown,
+  V extends OperationVariables | LazyQueryHookOptions = OperationVariables,
 >(
-  queryFn: () => Promise<QueryResult<T, V> | ApolloQueryResult<T>>, // Function to execute the query
-  retries: number, // Number of retries
-  delayMs: number, // Delay between retries
+  queryFn: () => Promise<QueryResult<T, V> | ApolloQueryResult<T>>,
+  retries: number,
+  delayMs: number
 ): Promise<QueryResult<T, V> | ApolloQueryResult<T>> => {
-  let attempt = 0;
+  const maxRetries =
+    Number.isFinite(retries) && retries > 0 ? Math.floor(retries) : 0;
+  const safeDelayMs = Number.isFinite(delayMs) && delayMs > 0 ? delayMs : 0;
 
-  const retry = async (): Promise<QueryResult<T, V> | ApolloQueryResult<T>> => {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await queryFn(); // Try executing the query
+      return await queryFn();
     } catch (error) {
-      if (attempt < retries) {
-        attempt++;
-        await new Promise((resolve) => setTimeout(resolve, delayMs)); // Wait before retry
-        return retry(); // Retry the query
-      } else {
-        throw error; // Throw error if retries exhausted
+      lastError = error;
+      if (attempt < maxRetries && safeDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, safeDelayMs));
       }
     }
-  };
+  }
 
-  return retry(); // Initial call to retry function
+  throw lastError;
 };

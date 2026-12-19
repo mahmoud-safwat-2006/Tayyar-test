@@ -65,7 +65,10 @@ const loadLocalSchema = (modulePath) => {
   const absoluteModulePath = path.resolve(modulePath);
   const typeDefs = require(absoluteModulePath);
   const serverGraphql = require(
-    path.resolve(path.dirname(absoluteModulePath), "../../node_modules/graphql"),
+    path.resolve(
+      path.dirname(absoluteModulePath),
+      "../../node_modules/graphql",
+    ),
   );
   const serverSchema = serverGraphql.buildASTSchema(typeDefs);
   const introspection = serverGraphql.graphqlSync({
@@ -106,7 +109,7 @@ const main = async () => {
   }
 
   console.log(
-    `Validated ${documents.length} store GraphQL documents against ${process.env.SINGLE_VENDOR_SCHEMA_MODULE ? 'the local single-vendor schema' : graphqlUrl}`,
+    `Validated ${documents.length} store GraphQL documents against ${process.env.SINGLE_VENDOR_SCHEMA_MODULE ? "the local single-vendor schema" : graphqlUrl}`,
   );
 };
 

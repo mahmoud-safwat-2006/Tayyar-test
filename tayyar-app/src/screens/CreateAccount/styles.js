@@ -1,7 +1,6 @@
 import { scale } from '../../utils/scaling'
-import { Dimensions, StyleSheet, Platform } from 'react-native'
-import { alignment } from '../../utils/alignment'
-const { height, width } = Dimensions.get('window')
+import { Dimensions, StyleSheet } from 'react-native'
+const { height } = Dimensions.get('window')
 
 // Responsive scaling based on screen height
 const getResponsiveSize = (baseSize) => {
@@ -81,7 +80,7 @@ const styles = (props = null) =>
 
     safeAreaViewStyles: {
       flex: 1,
-      backgroundColor: props !== null ? props?.themeBackground : '#FFF',
+      backgroundColor: props !== null ? props?.themeBackground : '#FFF'
     }
   })
 

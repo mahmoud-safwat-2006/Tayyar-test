@@ -56,13 +56,12 @@ private enum DeliveryStage: Int, CaseIterable {
 private struct ActivityCopy {
   let language: String
 
-  var isRTL: Bool { language == "ar" || language == "he" }
+  var isRTL: Bool { language == "ar" }
 
   func stage(_ stage: DeliveryStage) -> String {
     let values: [String: [String]] = [
       "en": ["Pending", "Accepted", "Assigned", "Picked", "Delivered"],
       "ar": ["قيد الانتظار", "مقبول", "تم التعيين", "تم الاستلام", "تم التوصيل"],
-      "he": ["בהמתנה", "אושר", "שויך", "נאסף", "נמסר"],
     ]
     return (values[language] ?? values["en"]!)[stage.rawValue]
   }
@@ -70,22 +69,38 @@ private struct ActivityCopy {
   func headline(_ status: String) -> String {
     let key = status.uppercased()
     let values: [String: [String: String]] = [
-      "en": ["PENDING": "Order received", "ACCEPTED": "Preparing your order", "ASSIGNED": "Rider assigned", "PICKED": "Almost here!", "DELIVERED": "Delivered!", "COMPLETED": "Delivered!", "CANCELLED": "Order cancelled", "CANCELLEDBYREST": "Order cancelled"],
-      "ar": ["PENDING": "تم استلام الطلب", "ACCEPTED": "يتم تحضير طلبك", "ASSIGNED": "تم تعيين السائق", "PICKED": "اقتربنا!", "DELIVERED": "تم التوصيل!", "COMPLETED": "تم التوصيل!", "CANCELLED": "تم إلغاء الطلب", "CANCELLEDBYREST": "تم إلغاء الطلب"],
-      "he": ["PENDING": "ההזמנה התקבלה", "ACCEPTED": "מכינים את ההזמנה", "ASSIGNED": "שליח שויך", "PICKED": "כמעט הגענו!", "DELIVERED": "נמסר!", "COMPLETED": "נמסר!", "CANCELLED": "ההזמנה בוטלה", "CANCELLEDBYREST": "ההזמנה בוטלה"],
+      "en": [
+        "PENDING": "Order received",
+        "ACCEPTED": "Preparing your order",
+        "ASSIGNED": "Rider assigned",
+        "PICKED": "Almost here!",
+        "DELIVERED": "Delivered!",
+        "COMPLETED": "Delivered!",
+        "CANCELLED": "Order cancelled",
+        "CANCELLEDBYREST": "Order cancelled",
+      ],
+      "ar": [
+        "PENDING": "تم استلام الطلب",
+        "ACCEPTED": "يتم تحضير طلبك",
+        "ASSIGNED": "تم تعيين السائق",
+        "PICKED": "اقتربنا!",
+        "DELIVERED": "تم التوصيل!",
+        "COMPLETED": "تم التوصيل!",
+        "CANCELLED": "تم إلغاء الطلب",
+        "CANCELLEDBYREST": "تم إلغاء الطلب",
+      ],
     ]
     return values[language]?[key] ?? values["en"]?[key] ?? "Order update"
   }
 
-  var arrivingAt: String { language == "ar" ? "الوصول في" : language == "he" ? "הגעה בשעה" : "Arriving at" }
-  var meet: String { language == "ar" ? "تعرّف على" : language == "he" ? "הכירו את" : "Meet" }
-  var yourRider: String { language == "ar" ? "السائق الخاص بك" : language == "he" ? "השליח שלך" : "Your rider" }
-
+  var arrivingAt: String { language == "ar" ? "الوصول في" : "Arriving at" }
+  var meet: String { language == "ar" ? "تعرّف على" : "Meet" }
+  var yourRider: String { language == "ar" ? "السائق الخاص بك" : "Your rider" }
 }
 
 private extension DeliveryAttributes.ContentState {
   var stage: DeliveryStage { DeliveryStage(status: status) }
-  var copy: ActivityCopy { ActivityCopy(language: ["ar", "he"].contains(language) ? language : "en") }
+  var copy: ActivityCopy { ActivityCopy(language: language == "ar" ? "ar" : "en") }
   var isCancelled: Bool { status.uppercased().contains("CANCEL") }
   var isTerminal: Bool { isCancelled || ["DELIVERED", "COMPLETED"].contains(status.uppercased()) }
   var hasRider: Bool { !riderName.isEmpty && stage.rawValue >= DeliveryStage.assigned.rawValue }
@@ -337,13 +352,18 @@ struct WidgetLiveActivity: Widget {
           }
         }
         DynamicIslandExpandedRegion(.center) {
-          Text(state.copy.headline(state.status)).font(.headline.bold()).foregroundStyle(state.isCancelled ? .red : .white).lineLimit(1)
+          Text(state.copy.headline(state.status))
+            .font(.headline.bold())
+            .foregroundStyle(state.isCancelled ? .red : .white)
+            .lineLimit(1)
         }
         DynamicIslandExpandedRegion(.bottom) {
           VStack(spacing: 8) {
             StageTimeline(state: state, compact: state.hasRider)
             RiderPanel(state: state, orderId: context.attributes.orderId)
-          }.padding(.top, 4)
+          }
+          .environment(\.layoutDirection, state.copy.isRTL ? .rightToLeft : .leftToRight)
+          .padding(.top, 4)
         }
       } compactLeading: {
         Image(systemName: "paperplane.fill").foregroundStyle(state.isCancelled ? .red : tayyarGreen)
@@ -372,7 +392,7 @@ struct WidgetLiveActivityPreviews: PreviewProvider {
   private static func state(
     _ status: String,
     language: String = "en",
-    riderName: String = "Dave",
+    riderName: String = "Ahmed",
     etaMinutes: Int? = 8,
     etaUpdatedOffset: Int64 = 0
   ) -> DeliveryAttributes.ContentState {
@@ -383,7 +403,7 @@ struct WidgetLiveActivityPreviews: PreviewProvider {
       estimatedArrivalEpoch: etaMinutes.map { now + Int64($0 * 60) } ?? 0,
       etaUpdatedAtEpoch: now + etaUpdatedOffset,
       riderName: riderName,
-      riderPhone: "+972500000000",
+      riderPhone: "+201000000000",
       language: language
     )
   }
@@ -407,13 +427,13 @@ struct WidgetLiveActivityPreviews: PreviewProvider {
       attributes.previewContext(state("CANCELLED", etaMinutes: nil), viewKind: .content)
         .previewDisplayName("Cancelled")
       attributes.previewContext(
-        state("PICKED", language: "ar", riderName: "عبد الرحمن محمد الطويل"),
+        state("PICKED", language: "ar", riderName: "أحمد محمد"),
         viewKind: .dynamicIsland(.expanded)
       ).previewDisplayName("Expanded Arabic")
       attributes.previewContext(
-        state("ASSIGNED", language: "he", etaMinutes: nil),
+        state("ASSIGNED", language: "ar", etaMinutes: nil),
         viewKind: .dynamicIsland(.compact)
-      ).previewDisplayName("Compact Hebrew")
+      ).previewDisplayName("Compact Arabic")
       attributes.previewContext(
         state("CANCELLED", etaMinutes: nil),
         viewKind: .dynamicIsland(.minimal)

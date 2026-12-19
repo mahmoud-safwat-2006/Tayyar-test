@@ -27,7 +27,7 @@ const useRegister = () => {
   const [phone, setPhone] = useState('')
   const [phoneError, setPhoneError] = useState(null)
   const configuration = useContext(ConfigurationContext)
-  const { name } = route?.params || {}
+  const { name, screen, prevScreen } = route?.params || {}
 
   const {
     country,
@@ -37,10 +37,13 @@ const useRegister = () => {
     isLoading: isCountryLoading
   } = useCountryFromIP()
 
-  const onCountrySelect = country => {
-    setCountryCode(country.cca2)
-    setCountry(country)
+  const onCountrySelect = (selectedCountry) => {
+    if (!selectedCountry) return
+    setCountryCode(selectedCountry.cca2)
+    setCountry(selectedCountry)
+    setPhoneError(null)
   }
+
   const { token } = useContext(AuthContext)
   const {
     profile,
@@ -50,7 +53,7 @@ const useRegister = () => {
   const themeContext = useContext(ThemeContext)
   const currentTheme = {
     isRTL: i18n.dir() === 'rtl',
-    ...theme[themeContext.ThemeValue]
+    ...(theme[themeContext?.ThemeValue] || theme.Pink)
   }
 
   const [mutate, { loading }] = useMutation(UPDATEUSER, {
@@ -58,25 +61,39 @@ const useRegister = () => {
     onError
   })
 
-  function validateCredentials() {
-    let result = true
+  function getActiveRegion() {
+    return country?.cca2 || countryCode || 'EG'
+  }
 
-    if (!phone) {
+  function validateCredentials() {
+    const trimmedPhone = phone?.trim?.() || ''
+    const region = getActiveRegion()
+    setPhoneError(null)
+
+    if (!trimmedPhone) {
       setPhoneError(t('mobileErr1'))
-      result = false
-    } else if (!isValidPhoneNumber(phone, country?.cca2)) {
-      const example = getPhoneExample(country?.cca2)
-      setPhoneError(example ? t('mobileErrFormat', { example }) : t('mobileErr2'))
-      result = false
+      return false
     }
-    return result
+
+    if (!isValidPhoneNumber(trimmedPhone, region)) {
+      const example = getPhoneExample(region)
+      setPhoneError(example ? t('mobileErrFormat', { example }) : t('mobileErr2'))
+      return false
+    }
+
+    return true
   }
 
   async function onCompleted() {
-    await refetchProfile()
+    try {
+      await refetchProfile?.()
+    } catch (_error) {
+      // Navigation should still continue even if background profile refresh fails.
+    }
     const profileRoute = getModeProfileTabRoute(mode)
     navigation.navigate(profileRoute.name, profileRoute.params)
   }
+
   function onError(error) {
     const message =
       error?.graphQLErrors?.[0]?.message ||
@@ -87,12 +104,12 @@ const useRegister = () => {
     FlashMessage({ message })
   }
 
-  async function mutateRegister() {
+  async function mutateRegister(formattedPhone) {
     try {
       await mutate({
         variables: {
           name: profile?.name?.trim() || name?.trim() || '',
-          phone: toE164(phone, country?.cca2),
+          phone: formattedPhone,
           phoneIsVerified: true
         }
       })
@@ -111,23 +128,30 @@ const useRegister = () => {
       return
     }
 
-    if (!configuration.twilioEnabled) {
-      mutateRegister()
+    const trimmedPhone = phone?.trim?.() || ''
+    const concatPhone = toE164(trimmedPhone, getActiveRegion())
+    if (!concatPhone) {
+      setPhoneError(t('mobileErr2'))
       return
     }
 
-    const concatPhone = toE164(phone, country?.cca2)
+    if (!configuration?.twilioEnabled) {
+      mutateRegister(concatPhone)
+      return
+    }
+
     navigation.navigate({
       name: 'PhoneOtp',
       merge: true,
       params: {
         name: profile?.name?.trim() || name?.trim() || '',
         phone: concatPhone,
-        screen: route?.params?.screen,
-        prevScreen: route?.params?.prevScreen
+        screen,
+        prevScreen
       }
     })
   }
+
   return {
     phone,
     setPhone,
@@ -137,7 +161,7 @@ const useRegister = () => {
     onCountrySelect,
     themeContext,
     currentTheme,
-    loading: loading || loadingProfile,
+    loading: Boolean(loading || loadingProfile),
     registerAction,
     setPhoneError,
     isCountryLoading

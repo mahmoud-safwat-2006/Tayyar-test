@@ -25,7 +25,10 @@ const styles = (currentTheme, isDisable) =>
       width: scale(36),
       height: scale(36),
       borderRadius: scale(18),
-      backgroundColor: currentTheme?.colorBgTertiary || currentTheme?.cardBackground || '#FFFFFF',
+      backgroundColor:
+        currentTheme?.colorBgTertiary ||
+        currentTheme?.cardBackground ||
+        '#FFFFFF',
       alignItems: 'center',
       justifyContent: 'center',
       shadowColor: '#000',
@@ -67,35 +70,17 @@ const styles = (currentTheme, isDisable) =>
       borderWidth: 2,
       borderColor: currentTheme?.gray200 || '#E0E0E0',
       position: 'relative',
-
-      // Premium shadow with smooth gradient
-      shadowColor: '#000',
-      shadowOffset: {
-        width: 0,
-        height: 3
-      },
-      shadowOpacity: 0.1,
-      shadowRadius: 10,
-      elevation: 5,
-
-      // Add these for iOS to enhance the shadow
       shadowColor: '#000',
       shadowOffset: { width: 0, height: 3 },
       shadowOpacity: 0.1,
       shadowRadius: 10,
-
-      // For Android
       elevation: 5
     },
     planCardSelected: {
       borderColor: currentTheme?.colorTextPrimary || '#397A20',
       backgroundColor: currentTheme?.singleVendorBrandSubtle || '#F3FFEE',
-      // Blue tinted shadow for selected state
       shadowColor: currentTheme?.singleVendorBrandForeground || '#397A20',
-      shadowOffset: {
-        width: 0,
-        height: 4
-      },
+      shadowOffset: { width: 0, height: 4 },
       shadowOpacity: 0.15,
       shadowRadius: 12,
       elevation: 8
@@ -158,12 +143,12 @@ const styles = (currentTheme, isDisable) =>
       paddingBottom: verticalScale(24),
       paddingTop: verticalScale(12),
       backgroundColor: currentTheme?.themeBackground
-      // borderTopWidth: 1,
-      // borderTopColor: currentTheme?.horizontalLine || '#E0E0E0'
     },
     subscribeButton: {
       width: '100%',
-      backgroundColor: isDisable ? currentTheme?.colorBgTertiary : currentTheme?.singleVendorBrand || '#90E36D',
+      backgroundColor: isDisable
+        ? currentTheme?.colorBgTertiary
+        : currentTheme?.singleVendorBrand || '#90E36D',
       borderRadius: scale(8),
       paddingVertical: verticalScale(10),
       alignItems: 'center',

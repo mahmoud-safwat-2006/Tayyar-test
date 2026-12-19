@@ -1,15 +1,21 @@
 import React, { useState, useEffect, useContext, useMemo, useCallback } from 'react'
 import { useApolloClient, useQuery } from '@apollo/client'
 import gql from 'graphql-tag'
-import { v1 as uuidv1 } from 'uuid'
+import { v4 as uuidv4 } from 'uuid'
 import { profile } from '../apollo/queries'
 import { LocationContext } from './Location'
 import AuthContext from './Auth'
+import useEnvVars from '../../environment'
 
 import analytics from '../utils/analytics'
 
 import { useTranslation } from 'react-i18next'
-import { dismissSessionExpiredModal, isLogoutInProgress, setLogoutInProgress, subscribeToSessionInvalidation } from '../utils/session'
+import {
+  dismissSessionExpiredModal,
+  isLogoutInProgress,
+  setLogoutInProgress,
+  subscribeToSessionInvalidation
+} from '../utils/session'
 import { clearPublicToken } from '../utils/publicAccessToken'
 import { deleteToken } from '../utils/secureToken'
 import { useAppMode } from '../mode/AppModeContext'
@@ -20,10 +26,6 @@ import {
   removeModeItem,
   setModeItem
 } from '../mode/storage'
-
-const v1options = {
-  random: [0x10, 0x91, 0x56, 0xbe, 0xc4, 0xfb, 0xc1, 0xea, 0x71, 0xb4, 0xef, 0xe1, 0x67, 0x1c, 0x58, 0x36]
-}
 
 const PROFILE = gql`
   ${profile}
@@ -59,11 +61,21 @@ const SINGLE_VENDOR_PROFILE = gql`
   }
 `
 
+const safeParseJson = (value, fallback) => {
+  if (!value || typeof value !== 'string') return fallback
+  try {
+    return JSON.parse(value)
+  } catch {
+    return fallback
+  }
+}
+
 const UserContext = React.createContext({})
 
 export const UserProvider = (props) => {
   const Analytics = analytics()
   const { mode } = useAppMode()
+  const { GRAPHQL_URL } = useEnvVars()
 
   const { t } = useTranslation()
 
@@ -81,13 +93,16 @@ export const UserProvider = (props) => {
   const [coupon, setCoupon] = useState(null)
 
   const onError = useCallback((error) => {
-    console.log('error context user', error.message)
+    // eslint-disable-next-line no-undef
+    if (__DEV__) {
+      console.warn('error context user:', error?.message ?? error)
+    }
   }, [])
 
   const onCompleted = useCallback(
-    async (data) => {
+    async(data) => {
       if (!data?.profile) return
-      const { _id: userId, name, email, phone } = data?.profile
+      const { _id: userId, name, email, phone } = data.profile
       await Analytics.identify(
         {
           userId,
@@ -98,7 +113,7 @@ export const UserProvider = (props) => {
         userId
       )
       await Analytics.track(Analytics.events.USER_RECONNECTED, {
-        userId: data?.profile?._id
+        userId: data.profile._id
       })
     },
     [Analytics]
@@ -125,15 +140,22 @@ export const UserProvider = (props) => {
 
   useEffect(() => {
     let isSubscribed = true
-    ;(async () => {
-      if (mode === APP_MODES.MULTI) await migrateMultivendorStorage()
+    ;(async() => {
+      try {
+        if (mode === APP_MODES.MULTI) await migrateMultivendorStorage()
 
-      const restaurant = await getModeItem('restaurant', mode)
-      const cart = await getModeItem('cartItems', mode)
-      const savedCoupon = await getModeItem('coupon', mode)
-      isSubscribed && setRestaurant(restaurant || null)
-      isSubscribed && setCart(cart ? JSON.parse(cart) : [])
-      isSubscribed && setCoupon(savedCoupon ? JSON.parse(savedCoupon) : null)
+        const savedRestaurant = await getModeItem('restaurant', mode)
+        const savedCart = await getModeItem('cartItems', mode)
+        const savedCoupon = await getModeItem('coupon', mode)
+        if (!isSubscribed) return
+
+        const parsedCart = safeParseJson(savedCart, [])
+        setRestaurant(savedRestaurant || null)
+        setCart(Array.isArray(parsedCart) ? parsedCart : [])
+        setCoupon(safeParseJson(savedCoupon, null))
+      } catch (error) {
+        console.warn('Unable to restore cart state:', error?.message)
+      }
     })()
     return () => {
       isSubscribed = false
@@ -149,7 +171,7 @@ export const UserProvider = (props) => {
     ) return
 
     const selectedAddress = dataProfile.profile.addresses?.find(
-      address => address?.selected
+      (address) => address?.selected
     )
     const coordinates = selectedAddress?.location?.coordinates
     if (!selectedAddress || !Array.isArray(coordinates)) return
@@ -170,7 +192,7 @@ export const UserProvider = (props) => {
     setLocation
   ])
 
-  const saveCoupon = useCallback(async (couponData) => {
+  const saveCoupon = useCallback(async(couponData) => {
     setCoupon(couponData)
     if (couponData) {
       await setModeItem('coupon', JSON.stringify(couponData), mode)
@@ -179,7 +201,7 @@ export const UserProvider = (props) => {
     }
   }, [mode])
 
-  const clearCart = useCallback(async () => {
+  const clearCart = useCallback(async() => {
     setCart([])
     setRestaurant(null)
     setInstructions('')
@@ -188,7 +210,7 @@ export const UserProvider = (props) => {
     await removeModeItem('restaurant', mode)
   }, [mode, saveCoupon])
 
-  const addQuantity = useCallback(async (key, quantity = 1) => {
+  const addQuantity = useCallback(async(key, quantity = 1) => {
     // Immutable update — never mutate the existing cart item objects (QUAL-009).
     const nextCart = cart.map((c) =>
       c.key === key ? { ...c, quantity: c.quantity + quantity } : c
@@ -197,24 +219,26 @@ export const UserProvider = (props) => {
     await setModeItem('cartItems', JSON.stringify(nextCart), mode)
   }, [cart, mode])
 
-  const deleteItem = useCallback(async (key) => {
-    const cartIndex = cart.findIndex((c) => c.key === key)
-    if (cartIndex > -1) {
-      cart.splice(cartIndex, 1)
-      const items = [...cart.filter((c) => c.quantity > 0)]
-      setCart(items)
-      if (items.length === 0) setRestaurant(null)
-      await setModeItem('cartItems', JSON.stringify(items), mode)
+  const deleteItem = useCallback(async(key) => {
+    const items = cart.filter((c) => c.key !== key && c.quantity > 0)
+    setCart(items)
+    if (items.length === 0) {
+      setRestaurant(null)
+      await removeModeItem('restaurant', mode)
     }
+    await setModeItem('cartItems', JSON.stringify(items), mode)
   }, [cart, mode])
 
-  const removeQuantity = useCallback(async (key) => {
+  const removeQuantity = useCallback(async(key) => {
     // Immutable update — never mutate the existing cart item objects (QUAL-009).
     const items = cart
       .map((c) => (c.key === key ? { ...c, quantity: c.quantity - 1 } : c))
       .filter((c) => c.quantity > 0)
     setCart(items)
-    if (items.length === 0) setRestaurant(null)
+    if (items.length === 0) {
+      setRestaurant(null)
+      await removeModeItem('restaurant', mode)
+    }
     await setModeItem('cartItems', JSON.stringify(items), mode)
   }, [cart, mode])
 
@@ -235,41 +259,45 @@ export const UserProvider = (props) => {
   }, [cart])
 
   const numberOfCartItems = useMemo(() => {
-    return cart
-      .map((c) => c.quantity)
-      .reduce(function (a, b) {
-        return a + b
-      }, 0)
+    return cart.reduce((sum, item) => sum + (Number(item?.quantity) || 0), 0)
   }, [cart])
 
-  const addCartItem = useCallback(async (_id, variation, quantity = 1, addons = [], clearFlag, specialInstructions = '') => {
-    const cartItems = clearFlag ? [] : cart
-    cartItems.push({
-      key: uuidv1(v1options),
-      _id,
-      quantity: quantity,
-      variation: {
-        _id: variation
-      },
-      addons,
-      specialInstructions
-    })
+  const addCartItem = useCallback(async(_id, variation, quantity = 1, addons = [], clearFlag, specialInstructions = '') => {
+    const baseCart = clearFlag ? [] : cart
+    const nextCart = [
+      ...baseCart,
+      {
+        key: uuidv4(),
+        _id,
+        quantity,
+        variation: {
+          _id: variation
+        },
+        addons,
+        specialInstructions
+      }
+    ]
 
-    await setModeItem('cartItems', JSON.stringify([...cartItems]), mode)
-    setCart([...cartItems])
-  }, [cart, mode])
-
-  const updateCart = useCallback(async (nextCart) => {
     setCart(nextCart)
     await setModeItem('cartItems', JSON.stringify(nextCart), mode)
+  }, [cart, mode])
+
+  const updateCart = useCallback(async(nextCart) => {
+    const normalized = Array.isArray(nextCart) ? nextCart : []
+    setCart(normalized)
+    await setModeItem('cartItems', JSON.stringify(normalized), mode)
   }, [mode])
 
-  const setCartRestaurant = useCallback(async (id) => {
+  const setCartRestaurant = useCallback(async(id) => {
     setRestaurant(id)
-    await setModeItem('restaurant', id, mode)
+    if (id) {
+      await setModeItem('restaurant', id, mode)
+    } else {
+      await removeModeItem('restaurant', mode)
+    }
   }, [mode])
 
-  const logout = useCallback(async (options = {}) => {
+  const logout = useCallback(async(options = {}) => {
     const {
       clearStoredToken = true
     } = options
@@ -282,7 +310,9 @@ export const UserProvider = (props) => {
         await deleteToken(mode)
       }
       await clearCart()
-      if (mode === APP_MODES.MULTI) await clearPublicToken()
+      if (mode === APP_MODES.MULTI && GRAPHQL_URL) {
+        await clearPublicToken(GRAPHQL_URL)
+      }
       setToken(null)
       setCoupon(null)
       setCart([])
@@ -301,30 +331,22 @@ export const UserProvider = (props) => {
           id: `${dataProfile.profile.__typename}:${dataProfile.profile._id}`
         })
       }
-      // resetStore refetches every active query. On the single-vendor guest
-      // flow that can turn one unavailable/401 response into an endless loop.
-      // Its cache is mode-isolated, so clearing it is the correct logout action.
       if (mode === APP_MODES.SINGLE) {
         await client.clearStore()
       } else {
         await client.resetStore()
       }
       await dismissSessionExpiredModal()
-
-      // Do NOT navigate here. The root navigator is auth-gated with
-      // key={isLoggedIn ? 'authed' : 'guest'}; clearing the token above flips
-      // that key and remounts the navigator straight to the guest Discovery
-      // screen. Navigating imperatively as well caused a double transition
-      // (Login flash -> Main) and a visible refresh — the logout jank.
     } catch (error) {
-      console.log('error on logout', error)
+      console.warn('Error on logout:', error?.message ?? error)
     } finally {
       setLogoutInProgress(false)
     }
-  }, [clearCart, client, dataProfile?.profile?._id, dataProfile?.profile?.__typename, location, mode, setLocation, setToken, t])
+  }, [GRAPHQL_URL, clearCart, client, dataProfile?.profile?._id, dataProfile?.profile?.__typename, location, mode, setLocation, setToken, t])
 
   useEffect(() => {
-    const unsubscribe = subscribeToSessionInvalidation(() => {
+    const unsubscribe = subscribeToSessionInvalidation((payload) => {
+      if (payload?.mode && payload.mode !== mode) return
       if (isLogoutInProgress()) return
 
       logout({
@@ -334,7 +356,7 @@ export const UserProvider = (props) => {
     })
 
     return unsubscribe
-  }, [logout])
+  }, [logout, mode])
 
   const userContextValue = useMemo(() => ({
     isLoggedIn: !!token,

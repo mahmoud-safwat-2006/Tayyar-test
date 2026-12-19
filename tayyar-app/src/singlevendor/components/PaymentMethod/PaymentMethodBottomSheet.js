@@ -1,117 +1,137 @@
-import React, { useContext } from 'react';
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
-import { Modalize } from 'react-native-modalize';
-import { AntDesign, MaterialIcons } from '@expo/vector-icons';
-import { useTranslation } from 'react-i18next';
-import ThemeContext from '../../../ui/ThemeContext/ThemeContext';
-import { theme } from '../../../utils/themeColors';
-import { scale } from '../../../utils/scaling';
-import TextDefault from '../../../components/Text/TextDefault/TextDefault';
+import React, { useContext } from 'react'
+import { View, TouchableOpacity, StyleSheet } from 'react-native'
+import { Modalize } from 'react-native-modalize'
+import { AntDesign, MaterialIcons } from '@expo/vector-icons'
+import { useTranslation } from 'react-i18next'
+import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
+import { theme } from '../../../utils/themeColors'
+import { scale } from '../../../utils/scaling'
+import TextDefault from '../../../components/Text/TextDefault/TextDefault'
 
-const PaymentMethodBottomSheet = React.forwardRef(({ onSetDefault, onRemove }, ref) => {
-  const { t, i18n } = useTranslation();
-  const themeContext = useContext(ThemeContext);
-  const currentTheme = {
-    isRTL: i18n.dir() === 'rtl',
-    ...theme[themeContext.ThemeValue]
-  };
+const PaymentMethodBottomSheet = React.forwardRef(
+  function PaymentMethodBottomSheet({ onSetDefault, onRemove }, ref) {
+    const { t, i18n } = useTranslation()
+    const themeContext = useContext(ThemeContext)
+    const isRTL = i18n.dir() === 'rtl'
+    const currentTheme = {
+      isRTL,
+      ...theme[themeContext?.ThemeValue]
+    }
 
-  const handleSetDefault = () => {
-    onSetDefault?.();
-    ref?.current?.close();
-  };
+    const handleSetDefault = () => {
+      onSetDefault?.()
+      ref?.current?.close?.()
+    }
 
-  const handleRemove = () => {
-    onRemove?.();
-    ref?.current?.close();
-  };
+    const handleRemove = () => {
+      onRemove?.()
+      ref?.current?.close?.()
+    }
 
-  const handleClose = () => {
-    ref?.current?.close();
-  };
+    const handleClose = () => {
+      ref?.current?.close?.()
+    }
 
-  return (
-    <Modalize
-      ref={ref}
-      adjustToContentHeight
-      handlePosition="inside"
-      modalStyle={styles(currentTheme).modalStyle}
-      handleStyle={styles(currentTheme).handleStyle}
-    >
-      <View style={styles(currentTheme).container}>
-        <View style={styles().header}>
-          <TextDefault
-            textColor={currentTheme.CharcoalBlack}
-            bolder
-            H3
-          >
-            {t('More options') || 'More options'}
-          </TextDefault>
-          <TouchableOpacity
-            onPress={handleClose}
-            style={styles(currentTheme).closeButton}
-            activeOpacity={0.7}
-          >
-            <AntDesign name="close" size={18} color={currentTheme.CharcoalBlack} />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles(currentTheme).optionsContainer}>
-
-          <TouchableOpacity
-            style={styles(currentTheme).optionButton}
-            onPress={handleSetDefault}
-            activeOpacity={0.7}
-          >
-            <AntDesign 
-              name="check" 
-              size={20} 
-              color={currentTheme.fontMainColor} 
-            />
+    return (
+      <Modalize
+        ref={ref}
+        adjustToContentHeight
+        handlePosition='inside'
+        modalStyle={styles(currentTheme).modalStyle}
+        handleStyle={styles(currentTheme).handleStyle}
+      >
+        <View style={styles(currentTheme).container}>
+          <View style={styles().header}>
             <TextDefault
-              textColor={currentTheme.CharcoalBlack}
-              H5
-              style={styles().optionText}
-              bold
+              textColor={currentTheme.fontMainColor || currentTheme.CharcoalBlack}
+              bolder
+              H3
             >
-              {t('Set as default') || 'Set as default'}
+              {t('More options', {
+                defaultValue: isRTL ? 'خيارات إضافية' : 'More options'
+              })}
             </TextDefault>
-          </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleClose}
+              style={styles(currentTheme).closeButton}
+              activeOpacity={0.7}
+            >
+              <AntDesign
+                name='close'
+                size={18}
+                color={currentTheme.fontMainColor || currentTheme.CharcoalBlack}
+              />
+            </TouchableOpacity>
+          </View>
 
-          <TouchableOpacity
-            style={styles(currentTheme).optionButton}
-            onPress={handleRemove}
-            activeOpacity={0.7}
-          >
-            <MaterialIcons 
-              name="delete-outline" 
-              size={20} 
-              color={currentTheme.red600} 
-            />
-            <TextDefault
-              textColor={currentTheme.red600}
-              H5
-              style={styles().optionText}
-              bold
+          <View style={styles(currentTheme).optionsContainer}>
+            <TouchableOpacity
+              style={styles(currentTheme).optionButton}
+              onPress={handleSetDefault}
+              activeOpacity={0.7}
             >
-              {t('Remove payment method') || 'Remove payment method'}
-            </TextDefault>
-          </TouchableOpacity>
+              <AntDesign
+                name='check'
+                size={20}
+                color={currentTheme.fontMainColor}
+              />
+              <TextDefault
+                textColor={
+                  currentTheme.fontMainColor || currentTheme.CharcoalBlack
+                }
+                H5
+                style={styles().optionText}
+                bold
+                isRTL
+              >
+                {t('Set as default', {
+                  defaultValue: isRTL ? 'تعيين كافتراضي' : 'Set as default'
+                })}
+              </TextDefault>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles(currentTheme).optionButton}
+              onPress={handleRemove}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons
+                name='delete-outline'
+                size={20}
+                color={currentTheme.red600}
+              />
+              <TextDefault
+                textColor={currentTheme.red600}
+                H5
+                style={styles().optionText}
+                bold
+                isRTL
+              >
+                {t('Remove payment method', {
+                  defaultValue: isRTL
+                    ? 'إزالة طريقة الدفع'
+                    : 'Remove payment method'
+                })}
+              </TextDefault>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
-    </Modalize>
-  );
-});
+      </Modalize>
+    )
+  }
+)
+
+PaymentMethodBottomSheet.displayName = 'PaymentMethodBottomSheet'
 
 const styles = (props = null) =>
   StyleSheet.create({
     modalStyle: {
-      backgroundColor: props !== null ? props.themeBackground : '#fff',
+      backgroundColor: props !== null ? props?.themeBackground : '#fff',
       borderTopLeftRadius: scale(20),
       borderTopRightRadius: scale(20)
     },
     handleStyle: {
-      backgroundColor: props !== null ? props.fontSecondColor : '#D1D5DB',
+      backgroundColor: props !== null ? props?.fontSecondColor : '#D1D5DB',
       width: scale(60),
       height: scale(5)
     },
@@ -133,7 +153,7 @@ const styles = (props = null) =>
       width: scale(30),
       height: scale(30),
       borderRadius: scale(20),
-      backgroundColor: props !== null ? props.colorBgTertiary : '#F3F4F6',
+      backgroundColor: props !== null ? props?.colorBgTertiary : '#F3F4F6',
       alignItems: 'center',
       justifyContent: 'center'
     },
@@ -141,15 +161,15 @@ const styles = (props = null) =>
       gap: scale(16)
     },
     optionButton: {
-      flexDirection: 'row',
+      flexDirection: props?.isRTL ? 'row-reverse' : 'row',
       alignItems: 'center',
       paddingVertical: scale(12),
       gap: scale(12)
     },
     optionText: {
       fontWeight: '500',
-      marginLeft: scale(8)
+      marginStart: scale(8)
     }
-  });
+  })
 
-export default PaymentMethodBottomSheet;
+export default PaymentMethodBottomSheet

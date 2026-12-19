@@ -44,7 +44,9 @@ export const StoreModeProvider = ({
   children: React.ReactNode;
 }) => {
   const forcedMode = getForcedStoreServerMode();
-  const [mode, setMode] = useState<StoreServerMode>(DEFAULT_STORE_SERVER_MODE);
+  const [mode, setMode] = useState<StoreServerMode>(
+    forcedMode ?? DEFAULT_STORE_SERVER_MODE,
+  );
   const [isModeReady, setIsModeReady] = useState(false);
   const [isSwitchingMode, setIsSwitchingMode] = useState(false);
 
@@ -61,6 +63,8 @@ export const StoreModeProvider = ({
         } else if (mounted && isStoreServerMode(storedMode)) {
           setMode(storedMode);
         }
+      } catch {
+        // Fall back to the initial forced or default mode.
       } finally {
         if (mounted) setIsModeReady(true);
       }
@@ -83,16 +87,18 @@ export const StoreModeProvider = ({
         return false;
       }
 
-      const activeToken = await SecureStore.getItemAsync(
-        getStoreTokenKey(mode),
-      );
-      if (activeToken) return false;
-
       setIsSwitchingMode(true);
       try {
+        const activeToken = await SecureStore.getItemAsync(
+          getStoreTokenKey(mode),
+        );
+        if (activeToken) return false;
+
         await AsyncStorage.setItem(STORE_SERVER_MODE_KEY, nextMode);
         setMode(nextMode);
         return true;
+      } catch {
+        return false;
       } finally {
         setIsSwitchingMode(false);
       }

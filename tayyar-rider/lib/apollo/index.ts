@@ -16,7 +16,6 @@ import {
 } from "@apollo/client/utilities";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
-import { DefinitionNode, FragmentDefinitionNode } from "graphql";
 import { Platform } from "react-native";
 import { SubscriptionClient } from "subscriptions-transport-ws";
 import { Subscription } from "zen-observable-ts";
@@ -44,7 +43,18 @@ export interface ApolloRuntime {
   dispose: () => void;
 }
 
-let isAuthRedirecting = false;
+const LANGUAGE_STORAGE_KEY = "tayyar-language";
+
+const getRequestLocale = async (): Promise<"en" | "ar"> => {
+  try {
+    const stored =
+      (await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY)) ??
+      (await AsyncStorage.getItem("lang"));
+    return stored?.toLowerCase().startsWith("ar") ? "ar" : "en";
+  } catch {
+    return "en";
+  }
+};
 
 function createCache() {
   return new InMemoryCache({
@@ -90,18 +100,22 @@ function createCache() {
             read(_existing: IRestaurantLocation, { variables, readField }) {
               const restaurantLocation: IRestaurantLocation | undefined =
                 readField("location");
+              const firstPoint = restaurantLocation?.coordinates?.[0]?.[0];
+              const restLng = firstPoint?.[0];
+              const restLat = firstPoint?.[1];
+              const userLat = variables?.latitude;
+              const userLng = variables?.longitude;
+
               if (
-                !restaurantLocation?.coordinates[0] ||
-                !restaurantLocation?.coordinates[1]
+                typeof restLng !== "number" ||
+                typeof restLat !== "number" ||
+                typeof userLat !== "number" ||
+                typeof userLng !== "number"
               ) {
-                return;
+                return undefined;
               }
-              return calculateDistance(
-                restaurantLocation.coordinates[0][0][0],
-                restaurantLocation.coordinates[0][0][1],
-                variables?.latitude,
-                variables?.longitude,
-              );
+
+              return calculateDistance(restLng, restLat, userLat, userLng);
             },
           },
         },
@@ -119,9 +133,14 @@ export default function setupApollo({
   const cache = createCache();
   const httpLink = createHttpLink({ uri: GRAPHQL_URL });
 
+  let isDisposed = false;
+  let isAuthRedirecting = false;
+  let authRedirectTimer: ReturnType<typeof setTimeout> | null = null;
+
   const handleInvalidSession = async () => {
-    if (isAuthRedirecting) return;
+    if (isDisposed || isAuthRedirecting) return;
     isAuthRedirecting = true;
+
     try {
       const subscriberCount = publishSessionInvalidation({
         riderIdKey,
@@ -131,16 +150,21 @@ export default function setupApollo({
       // Queries normally run inside AuthProvider, whose subscriber performs a
       // full logout. Keep this fallback for startup/runtime edge cases where an
       // authenticated request fails before that provider has mounted.
-      if (subscriberCount === 0) {
+      if (subscriberCount === 0 && !isDisposed) {
         await Promise.all([
           removeSecureItem(tokenKey),
           removeSecureItem(riderIdKey),
         ]);
-        router.replace("/login");
+        try {
+          router.replace("/login");
+        } catch {
+          // Ignore navigation errors if router is not mounted yet
+        }
       }
     } finally {
-      setTimeout(() => {
+      authRedirectTimer = setTimeout(() => {
         isAuthRedirecting = false;
+        authRedirectTimer = null;
       }, 1000);
     }
   };
@@ -151,8 +175,11 @@ export default function setupApollo({
       reconnect: true,
       lazy: true,
       connectionParams: async () => {
-        const token = await getSecureItem(tokenKey);
-        const locale = (await AsyncStorage.getItem("lang")) || "en";
+        const [token, locale] = await Promise.all([
+          getSecureItem(tokenKey),
+          getRequestLocale(),
+        ]);
+
         const headers: Record<string, string> = {
           authorization: token ? `Bearer ${token}` : "",
           "x-platform": Platform.OS,
@@ -184,18 +211,23 @@ export default function setupApollo({
   );
 
   const request = async (operation: Operation) => {
-    const token = await getSecureItem(tokenKey);
-    const locale = (await AsyncStorage.getItem("lang")) || "en";
+    const existingHeaders =
+      (operation.getContext().headers as Record<string, string> | undefined) ??
+      {};
+    const [token, locale] = await Promise.all([
+      getSecureItem(tokenKey),
+      getRequestLocale(),
+    ]);
+
     const headers: Record<string, string> = {
       authorization: token ? `Bearer ${token}` : "",
       "x-platform": Platform.OS,
       "accept-language": locale,
       "user-agent": RIDER_PUBLIC_ACCESS_USER_AGENT,
-      ...operation.getContext().headers,
+      ...existingHeaders,
     };
 
-    const skipPublicAuth =
-      operation.getContext().headers?.["x-skip-public-auth"];
+    const skipPublicAuth = Boolean(existingHeaders["x-skip-public-auth"]);
     if (PUBLIC_ACCESS_REQUIRED && !skipPublicAuth) {
       const publicToken = await PublicAccessTokenService.getToken(client);
       headers["bop-auth"] = publicToken ? `Bearer ${publicToken}` : "";
@@ -209,21 +241,33 @@ export default function setupApollo({
     (operation, forward) =>
       new Observable((observer) => {
         let handle: Subscription | undefined;
+        let isCancelled = false;
+
         void request(operation)
           .then(() => {
+            if (isCancelled || isDisposed) return;
             handle = forward(operation).subscribe({
               next: observer.next.bind(observer),
               error: observer.error.bind(observer),
               complete: observer.complete.bind(observer),
             });
           })
-          .catch(observer.error.bind(observer));
+          .catch((error) => {
+            if (!isCancelled) {
+              observer.error(error);
+            }
+          });
 
-        return () => handle?.unsubscribe();
+        return () => {
+          isCancelled = true;
+          handle?.unsubscribe();
+        };
       }),
   );
 
   const errorLink = onError(({ graphQLErrors, networkError, operation }) => {
+    if (isDisposed) return;
+
     const hasInvalidSession = (graphQLErrors || []).some((error) =>
       isInvalidRiderSessionError(error, operation.operationName),
     );
@@ -247,12 +291,7 @@ export default function setupApollo({
       requestLink,
       split(
         ({ query }) => {
-          const definition = getMainDefinition(query) as
-            | DefinitionNode
-            | (FragmentDefinitionNode & {
-                kind: string;
-                operation?: string;
-              });
+          const definition = getMainDefinition(query);
           return (
             definition.kind === "OperationDefinition" &&
             definition.operation === "subscription"
@@ -267,6 +306,12 @@ export default function setupApollo({
   return {
     client,
     dispose: () => {
+      isDisposed = true;
+      isAuthRedirecting = false;
+      if (authRedirectTimer) {
+        clearTimeout(authRedirectTimer);
+        authRedirectTimer = null;
+      }
       wsClient.close(false, true);
       client.stop();
     },

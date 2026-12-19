@@ -26,23 +26,22 @@ const Membership = () => {
   }
   const useConfigurations = useContext(ConfigurationContext)
 
-  const { data, loading, showCardModal, setShowCardModal, selectedPlan, setSelectedPlan, handleSubscribe, handleOnPay, handleCancelSubscription, activePlanId, handleUpdateSubscription, error, refetch, refetchProfile, isRefreshing } = useMembership()
+  const { data, loading, showCardModal, setShowCardModal, selectedPlan, setSelectedPlan, handleSubscribe, handleOnPay, handleCancelSubscription, activePlanId, handleUpdateSubscription, error, refetch, refetchProfile } = useMembership()
 
-    const handleRefetch = async () => {
+  const handleRefetch = async() => {
     await Promise.all([
       refetch(),
       refetchProfile()
     ])
-    }
-  
+  }
+
   const { refreshing, handleRefresh, spinnerColor } = usePullToRefresh([handleRefetch])
 
   const handleFAQ = () => {
     // TODO: Navigate to FAQ or open FAQ modal
     console.log('Open FAQ')
-   navigation.navigate('Help')
-  }  
-
+    navigation.navigate('Help')
+  }
 
   return (
     <SafeAreaView style={styles(currentTheme).container}>
@@ -51,22 +50,26 @@ const Membership = () => {
       <ScrollView style={styles(currentTheme).scrollView} contentContainerStyle={styles(currentTheme).scrollContent} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={spinnerColor} colors={[spinnerColor]} />}>
         <MembershipLogo currentTheme={currentTheme} />
 
-        {loading ? (
+        {loading
+          ? (
           <View style={styles(currentTheme).verticalMargin}>
             <Spinner spinnerColor={currentTheme?.singleVendorBrandForeground} />
           </View>
-        ) : error ? (
+            )
+          : error
+            ? (
           <View style={[styles().verticalMargin, { padding: scale(14), borderRadius: scale(10), borderWidth: 1, borderColor: currentTheme?.newBorderColor2, justifyContent: 'center', alignItems: 'center' }]}>
             <TextDefault H5 bold textColor={currentTheme?.red600}>
               {t('Something went wrong, please try again!')}
             </TextDefault>
           </View>
-        ) : (
+              )
+            : (
           <>
             <PlansList plans={data} selectedPlan={selectedPlan} onSelectPlan={setSelectedPlan} currentTheme={currentTheme} configurations={useConfigurations} onCancel={handleCancelSubscription} activePlanId={activePlanId} />
             <FAQLink currentTheme={currentTheme} onPress={handleFAQ} />
           </>
-        )}
+              )}
       </ScrollView>
 
       <CardModal currentTheme={currentTheme} visible={showCardModal} setVisible={setShowCardModal} onClose={() => setShowCardModal(!showCardModal)} onPay={() => handleOnPay()} />

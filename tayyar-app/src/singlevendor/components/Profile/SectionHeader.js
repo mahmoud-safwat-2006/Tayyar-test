@@ -6,7 +6,7 @@ import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../../utils/themeColors'
 import { scale, verticalScale } from '../../../utils/scaling'
 
-const SectionHeader = ({ title, containerStyle ,textStyle}) => {
+const SectionHeader = ({ title, containerStyle, textStyle }) => {
   const { i18n } = useTranslation()
   const themeContext = useContext(ThemeContext)
   const currentTheme = {

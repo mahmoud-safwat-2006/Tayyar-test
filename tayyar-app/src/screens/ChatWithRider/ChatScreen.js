@@ -11,7 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useChatScreen } from './useChatScreen'
 import FontAwesome from 'react-native-vector-icons/FontAwesome'
-import { Ionicons, Entypo } from '@expo/vector-icons'
+import { Entypo } from '@expo/vector-icons'
 import TextDefault from '../../components/Text/TextDefault/TextDefault'
 import styles from './styles'
 import { useTranslation } from 'react-i18next'
@@ -267,12 +267,14 @@ const ChatScreen = ({ navigation, route }) => {
           renderInputToolbar={renderInputToolbar}
           renderAccessory={image.length > 0 ? renderAccessory : null}
           renderChatFooter={() =>
-            uploading ? (
+            uploading
+              ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: scale(10) }}>
                 <ActivityIndicator size='small' color={currentTheme.main} />
                 <TextDefault textColor={currentTheme.fontSecondColor}>{t('uploadingImage')}</TextDefault>
               </View>
-            ) : null
+                )
+              : null
           }
           text={inputMessage}
           onInputTextChanged={(m) => setInputMessage(m)}

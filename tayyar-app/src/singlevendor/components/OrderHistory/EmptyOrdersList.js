@@ -66,7 +66,7 @@ const styles = (props = null) =>
       alignItems: 'center',
       justifyContent: 'center',
       paddingVertical: verticalScale(20),
-      marginBottom:120
+      marginBottom: 120
     },
     iconContainer: {
       width: scale(80),

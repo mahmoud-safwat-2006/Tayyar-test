@@ -1,5 +1,5 @@
 // Core
-import { SafeAreaView } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 // Components
 import { useApptheme } from "@/lib/context/theme.context";
@@ -11,6 +11,7 @@ export default function WalletScreen() {
 
   return (
     <SafeAreaView
+      edges={["left", "right"]}
       className="w-full h-full"
       style={{
         backgroundColor: appTheme.themeBackground,

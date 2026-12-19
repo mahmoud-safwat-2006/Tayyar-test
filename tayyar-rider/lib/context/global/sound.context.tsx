@@ -1,20 +1,25 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
+import { AudioSource, AudioStatus, useAudioPlayer } from "expo-audio";
 import {
+  createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
-  createContext,
 } from "react";
-import { useAudioPlayer, AudioSource } from "expo-audio";
-// Interface
+
+// Context & Mode
+import { AuthContext } from "@/lib/context/global/auth.context";
+import { useRiderMode } from "@/lib/context/global/rider-mode.context";
+import { useUserContext } from "@/lib/context/global/user.context";
+
+// Interface & Utils
 import {
   ISoundContext,
   ISoundContextProviderProps,
 } from "@/lib/utils/interfaces";
-// Context/Hooks
-import { useUserContext } from "./user.context";
 import { IOrder } from "@/lib/utils/interfaces/order.interface";
+import { isNewOrderForMode } from "@/lib/utils/order-state";
 
 const SoundContext = createContext<ISoundContext>({} as ISoundContext);
 
@@ -23,10 +28,14 @@ export const SoundProvider = ({ children }: ISoundContextProviderProps) => {
   const isMountedRef = useRef(true);
 
   // Context/Hooks
+  const { token } = useContext(AuthContext);
+  const { mode } = useRiderMode();
   const { assignedOrders } = useUserContext();
 
   // Create audio player
-  const player = useAudioPlayer(require("@/lib/assets/sound/beep3.mp3") as AudioSource);
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const soundSource = require("@/lib/assets/sound/beep3.mp3") as AudioSource;
+  const player = useAudioPlayer(soundSource);
 
   // Handlers
   const playSound = useCallback(() => {
@@ -38,7 +47,9 @@ export const SoundProvider = ({ children }: ISoundContextProviderProps) => {
       isPlayingRef.current = true;
     } catch (err) {
       isPlayingRef.current = false;
-      console.log("Error playing sound:", err);
+      if (__DEV__) {
+        console.warn("Error playing sound:", err);
+      }
     }
   }, [player]);
 
@@ -49,48 +60,44 @@ export const SoundProvider = ({ children }: ISoundContextProviderProps) => {
     try {
       player.pause();
     } catch (err) {
-      if (!String(err).includes("already released")) {
-        console.log("Error stopping sound:", err);
+      if (__DEV__ && !String(err).includes("already released")) {
+        console.warn("Error stopping sound:", err);
       }
     }
   }, [player]);
 
   // Audio player event listeners
   useEffect(() => {
-    const playingSubscription = player.addListener('playingChange', (isPlaying) => {
-      isPlayingRef.current = isPlaying;
-    });
+    const playingSubscription = player.addListener(
+      "playbackStatusUpdate",
+      (status: AudioStatus) => {
+        isPlayingRef.current = Boolean(status?.playing);
+      },
+    );
 
     return () => {
       playingSubscription?.remove();
     };
   }, [player]);
 
-  // Use Effect
+  // Trigger alert sound only when authenticated and there is an unassigned new order
   useEffect(() => {
-    if (assignedOrders) {
-      // Only beep for orders that are actually available for THIS rider to
-      // grab (accepted by the restaurant, unassigned, not yet picked up) —
-      // matching the "New Orders" tab filter (new-orders.tsx). Without the
-      // `!o.rider` check, any order already assigned to a rider (this one or
-      // another) and simply not yet picked up kept the beep looping even
-      // though there was nothing left to accept.
-      const new_order = assignedOrders?.find(
-        (o: IOrder) =>
-          o.orderStatus === "ACCEPTED" && !o?.rider && !o?.isPickedUp,
-      );
+    if (!token || !assignedOrders?.length) {
+      stopSound();
+      return;
+    }
 
-      const shouldPlaySound = !!new_order;
+    const newOrder = assignedOrders.find(
+      (o: IOrder) =>
+        isNewOrderForMode(o, mode) && !o?.rider && !o?.isPickedUp,
+    );
 
-      if (shouldPlaySound) {
-        playSound();
-      } else {
-        stopSound();
-      }
+    if (newOrder) {
+      playSound();
     } else {
       stopSound();
     }
-  }, [assignedOrders, playSound, stopSound]);
+  }, [assignedOrders, mode, playSound, stopSound, token]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -107,8 +114,13 @@ export const SoundProvider = ({ children }: ISoundContextProviderProps) => {
     };
   }, [player]);
 
+  const contextValue = useMemo<ISoundContext>(
+    () => ({ playSound, stopSound }),
+    [playSound, stopSound],
+  );
+
   return (
-    <SoundContext.Provider value={{ playSound, stopSound }}>
+    <SoundContext.Provider value={contextValue}>
       {children}
     </SoundContext.Provider>
   );

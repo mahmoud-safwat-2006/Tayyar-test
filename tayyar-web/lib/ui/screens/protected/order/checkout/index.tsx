@@ -624,11 +624,11 @@ export default function OrderCheckoutScreen() {
     if (paymentMethod === "COD") {
       clearCart();
       clearCouponStorage();
-      router.replace(`/order/${encodeURIComponent(data.placeOrder._id)}/tracking`);
+      router.replace(`/order/${encodeURIComponent(data.placeOrder._id ?? "")}/tracking`);
     } else if (paymentMethod === "PAYPAL") {
       clearCart();
       clearCouponStorage();
-      router.replace(`/paypal?id=${encodeURIComponent(data.placeOrder._id)}`);
+      router.replace(`/paypal?id=${encodeURIComponent(data.placeOrder._id ?? "")}`);
     } else if (paymentMethod === "STRIPE") {
       const orderId = data?.placeOrder?.orderId || "";
       if (!orderId) {

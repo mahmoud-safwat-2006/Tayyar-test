@@ -1,6 +1,5 @@
 import React, { useContext } from 'react'
 import { View, StyleSheet } from 'react-native'
-import Svg, { Path } from 'react-native-svg'
 import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../../utils/themeColors'
 import { FontAwesome6 } from '@expo/vector-icons'

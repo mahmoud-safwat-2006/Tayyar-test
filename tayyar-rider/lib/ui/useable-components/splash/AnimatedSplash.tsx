@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
 /**
  * AnimatedSplash — Tayyar animated splash screen (dark + light, all screen sizes)
  *
@@ -26,9 +25,13 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const PIN = require("./assets/pin.png");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const WM_WHITE = require("./assets/wordmarkWhite.png");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const WM_NAVY = require("./assets/wordmarkNavy.png");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const GLOW = require("./assets/glow.png");
 
 const THEMES = {
@@ -71,11 +74,11 @@ export default function AnimatedSplash({
   const theme = THEMES[scheme === "dark" ? "dark" : "light"];
 
   // Design frame is 540 x 1170; scale proportionally to the device
-  const sf = Math.min(width / 540, height / 1170);
+  const sf = Math.min(width / 540, height / 1170) || 1;
   const CY = height * 0.44; // vertical anchor of the logo group
 
   // circle-wipe scale needed to cover the whole screen from the anchor point
-  const wipeBase = 60 * sf;
+  const wipeBase = Math.max(1, 60 * sf);
   const coverScale =
     (2.3 *
       Math.sqrt(
@@ -98,6 +101,16 @@ export default function AnimatedSplash({
   const whitePin = useSharedValue(0); // crossfade to white mark during outro
   const outroStarted = useRef(false);
   const mountedAt = useRef(Date.now());
+  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (finishTimerRef.current) {
+        clearTimeout(finishTimerRef.current);
+        finishTimerRef.current = null;
+      }
+    };
+  }, []);
 
   // ---- intro + idle ----
   useEffect(() => {
@@ -146,8 +159,18 @@ export default function AnimatedSplash({
         true,
       ),
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [
+    bob,
+    glowOp,
+    glowScale,
+    pinIn,
+    pinOp,
+    ring1,
+    ring2,
+    underline,
+    wmOp,
+    wmReveal,
+  ]);
 
   // ---- outro: wait for `ready` AND the minimum display time ----
   useEffect(() => {
@@ -172,12 +195,22 @@ export default function AnimatedSplash({
       );
       if (onFinish) {
         // small hold on the green end-frame, then hand off to the app
-        setTimeout(() => onFinish(), 680);
+        finishTimerRef.current = setTimeout(() => onFinish(), 680);
       }
     }, wait);
     return () => clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, minDuration, onFinish]);
+  }, [
+    bob,
+    glowOp,
+    glowScale,
+    minDuration,
+    onFinish,
+    ready,
+    underline,
+    whitePin,
+    wipe,
+    wmOp,
+  ]);
 
   // ---- animated styles ----
   const ring1Style = useAnimatedStyle(() => ({

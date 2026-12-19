@@ -3,7 +3,7 @@ import { IFlashMessageComponentProps } from "@/lib/utils/interfaces/flash-messag
 import { showMessage } from "react-native-flash-message";
 
 export default function FlashMessageComponent(
-  props: IFlashMessageComponentProps
+  props: IFlashMessageComponentProps,
 ) {
   showMessage({
     message: props.message,

@@ -70,7 +70,7 @@ const styles = (props = null) =>
       position: 'relative',
       flexDirection: 'row',
       alignItems: 'flex-start',
-      justifyContent: 'flex-start',
+      justifyContent: 'flex-start'
       // paddingLeft: scale(12),
       // backgroundColor: 'red'
     },

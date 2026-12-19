@@ -38,7 +38,7 @@ const ActiveOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrder =
   const [page, setPage] = useState(1)
   const didInitRef = useRef(false)
 
-  const { data, loading, error, refetch } = useQuery(ACTIVE_ORDERS_QUERY, {
+  const { loading, refetch } = useQuery(ACTIVE_ORDERS_QUERY, {
     variables: { page: 1, limit: PAGE_LIMIT },
     fetchPolicy: 'network-only',
     notifyOnNetworkStatusChange: true,
@@ -52,7 +52,7 @@ const ActiveOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrder =
     }
   })
 
-  const handleLoadMore = useCallback(async () => {
+  const handleLoadMore = useCallback(async() => {
     if (isLoadingMore || loading || !hasMore) return
 
     const nextPage = page + 1
@@ -98,7 +98,7 @@ const ActiveOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrder =
 
   const flatListData = useMemo(() => {
     const items = []
-    console.log("orderedOrders",orderedOrders)
+    console.log('orderedOrders', orderedOrders)
     if (orderedOrders.length > 0) {
       const controlItem = isLoadingMore
         ? { type: 'loader', id: 'loader-active' }
@@ -117,7 +117,7 @@ const ActiveOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrder =
       }
     }
 
-    console.log("flatListData after:", items)
+    console.log('flatListData after:', items)
 
     return items
   }, [orderedOrders, isLoadingMore, hasMore, handleLoadMore, sortOrder])
@@ -185,7 +185,7 @@ const ActiveOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrder =
     return <OrderHistorySkeleton currentTheme={currentTheme} />
   }
 
-  console.log("rendering ActiveOrdersList with data:", flatListData)
+  console.log('rendering ActiveOrdersList with data:', flatListData)
 
   return (
     <FlashList

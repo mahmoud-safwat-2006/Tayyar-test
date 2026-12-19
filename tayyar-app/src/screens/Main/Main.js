@@ -100,7 +100,7 @@ function Main(props) {
   const themedStyles = useMemo(() => styles(currentTheme), [currentTheme])
   const { getCurrentLocation } = useLocation()
   const { getAddress } = useGeocoding()
-  const { isConnected: connect, setIsConnected: setConnect } = useNetworkStatus()
+  const { isConnected: connect } = useNetworkStatus()
 
   const locationData = location
   const [citiesModalVisible, setCitiesModalVisible] = useState(false)
@@ -114,15 +114,10 @@ function Main(props) {
     page: 1,
     limit: 1
   }), [location?.longitude, location?.latitude])
-  const {
-    data,
-    loading,
-    error,
-    refetch: refetchRestaurants
-  } = useQuery(RESTAURANTS, {
+  const { loading, error, refetch: refetchRestaurants } = useQuery(RESTAURANTS, {
     fetchPolicy: 'cache-and-network',
     // nextFetchPolicy: 'cache-first'
-    variables: restaurantVariables,
+    variables: restaurantVariables
 
   })
 
@@ -186,9 +181,9 @@ function Main(props) {
   const mostOrderedGroceryLoading = orderLoading
   const mostOrderedGroceryError = orderError
 
-  const { restaurantData: restaurantorders, loading: restaurantordersLoading, error: restaurantordersError } = useRestaurantQueries('restaurant', location, 'restaurant')
+  const { restaurantData: restaurantorders, loading: restaurantordersLoading } = useRestaurantQueries('restaurant', location, 'restaurant')
 
-  const handleRefresh = useCallback(async () => {
+  const handleRefresh = useCallback(async() => {
     setIsRefreshing(true)
     // Independent requests: refetch them in parallel rather than one by one.
     await Promise.allSettled([refetchBanners(), refetchRestaurants(), refetchCuisines(), refetchShopTypes()])
@@ -254,7 +249,7 @@ function Main(props) {
     })
   }
 
-  const setCurrentLocation = async () => {
+  const setCurrentLocation = async() => {
     setBusy(true)
 
     const { error, coords } = await getCurrentLocation()
@@ -267,7 +262,7 @@ function Main(props) {
 
     try {
       // Fetch the address using the geocoding hook
-      const { formattedAddress, city } = await getAddress(coords.latitude, coords.longitude)
+      const { formattedAddress } = await getAddress(coords.latitude, coords.longitude)
 
       let address = formattedAddress || 'Unknown Address'
 
@@ -292,7 +287,7 @@ function Main(props) {
     }
   }
 
-  const handleMarkerPress = async (coordinates) => {
+  const handleMarkerPress = async(coordinates) => {
     setCitiesModalVisible(false)
     // setIsCheckingZone(true)
     const response = await getAddress(coordinates.latitude, coordinates.longitude)
@@ -322,9 +317,11 @@ function Main(props) {
       <View style={styles(currentTheme).addressContainer}>
         <TouchableOpacity style={[styles(currentTheme).addButton]} activeOpacity={0.7} onPress={setCurrentLocation} disabled={busy}>
           <View style={styles(currentTheme).addressSubContainer}>
-            {busy ? (
+            {busy
+              ? (
               <Spinner size='small' />
-            ) : (
+                )
+              : (
               <>
                 <SimpleLineIcons name='target' size={scale(18)} color={currentTheme.black} />
                 <View style={styles().mL5p} />
@@ -332,7 +329,7 @@ function Main(props) {
                   {t('currentLocation')}
                 </TextDefault>
               </>
-            )}
+                )}
           </View>
         </TouchableOpacity>
       </View>
@@ -518,15 +515,18 @@ function Main(props) {
   if (showErrorView) return <ErrorView refetchFunctions={[refetchRestaurants, refetchBanners]} errorMessage={userFriendlyErrorMessage} />
   return (
     <>
-      {!connect ? (
+      {!connect
+        ? (
         <ErrorView refetchFunctions={[refetchRestaurants, refetchBanners]} />
-      ) : (
+          )
+        : (
         <SafeAreaView edges={['bottom', 'left', 'right']} style={styles().flex}>
           <View style={[styles().flex, themedStyles.screenBackground]}>
             <View style={styles().flex}>
               <View style={styles().mainContentContainer}>
                 <View style={[styles().flex, styles().subContainer]}>
-                  {loading || isAutoRetrying || restaurantordersLoading || orderLoading || hasDiscoveryContent ? (
+                  {loading || isAutoRetrying || restaurantordersLoading || orderLoading || hasDiscoveryContent
+                    ? (
                     <FlatList
                       data={SECTION_KEYS}
                       keyExtractor={sectionKeyExtractor}
@@ -539,11 +539,14 @@ function Main(props) {
                       windowSize={7}
                       refreshControl={refreshControl}
                     />
-                  ) : !location ? (
+                      )
+                    : !location
+                        ? (
                     <View style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 }}>
                       <Spinner backColor='transparent' />
                     </View>
-                  ) : (
+                          )
+                        : (
                     <StateView
                       title={isCustomerDemoMode
                         ? t('No restaurants are available for the selected demo zone right now.')
@@ -553,7 +556,7 @@ function Main(props) {
                         : t('Please check back later or try a different location.')}
                       action={<PrimaryButton label={t('Select different location')} onPress={() => setCitiesModalVisible(true)} />}
                     />
-                  )}
+                          )}
                 </View>
                 <ForceUpdate />
               </View>
@@ -562,7 +565,7 @@ function Main(props) {
             <ModalDropdown theme={currentTheme} visible={citiesModalVisible} onItemPress={handleMarkerPress} onClose={() => setCitiesModalVisible(false)} />
           </View>
         </SafeAreaView>
-      )}
+          )}
     </>
   )
 }

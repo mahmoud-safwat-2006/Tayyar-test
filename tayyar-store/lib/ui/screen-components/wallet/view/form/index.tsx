@@ -2,15 +2,16 @@
 import { IWithdrawModalProps } from "@/lib/utils/interfaces/withdraw.interface";
 
 // Core
-import { Text, TextInput, View } from "react-native";
+import { I18nManager, Text, TextInput, View } from "react-native";
 import { ReactNativeModal } from "react-native-modal";
 
 // Components
 import { CustomContinueButton } from "@/lib/ui/useable-components";
 
-// Hooks
+// Contexts & Hooks
+import { ConfigurationContext } from "@/lib/context/global/configuration.context";
 import { useApptheme } from "@/lib/context/theme.context";
-import { useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export default function WithdrawModal({
@@ -24,98 +25,136 @@ export default function WithdrawModal({
 }: IWithdrawModalProps) {
   // Hooks
   const { appTheme } = useApptheme();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
+  const configuration = useContext(ConfigurationContext);
+  const isRTL = i18n.dir() === "rtl" || i18n.language?.startsWith("ar");
+  const rowDirection =
+    isRTL !== I18nManager.isRTL ? "row-reverse" : ("row" as const);
+  const currencySymbol = configuration?.currencySymbol || t("EGP");
 
   // States
   const [withdrawAmount, setWithdrawAmount] = useState("");
-  const [ModalMarginTop, setModalMargintTop] = useState(400);
+
+  useEffect(() => {
+    if (!isBottomModalOpen) {
+      setWithdrawAmount("");
+      setAmountErrMsg("");
+    }
+  }, [isBottomModalOpen, setAmountErrMsg]);
 
   // Handlers
   function handleTextChange(val: string) {
     setWithdrawAmount(val);
-    setAmountErrMsg("");
+    if (amountErrMsg) {
+      setAmountErrMsg("");
+    }
   }
+
   return (
     <ReactNativeModal
       isVisible={isBottomModalOpen}
       animationIn="slideInUp"
       animationOut="slideOutDown"
+      avoidKeyboard
       onBackdropPress={() => {
+        setIsBottomModalOpen(false);
+      }}
+      onBackButtonPress={() => {
         setIsBottomModalOpen(false);
       }}
       useNativeDriver={true}
       style={{
-        maxHeight: 400,
-        width: "100%",
-        height: "100%",
-        backgroundColor: appTheme.themeBackground,
-        borderRadius: 20,
-        padding: 5,
-        alignItems: "center",
-        shadowColor: "#000",
-        shadowOffset: {
-          width: 0,
-          height: 2,
-        },
-        marginLeft: 0,
-        marginTop: ModalMarginTop,
-        shadowOpacity: 0.25,
-        shadowRadius: 4,
+        justifyContent: "flex-end",
+        margin: 0,
       }}
     >
-      <View className="flex flex-col justify-between h-[75%] p-2 items-center w-full">
+      <View
+        className="w-full px-5 pt-5 pb-8 gap-4"
+        style={{
+          backgroundColor: appTheme.themeBackground,
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+        }}
+      >
         <View
-          className="flex flex-row justify-between w-full border-b"
-          style={{ borderBottomColor: appTheme.borderLineColor }}
+          className="justify-between items-center w-full border-b pb-3"
+          style={{
+            borderBottomColor: appTheme.borderLineColor,
+            flexDirection: rowDirection,
+          }}
         >
           <Text
-            className="font-bold text-lg py-2"
+            className="font-bold text-lg"
             style={{ color: appTheme.fontMainColor }}
           >
             {t("Available Amount")}
           </Text>
           <Text
             className="font-bold text-lg"
-            style={{ color: appTheme.fontMainColor }}
+            style={{
+              color: appTheme.fontMainColor,
+              fontVariant: ["tabular-nums"],
+            }}
           >
-            ${currentTotal?.toFixed(2)}
+            {`${currencySymbol} ${(currentTotal ?? 0).toFixed(2)}`}
           </Text>
         </View>
-        <View className=" flex flex-col gap-3 w-full">
+
+        <View className="flex flex-col gap-2 w-full">
           <Text
-            className="font-bold text-lg"
-            style={{ color: appTheme.fontMainColor }}
+            className="font-bold text-base"
+            style={{
+              color: appTheme.fontMainColor,
+              textAlign: isRTL ? "right" : "left",
+            }}
           >
             {t("Enter Amount")}
           </Text>
           <TextInput
             value={withdrawAmount}
-            onChangeText={(val) => handleTextChange(val)}
-            maxLength={9999999}
-            onFocus={() => setModalMargintTop(100)}
-            onBlur={() => setModalMargintTop(40)}
-            placeholder="$0.00"
-            keyboardType="number-pad"
+            onChangeText={handleTextChange}
+            maxLength={12}
+            placeholder={`${currencySymbol} 0.00`}
+            placeholderTextColor={appTheme.fontSecondColor}
+            keyboardType="decimal-pad"
             returnKeyType="done"
-            style={{ color: appTheme.fontMainColor }}
-            className={`${amountErrMsg ? "border-red-600" : "border-gray-300"} border w-full h-12 rounded p-3  placeholder:text-gray-500`}
+            style={{
+              color: appTheme.fontMainColor,
+              backgroundColor: appTheme.cartContainer,
+              borderColor: amountErrMsg
+                ? appTheme.error
+                : appTheme.borderLineColor,
+              borderWidth: 1,
+              textAlign: isRTL ? "right" : "left",
+            }}
+            className="w-full h-12 rounded-lg px-3"
           />
-          {amountErrMsg && (
-            <Text className="text-red-500 text-sm">{amountErrMsg}</Text>
+          {Boolean(amountErrMsg) && (
+            <Text
+              className="text-sm"
+              style={{
+                color: appTheme.error,
+                textAlign: isRTL ? "right" : "left",
+              }}
+            >
+              {amountErrMsg}
+            </Text>
           )}
         </View>
-        <View>
+
+        <View className="w-full pt-2">
           <CustomContinueButton
             title={
               !withdrawRequestLoading ? t("Confirm Withdraw") : t("Please wait")
             }
             disabled={withdrawRequestLoading}
-            onPress={() =>
-              handleFormSubmission(Number(withdrawAmount)).then(() =>
-                setWithdrawAmount(""),
-              )
-            }
-            style={{ marginTop: 20 }}
+            isLoading={withdrawRequestLoading}
+            onPress={() => {
+              const parsedAmount = withdrawAmount.trim()
+                ? Number(withdrawAmount.trim())
+                : Number.NaN;
+              void handleFormSubmission(parsedAmount);
+            }}
           />
         </View>
       </View>

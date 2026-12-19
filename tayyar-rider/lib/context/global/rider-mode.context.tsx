@@ -6,10 +6,10 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 
-import { getSecureItem } from "@/lib/services/secure-storage";
 import {
   DEFAULT_RIDER_SERVER_MODE,
   getForcedRiderServerMode,
@@ -20,6 +20,8 @@ import {
   RIDER_SERVER_MODE_STORAGE_KEY,
   RiderServerMode,
 } from "@/lib/mode/rider-mode";
+import { getSecureItem } from "@/lib/services/secure-storage";
+import { hasCompleteRiderSession } from "@/lib/utils/session";
 
 interface RiderModeContextValue {
   mode: RiderServerMode;
@@ -35,25 +37,43 @@ const RiderModeContext = createContext<RiderModeContextValue | undefined>(
 );
 
 export function RiderModeProvider({ children }: { children: ReactNode }) {
-  const forcedMode = getForcedRiderServerMode();
-  const [mode, setMode] = useState<RiderServerMode>(DEFAULT_RIDER_SERVER_MODE);
+  const forcedMode = useMemo(() => getForcedRiderServerMode(), []);
+  const [mode, setMode] = useState<RiderServerMode>(
+    () => forcedMode ?? DEFAULT_RIDER_SERVER_MODE,
+  );
   const [modeReady, setModeReady] = useState(false);
+  const isSwitchingRef = useRef(false);
 
   useEffect(() => {
     let mounted = true;
 
     const hydrate = async () => {
-      await migrateLegacyRiderStorage();
-      const persistedMode = await AsyncStorage.getItem(
-        RIDER_SERVER_MODE_STORAGE_KEY,
-      );
-      if (forcedMode) {
-        await AsyncStorage.setItem(RIDER_SERVER_MODE_STORAGE_KEY, forcedMode);
-        if (mounted) setMode(forcedMode);
-      } else if (mounted && isRiderServerMode(persistedMode)) {
-        setMode(persistedMode);
+      try {
+        await migrateLegacyRiderStorage();
+
+        if (forcedMode) {
+          await AsyncStorage.setItem(RIDER_SERVER_MODE_STORAGE_KEY, forcedMode);
+          if (mounted) {
+            setMode(forcedMode);
+          }
+          return;
+        }
+
+        const persistedMode = await AsyncStorage.getItem(
+          RIDER_SERVER_MODE_STORAGE_KEY,
+        );
+        if (mounted && isRiderServerMode(persistedMode)) {
+          setMode(persistedMode);
+        }
+      } catch (error) {
+        if (__DEV__) {
+          console.warn("Failed to hydrate rider server mode:", error);
+        }
+      } finally {
+        if (mounted) {
+          setModeReady(true);
+        }
       }
-      if (mounted) setModeReady(true);
     };
 
     void hydrate();
@@ -63,18 +83,35 @@ export function RiderModeProvider({ children }: { children: ReactNode }) {
   }, [forcedMode]);
 
   const selectMode = useCallback(
-    async (nextMode: RiderServerMode) => {
+    async (nextMode: RiderServerMode): Promise<boolean> => {
+      if (!isRiderServerMode(nextMode)) return false;
       if (forcedMode && nextMode !== forcedMode) return false;
       if (nextMode === mode) return true;
+      if (isSwitchingRef.current) return false;
 
-      // A rider session is deliberately pinned to one backend. The login screen
-      // can switch freely; authenticated riders must log out first.
-      const activeToken = await getSecureItem(getRiderTokenKey(mode));
-      if (activeToken) return false;
+      isSwitchingRef.current = true;
+      try {
+        // A rider session is deliberately pinned to one backend. The login screen
+        // can switch freely; authenticated riders must log out first.
+        const [activeToken, activeRiderId] = await Promise.all([
+          getSecureItem(getRiderTokenKey(mode)),
+          getSecureItem(getRiderIdKey(mode)),
+        ]);
+        if (hasCompleteRiderSession(activeToken, activeRiderId)) {
+          return false;
+        }
 
-      await AsyncStorage.setItem(RIDER_SERVER_MODE_STORAGE_KEY, nextMode);
-      setMode(nextMode);
-      return true;
+        await AsyncStorage.setItem(RIDER_SERVER_MODE_STORAGE_KEY, nextMode);
+        setMode(nextMode);
+        return true;
+      } catch (error) {
+        if (__DEV__) {
+          console.warn("Failed to switch rider server mode:", error);
+        }
+        return false;
+      } finally {
+        isSwitchingRef.current = false;
+      }
     },
     [forcedMode, mode],
   );

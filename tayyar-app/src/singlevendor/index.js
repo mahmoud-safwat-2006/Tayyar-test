@@ -3,7 +3,7 @@
  */
 
 // Screens
-export { default as CartScreen } from './screens/Cart/Cart';
+export { default as CartScreen } from './screens/Cart/Cart'
 
 // Components
 export {
@@ -11,13 +11,13 @@ export {
   EmptyCart,
   MinimumOrderModal,
   RecommendedProducts
-} from './components/Cart';
+} from './components/Cart'
 
-export { default as ProductCard } from './components/ProductCard';
-export { default as HorizontalProductsList } from './components/HorizontalProductsList';
+export { default as ProductCard } from './components/ProductCard'
+export { default as HorizontalProductsList } from './components/HorizontalProductsList'
 
 // Stores
-export { default as useVendorModeStore } from './stores/useVendorModeStore';
+export { default as useVendorModeStore } from './stores/useVendorModeStore'
 
 // Utils
-export * from './utils/helper';
+export * from './utils/helper'

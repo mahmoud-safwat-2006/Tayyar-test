@@ -1,12 +1,11 @@
-import React, { useCallback, useMemo } from 'react';
-import { View, TouchableOpacity } from 'react-native';
-import { Modalize } from 'react-native-modalize';
-import { MaterialIcons } from '@expo/vector-icons';
-import TextDefault from '../../Text/TextDefault/TextDefault';
-import { scale } from '../../../utils/scaling';
-import styles from './styles';
-import { useTranslation } from'react-i18next';
-
+import React, { useCallback, useMemo } from 'react'
+import { View, TouchableOpacity } from 'react-native'
+import { Modalize } from 'react-native-modalize'
+import { MaterialIcons } from '@expo/vector-icons'
+import TextDefault from '../../Text/TextDefault/TextDefault'
+import { scale } from '../../../utils/scaling'
+import styles from './styles'
+import { useTranslation } from 'react-i18next'
 
 const MainModalize = ({
   modalRef,
@@ -17,7 +16,7 @@ const MainModalize = ({
   modalFooter,
   setAddressLocation,
   profile,
-  location,
+  location
 }) => {
   const { t } = useTranslation()
 
@@ -28,7 +27,7 @@ const MainModalize = ({
 
   const renderItem = useCallback(
     ({ item: address }) => {
-      const IconComponent = addressIcons[address.label] || addressIcons['Other']
+      const IconComponent = addressIcons[address.label] || addressIcons.Other
       const isSelected =
         address?._id === location?._id &&
         ![t('currentLocation'), t('selectedLocation')].includes(location?.label)
@@ -43,7 +42,7 @@ const MainModalize = ({
             <View style={themedStyles.addressSubContainer}>
               <View style={themedStyles.homeIcon}>
                 {React.createElement(IconComponent, {
-                  fill: currentTheme.darkBgFont,
+                  fill: currentTheme.darkBgFont
                 })}
               </View>
               <View style={themedStyles.titleAddress}>
@@ -87,7 +86,7 @@ const MainModalize = ({
       removeClippedSubviews: true,
       initialNumToRender: 6,
       maxToRenderPerBatch: 8,
-      windowSize: 7,
+      windowSize: 7
     }),
     [isLoggedIn, profile, modalHeader, modalFooter, renderItem]
   )
@@ -104,15 +103,15 @@ const MainModalize = ({
       modalPosition='top'
       openAnimationConfig={{
         timing: { duration: 400 },
-        spring: { speed: 20, bounciness: 10 },
+        spring: { speed: 20, bounciness: 10 }
       }}
       closeAnimationConfig={{
         timing: { duration: 400 },
-        spring: { speed: 20, bounciness: 10 },
+        spring: { speed: 20, bounciness: 10 }
       }}
       flatListProps={flatListProps}
     ></Modalize>
-  );
-};
+  )
+}
 
-export default React.memo(MainModalize);
+export default React.memo(MainModalize)

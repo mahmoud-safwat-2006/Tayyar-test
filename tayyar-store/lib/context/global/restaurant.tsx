@@ -55,6 +55,8 @@ interface IRestaurantContext {
   notificationToken: string | null;
 }
 
+const ORDERS_PAGE_SIZE = 50;
+
 const Context = React.createContext<IRestaurantContext>(
   {} as IRestaurantContext,
 );
@@ -67,14 +69,29 @@ const Provider = ({ children }: IRestaurantProviderProps) => {
   const unsubscribeRef = useRef<null | (() => void)>(null);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const subscribedRestaurantRef = useRef<string | null>(null);
+  const isLoadingMoreRef = useRef(false);
+  const isMountedRef = useRef(true);
   const [hasMoreOrders, setHasMoreOrders] = useState(true);
   const { isSingleVendor, storeIdKey } = useStoreMode();
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setHasMoreOrders(true);
+  }, [isSingleVendor, storeIdKey]);
 
   useEffect(() => {
     (async () => {
       try {
         const printerStr = await AsyncStorage.getItem("printer");
-        if (printerStr) setPrinter(JSON.parse(printerStr));
+        if (printerStr && isMountedRef.current) {
+          setPrinter(JSON.parse(printerStr) as Printer);
+        }
       } catch {
         // Ignore invalid cached printer data.
       }
@@ -85,45 +102,90 @@ const Provider = ({ children }: IRestaurantProviderProps) => {
   // subscription (subscribePlaceOrder + per-order subscriptionOrder). The
   // initial fetch loads the list; realtime keeps it current. Pull-to-refresh
   // still calls refetch() manually.
-  const { loading, error, data, subscribeToMore, refetch, fetchMore, networkStatus } =
-    useQuery<RestaurantOrdersData>(
-      isSingleVendor ? GET_ORDERS_SINGLE_VENDOR : GET_ORDERS,
-      {
-        fetchPolicy: "cache-and-network",
-        variables: isSingleVendor ? { offset: 0, limit: 50 } : undefined,
-      },
-    );
+  const {
+    loading,
+    error,
+    data,
+    subscribeToMore,
+    refetch,
+    fetchMore,
+    networkStatus,
+  } = useQuery<RestaurantOrdersData>(
+    isSingleVendor ? GET_ORDERS_SINGLE_VENDOR : GET_ORDERS,
+    {
+      fetchPolicy: "cache-and-network",
+      variables: isSingleVendor
+        ? { offset: 0, limit: ORDERS_PAGE_SIZE }
+        : undefined,
+    },
+  );
 
   const loadMoreOrders = useCallback(async () => {
-    if (!isSingleVendor || loading || !hasMoreOrders) return;
+    if (
+      !isSingleVendor ||
+      loading ||
+      !hasMoreOrders ||
+      isLoadingMoreRef.current
+    ) {
+      return;
+    }
+
+    isLoadingMoreRef.current = true;
     const existing = data?.restaurantOrders ?? [];
-    const { data: nextPage } = await fetchMore({
-      variables: {offset: existing.length, limit: 50},
-      updateQuery: (previous, {fetchMoreResult}) => {
-        const incoming = fetchMoreResult?.restaurantOrders ?? [];
-        const byId = new Map(
-          [...(previous.restaurantOrders ?? []), ...incoming].map(order => [order._id, order]),
+
+    try {
+      const { data: nextPage } = await fetchMore({
+        variables: { offset: existing.length, limit: ORDERS_PAGE_SIZE },
+        updateQuery: (previous, { fetchMoreResult }) => {
+          const incoming = fetchMoreResult?.restaurantOrders ?? [];
+          const byId = new Map(
+            [...(previous.restaurantOrders ?? []), ...incoming]
+              .filter((order): order is IOrder => Boolean(order?._id))
+              .map((order) => [order._id, order]),
+          );
+          return { restaurantOrders: [...byId.values()] };
+        },
+      });
+      if (isMountedRef.current) {
+        setHasMoreOrders(
+          (nextPage?.restaurantOrders?.length ?? 0) === ORDERS_PAGE_SIZE,
         );
-        return {restaurantOrders: [...byId.values()]};
-      },
-    });
-    setHasMoreOrders((nextPage?.restaurantOrders?.length ?? 0) === 50);
-  }, [data?.restaurantOrders, fetchMore, hasMoreOrders, isSingleVendor, loading]);
+      }
+    } catch {
+      // Errors are surfaced through Apollo query state or next manual refresh.
+    } finally {
+      isLoadingMoreRef.current = false;
+    }
+  }, [
+    data?.restaurantOrders,
+    fetchMore,
+    hasMoreOrders,
+    isSingleVendor,
+    loading,
+  ]);
 
   useEffect(() => {
-    async function GetToken() {
+    async function getToken() {
       try {
         const result = await SecureStore.getItemAsync("notification-token");
-        if (result) {
-          setNotificationToken(JSON.parse(result));
-        } else {
+        if (!isMountedRef.current) return;
+        if (!result) {
           setNotificationToken(null);
+          return;
+        }
+        try {
+          const parsed: unknown = JSON.parse(result);
+          setNotificationToken(typeof parsed === "string" ? parsed : result);
+        } catch {
+          setNotificationToken(result);
         }
       } catch {
-        setNotificationToken(null);
+        if (isMountedRef.current) {
+          setNotificationToken(null);
+        }
       }
     }
-    GetToken();
+    void getToken();
   }, []);
 
   const clearRetryTimer = useCallback(() => {
@@ -145,7 +207,7 @@ const Provider = ({ children }: IRestaurantProviderProps) => {
     async (force = false) => {
       try {
         const restaurant = await getStoreId(storeIdKey);
-        if (!restaurant) {
+        if (!restaurant || !isMountedRef.current) {
           return;
         }
 
@@ -169,19 +231,22 @@ const Provider = ({ children }: IRestaurantProviderProps) => {
             if (!subscriptionData.data) return prev;
             const restaurantOrders = prev?.restaurantOrders ?? [];
             const { origin, order } = subscriptionData.data.subscribePlaceOrder;
+            if (!order?._id) return prev;
+
             if (origin === "new") {
               if (
-                restaurantOrders?.findIndex(
-                  (o: IOrder) => o?._id === order?._id,
+                restaurantOrders.findIndex(
+                  (o: IOrder) => o?._id === order._id,
                 ) > -1
-              )
+              ) {
                 return prev;
+              }
               return {
                 restaurantOrders: [order, ...restaurantOrders],
               };
             } else if (origin === "update") {
               const orderIndex = restaurantOrders.findIndex(
-                (o: IOrder) => o?._id === order?._id,
+                (o: IOrder) => o?._id === order._id,
               );
               // Not in the list yet (e.g. the initial "new" event was missed
               // during a socket reconnect) — add it so the store self-heals.
@@ -204,7 +269,9 @@ const Provider = ({ children }: IRestaurantProviderProps) => {
           onError: () => {
             cleanupSubscription();
             clearRetryTimer();
+            if (!isMountedRef.current) return;
             retryTimerRef.current = setTimeout(() => {
+              if (!isMountedRef.current) return;
               refetch().catch(() => {});
               void subscribeToMoreOrders(true);
             }, 1500);
@@ -258,7 +325,7 @@ const Provider = ({ children }: IRestaurantProviderProps) => {
     () => ({
       loading,
       loadMoreOrders,
-      hasMoreOrders,
+      hasMoreOrders: isSingleVendor ? hasMoreOrders : false,
       error,
       data,
       subscribeToMoreOrders,
@@ -272,6 +339,7 @@ const Provider = ({ children }: IRestaurantProviderProps) => {
       data,
       error,
       hasMoreOrders,
+      isSingleVendor,
       loading,
       loadMoreOrders,
       networkStatus,

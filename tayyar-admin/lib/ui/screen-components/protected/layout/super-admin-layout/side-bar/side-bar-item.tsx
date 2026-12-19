@@ -163,7 +163,7 @@ export default function SidebarItem({
                 ? label || text
                 : subMenu.map((item, index) => (
                     <HoveredSubMenuItem
-                      key={item.route || item.text || index}
+                      key={index}
                       text={item.label || item.text}
                       icon={item.icon}
                       active={isActive}

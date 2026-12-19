@@ -6,11 +6,8 @@ import { useApptheme } from "@/lib/context/theme.context";
 
 // Expo
 import { Redirect, Stack } from "expo-router";
-import { StatusBar, StatusBarStyle } from "expo-status-bar";
+import { StatusBar } from "expo-status-bar";
 import { useContext } from "react";
-
-// React Native Flash Message
-import FlashMessage from "react-native-flash-message";
 
 export default function ProtectedLayout() {
   const { appTheme, currentTheme } = useApptheme();
@@ -34,13 +31,19 @@ export default function ProtectedLayout() {
               headerStyle: {
                 backgroundColor: appTheme.screenBackground,
               },
+              headerTintColor: appTheme.fontMainColor,
               headerTitleAlign: "center",
+              contentStyle: {
+                backgroundColor: appTheme.screenBackground,
+              },
             }}
           >
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           </Stack>
-          <StatusBar style={currentTheme as StatusBarStyle} />
-          <FlashMessage position="bottom" />
+          <StatusBar
+            style={currentTheme === "dark" ? "light" : "dark"}
+            backgroundColor={appTheme.screenBackground}
+          />
         </>
       </SoundProvider>
     </RestaurantProvider.Provider>

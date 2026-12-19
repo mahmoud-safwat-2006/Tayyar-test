@@ -1,26 +1,24 @@
-// SearchOverlay.js
 import React, { useState, useEffect } from 'react'
 import {
   View,
   FlatList,
   TouchableOpacity,
-  Image,
   Animated,
   Platform,
   StatusBar,
   Alert
 } from 'react-native'
-import { MaterialIcons, Entypo, Ionicons } from '@expo/vector-icons'
+import { MaterialIcons, Entypo } from '@expo/vector-icons'
+import { useTranslation } from 'react-i18next'
 import TextDefault from '../Text/TextDefault/TextDefault'
 import Search from '../Main/Search/Search'
 import { scale } from '../../utils/scaling'
 import { escapeRegExp } from '../../utils/regex'
 import ShimmerImage from '../ShimmerImage/ShimmerImage'
-import { useTranslation } from 'react-i18next'
 import { isOpen } from '../../utils/customFunctions'
 import OutOfStockModal from '../OutOfStockModal/OutOfStockModal'
 
-const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 44 : StatusBar.currentHeight
+const STATUSBAR_HEIGHT = Platform.OS === 'ios' ? 44 : StatusBar.currentHeight || 0
 
 const SearchOverlay = ({
   isVisible,
@@ -33,9 +31,9 @@ const SearchOverlay = ({
   const { t, i18n } = useTranslation()
   const [search, setSearch] = useState('')
   const [filterData, setFilterData] = useState([])
-  const [showSearchResults, setShowSearchResults] = useState(false)
   const [outOfStockVisible, setOutOfStockVisible] = useState(false)
-  const isRTL = i18n.dir() === 'rtl' || currentTheme.isRTL
+  const isRTL = i18n.dir() === 'rtl' || Boolean(currentTheme?.isRTL)
+  const currencySymbol = configuration?.currencySymbol || 'EGP'
 
   useEffect(() => {
     if (!restaurant?.categories) return
@@ -44,12 +42,10 @@ const SearchOverlay = ({
       const filteredData = []
       restaurant.categories.forEach((category) => {
         category.foods?.forEach((food) => {
-          // Include all items, even out-of-stock ones
           filteredData.push(food)
         })
       })
       setFilterData(filteredData)
-      setShowSearchResults(false)
     } else {
       const escapedSearchText = escapeRegExp(search)
       const regex = new RegExp(escapedSearchText, 'i')
@@ -57,54 +53,50 @@ const SearchOverlay = ({
 
       restaurant.categories.forEach((category) => {
         category.foods?.forEach((food) => {
-          // Include all matching items regardless of stock status
-          const title = food.title.search(regex)
-          if (title >= 0 || food.description.search(regex) >= 0) {
+          const titleMatch = (food?.title || '').search(regex) >= 0
+          const descriptionMatch = (food?.description || '').search(regex) >= 0
+          if (titleMatch || descriptionMatch) {
             filteredData.push(food)
           }
         })
       })
       setFilterData(filteredData)
-      setShowSearchResults(true)
     }
   }, [search, restaurant])
 
-  const isRestaurantOpen = restaurant?.isOpen || restaurant?.isAvailable && isOpen(restaurant)
-  console.log('isRestaurantOpen :', isRestaurantOpen);
+  const isRestaurantOpen = Boolean(
+    restaurant?.isOpen || (restaurant?.isAvailable && isOpen(restaurant))
+  )
 
   const onPressItem = (food) => {
-    if (food.isOutOfStock) {
+    if (food?.isOutOfStock) {
       setOutOfStockVisible(true)
       return
     }
-    
+
     if (!isRestaurantOpen) {
-      // Show alert if restaurant is closed
       Alert.alert(
         '',
         t('restaurantClosed'),
         [
           {
-            text: t('סגור'), // Hebrew for "close"
+            text: t('close', {
+              defaultValue: isRTL ? 'إغلاق' : 'Close'
+            }),
             onPress: () => {
-              // Just close the search overlay
-              onClose()
+              onClose?.()
             },
             style: 'cancel'
           },
           {
             text: t('seeMenu'),
-            onPress: () => {
-              // Stay on search, don't navigate away
-              // Do nothing here
-            }
+            onPress: () => {}
           }
         ],
         { cancelable: true }
       )
     } else {
-      // Only navigate if restaurant is open
-      navigation.navigate('ItemDetail', {
+      navigation?.navigate?.('ItemDetail', {
         food: {
           ...food,
           restaurant: restaurant?._id,
@@ -114,118 +106,124 @@ const SearchOverlay = ({
         options: restaurant?.options || [],
         restaurant: restaurant?._id
       })
-      onClose() // Close the search overlay after navigation
+      onClose?.()
     }
   }
 
-  const renderItem = ({ item }) => (
-    <TouchableOpacity
-      style={[{
-        flexDirection: isRTL ? 'row-reverse' : 'row',
-        padding: scale(15),
-        borderBottomWidth: 1,
-        borderBottomColor: currentTheme.borderColor
-      }, 
-      { opacity: item.isOutOfStock ? 0.5 : 1 }]}
-      activeOpacity={0.7}
-      onPress={() => onPressItem(item)}
-    >
-      <ShimmerImage
-        style={{
-          height: scale(60),
-          width: scale(60),
-          borderRadius: scale(8)
-        }}
-        imageUrl={item.image}
-      />
+  const renderItem = ({ item }) => {
+    const firstVariation = item?.variations?.[0] || {}
+    const price = Number(firstVariation.price) || 0
+    const discounted = Number(firstVariation.discounted) || 0
 
-      <View style={{ 
-        flex: 1, 
-        marginLeft: isRTL ? 0 : scale(15), 
-        marginRight: isRTL ? scale(15) : 0,
-        alignItems: isRTL ? 'flex-end' : 'flex-start'
-      }}>
-        <TextDefault
-          numberOfLines={1}
-          textColor={currentTheme.fontMainColor}
-          style={{ 
-            fontSize: scale(16), 
-            marginBottom: scale(4),
-            textAlign: isRTL ? 'right' : 'left' 
+    return (
+      <TouchableOpacity
+        style={[
+          {
+            flexDirection: isRTL ? 'row-reverse' : 'row',
+            padding: scale(15),
+            borderBottomWidth: 1,
+            borderBottomColor: currentTheme.borderColor
+          },
+          { opacity: item?.isOutOfStock ? 0.5 : 1 }
+        ]}
+        activeOpacity={0.7}
+        onPress={() => onPressItem(item)}
+      >
+        <ShimmerImage
+          style={{
+            height: scale(60),
+            width: scale(60),
+            borderRadius: scale(8)
           }}
-          bold
-          isRTL={isRTL}
-        >
-          {item.title}
-        </TextDefault>
+          imageUrl={item?.image}
+        />
 
-        <TextDefault
-          numberOfLines={2}
-          textColor={currentTheme.fontSecondColor}
-          style={{ 
-            fontSize: scale(14), 
-            marginBottom: scale(4),
-            textAlign: isRTL ? 'right' : 'left'
+        <View
+          style={{
+            flex: 1,
+            marginLeft: isRTL ? 0 : scale(15),
+            marginRight: isRTL ? scale(15) : 0,
+            alignItems: isRTL ? 'flex-end' : 'flex-start'
           }}
-          isRTL={isRTL}
         >
-          {item.description}
-        </TextDefault>
-
-        <View style={{ 
-          flexDirection: isRTL ? 'row-reverse' : 'row', 
-          alignItems: 'center' 
-        }}>
           <TextDefault
+            numberOfLines={1}
             textColor={currentTheme.fontMainColor}
-            style={{ fontSize: scale(16) }}
+            style={{
+              fontSize: scale(16),
+              marginBottom: scale(4),
+              textAlign: isRTL ? 'right' : 'left'
+            }}
             bold
             isRTL={isRTL}
           >
-            {configuration.currencySymbol}
-            {item.variations[0].price}
+            {item?.title || ''}
           </TextDefault>
-          {item.variations[0].discounted > 0 && (
+
+          <TextDefault
+            numberOfLines={2}
+            textColor={currentTheme.fontSecondColor}
+            style={{
+              fontSize: scale(14),
+              marginBottom: scale(4),
+              textAlign: isRTL ? 'right' : 'left'
+            }}
+            isRTL={isRTL}
+          >
+            {item?.description || ''}
+          </TextDefault>
+
+          <View
+            style={{
+              flexDirection: isRTL ? 'row-reverse' : 'row',
+              alignItems: 'center'
+            }}
+          >
             <TextDefault
-              textColor={currentTheme.fontSecondColor}
-              style={{
-                fontSize: scale(14),
-                marginLeft: isRTL ? 0 : scale(8),
-                marginRight: isRTL ? scale(8) : 0,
-                textDecorationLine: 'line-through'
-              }}
+              textColor={currentTheme.fontMainColor}
+              style={{ fontSize: scale(16) }}
+              bold
               isRTL={isRTL}
             >
-              {configuration.currencySymbol}
-              {(
-                item.variations[0].price + item.variations[0].discounted
-              ).toFixed(2)}
+              {currencySymbol}
+              {price}
             </TextDefault>
-          )}
+            {discounted > 0 && (
+              <TextDefault
+                textColor={currentTheme.fontSecondColor}
+                style={{
+                  fontSize: scale(14),
+                  marginLeft: isRTL ? 0 : scale(8),
+                  marginRight: isRTL ? scale(8) : 0,
+                  textDecorationLine: 'line-through'
+                }}
+                isRTL={isRTL}
+              >
+                {currencySymbol}
+                {(price + discounted).toFixed(2)}
+              </TextDefault>
+            )}
+          </View>
         </View>
-      </View>
 
-      <View
-        style={{
-          backgroundColor: currentTheme.primary,
-          width: scale(32),
-          height: scale(32),
-          borderRadius: scale(16),
-          justifyContent: 'center',
-          alignItems: 'center',
-          alignSelf: 'center'
-        }}
-      >
-        <MaterialIcons
-          name='add'
-          size={scale(20)}
-          color={currentTheme.white}
-        />
-      </View>
-    </TouchableOpacity>
-  )
+        <View
+          style={{
+            backgroundColor: currentTheme.primary,
+            width: scale(32),
+            height: scale(32),
+            borderRadius: scale(16),
+            justifyContent: 'center',
+            alignItems: 'center',
+            alignSelf: 'center'
+          }}
+        >
+          <MaterialIcons name='add' size={scale(20)} color={currentTheme.white} />
+        </View>
+      </TouchableOpacity>
+    )
+  }
 
-  const keyExtractor = (item, index) => `food-item-${item._id || index}`
+  const keyExtractor = (item, index) => `food-item-${item?._id || index}`
 
   if (!isVisible) return null
 
@@ -274,7 +272,9 @@ const SearchOverlay = ({
           search={search}
           newheaderColor={currentTheme.themeBackground}
           cartContainer={currentTheme.fontSecondColor}
-          placeHolder={`Search in ${restaurant?.name}`}
+          placeHolder={`${t('search', {
+            defaultValue: isRTL ? 'ابحث في' : 'Search in'
+          })} ${restaurant?.name || ''}`.trim()}
           containerStyle={{ flex: 1 }}
           isRTL={isRTL}
         />
@@ -289,8 +289,8 @@ const SearchOverlay = ({
         initialNumToRender={10}
         windowSize={10}
         maxToRenderPerBatch={10}
-        removeClippedSubviews={true}
-        keyboardShouldPersistTaps="handled"
+        removeClippedSubviews
+        keyboardShouldPersistTaps='handled'
         ListEmptyComponent={() => (
           <View style={{ flex: 1, alignItems: 'center', paddingTop: scale(40) }}>
             <TextDefault

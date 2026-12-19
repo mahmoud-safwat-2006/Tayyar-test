@@ -4,6 +4,7 @@ const sessionListeners = new Set()
 const sessionModalDismissListeners = new Set()
 let sessionInvalidationPromise = null
 let logoutInProgress = false
+
 export const SESSION_EXPIRY_REASONS = [
   'invalid_token',
   'token_expired',
@@ -30,17 +31,17 @@ export const subscribeToSessionExpiredModalDismiss = (listener) => {
 export const dismissSessionExpiredModal = () => {
   const listeners = Array.from(sessionModalDismissListeners)
   return Promise.allSettled(
-    listeners.map(listener => Promise.resolve(listener()))
+    listeners.map((listener) => Promise.resolve().then(() => listener()))
   )
 }
 
 export const setLogoutInProgress = (value) => {
-  logoutInProgress = value
+  logoutInProgress = Boolean(value)
 }
 
 export const isLogoutInProgress = () => logoutInProgress
 
-export const invalidateUserSession = async (payload = {}) => {
+export const invalidateUserSession = async(payload = {}) => {
   if (logoutInProgress) {
     return null
   }
@@ -49,13 +50,15 @@ export const invalidateUserSession = async (payload = {}) => {
     return sessionInvalidationPromise
   }
 
-  sessionInvalidationPromise = (async () => {
+  sessionInvalidationPromise = (async() => {
     try {
       await deleteToken(payload.mode)
 
       const listeners = Array.from(sessionListeners)
       await Promise.allSettled(
-        listeners.map(listener => Promise.resolve(listener(payload)))
+        listeners.map((listener) =>
+          Promise.resolve().then(() => listener(payload))
+        )
       )
     } finally {
       sessionInvalidationPromise = null

@@ -1,5 +1,5 @@
 import React, { useContext } from 'react'
-import { SafeAreaView, Platform, Share, Alert, Clipboard } from 'react-native'
+import { SafeAreaView, Platform, Share, Clipboard } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
 import { useTranslation } from 'react-i18next'
 
@@ -17,7 +17,7 @@ const ReferAFriend = () => {
   const { t, i18n } = useTranslation()
   const { profile } = useContext(UserContext)
   const { orders } = useContext(OrdersContext)
-  console.log("Orders in refer friend:", orders)
+  console.log('Orders in refer friend:', orders)
   const themeContext = useContext(ThemeContext)
   const currentTheme = {
     isRTL: i18n.dir() === 'rtl',
@@ -29,7 +29,7 @@ const ReferAFriend = () => {
     process.env.EXPO_PUBLIC_APP_DOWNLOAD_URL || 'https://tayyar.com'
   const hasOrders = orders && orders.length > 0
 
-  const handleCopyCode = async (code) => {
+  const handleCopyCode = async(code) => {
     // Direct copy using Share API
     const referralCodeToUse = code
 
@@ -49,7 +49,7 @@ const ReferAFriend = () => {
     // }
   }
 
-  const handleShare = async (referralCode) => {
+  const handleShare = async(referralCode) => {
     const shareMessage = t('Join me on this amazing food delivery app! Use my referral code {{code}} and get 1 free delivery. Download now: {{url}}', {
       code: referralCode,
       url: appDownloadUrl
@@ -83,20 +83,22 @@ const ReferAFriend = () => {
         onBack={() => navigation.goBack()}
       />
 
-      {hasOrders ? (
+      {hasOrders
+        ? (
         <InviteState
           currentTheme={currentTheme}
           referralCode={referralCode}
           onCopyCode={handleCopyCode}
           onShare={handleShare}
         />
-      ) : (
+          )
+        : (
         <ShopNowState
           currentTheme={currentTheme}
           onStartShopping={handleStartShopping}
         />
 
-      )}
+          )}
     </SafeAreaView>
   )
 }

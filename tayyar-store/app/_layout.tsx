@@ -28,7 +28,7 @@ function ModeAwareRootLayout() {
   const { currentTheme, appTheme } = useApptheme();
   const { environment, isModeReady, mode, storeIdKey, tokenKey } =
     useStoreMode();
-  const [loaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     SpaceMono: require("../lib/assets/fonts/SpaceMono-Regular.ttf"),
     Inter: require("../lib/assets/fonts/Inter.ttf"),
   });
@@ -45,6 +45,8 @@ function ModeAwareRootLayout() {
   );
 
   useEffect(() => {
+    if (!isModeReady) return;
+
     let mounted = true;
     setIsTokenReady(false);
 
@@ -74,10 +76,12 @@ function ModeAwareRootLayout() {
     client,
     environment.GRAPHQL_URL,
     environment.PUBLIC_ACCESS_REQUIRED,
+    isModeReady,
     mode,
   ]);
 
-  const appReady = loaded && isModeReady && isTokenReady;
+  const fontReady = fontsLoaded || Boolean(fontError);
+  const appReady = fontReady && isModeReady && isTokenReady;
 
   return (
     <AnimatedSplashScreen ready={appReady}>
@@ -87,8 +91,8 @@ function ModeAwareRootLayout() {
             <AuthProvider client={client}>
               <ConfigurationProvider>
                 <StatusBar
-                  style={currentTheme ?? "dark"}
-                  backgroundColor={appTheme.themeBackground ?? ""}
+                  style={currentTheme === "dark" ? "light" : "dark"}
+                  backgroundColor={appTheme.themeBackground ?? "#FAFAFA"}
                 />
                 <UserProvider>
                   <UnavailableStatus />

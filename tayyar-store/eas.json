@@ -19,13 +19,8 @@
         "buildType": "apk"
       }
     },
-
     "production": {
       "channel": "production",
-      "env": {
-        "EXPO_PUBLIC_SINGLE_VENDOR_GRAPHQL_URL": "https://tayyar-api-production-9b09.up.railway.app/graphql",
-        "EXPO_PUBLIC_SINGLE_VENDOR_WS_GRAPHQL_URL": "wss://tayyar-api-production-9b09.up.railway.app/graphql"
-      },
       "ios": {
         "image": "macos-sequoia-15.6-xcode-26.2"
       }
@@ -35,10 +30,6 @@
     "production": {
       "android": {
         "track": "production"
-      },
-      "ios": {
-        "ascAppId": "1526672537",
-        "appleTeamId": "GDFK7MVY6P"
       }
     }
   },

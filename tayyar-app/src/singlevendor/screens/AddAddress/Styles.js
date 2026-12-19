@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native'
 import { alignment } from '../../../utils/alignment'
 import { scale } from '../../../utils/scaling'
 
-const styles = (props)=> StyleSheet.create({
+const styles = (props) => StyleSheet.create({
   headerLeftIcon: {
     ...alignment.MLmedium,
     ...alignment.PxSmall,

@@ -94,5 +94,3 @@ const styles = (props = null) =>
       minHeight: scale(60)
     }
   })
-
-

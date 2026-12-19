@@ -17,9 +17,11 @@ const UpdateButton = ({ onPress, disabled, loading, currentTheme }) => {
       disabled={disabled}
       activeOpacity={0.8}
     >
-      {loading ? (
+      {loading
+        ? (
         <ActivityIndicator color="#FFFFFF" />
-      ) : (
+          )
+        : (
         <TextDefault
           textColor={disabled ? currentTheme.gray300 || '#6B7280' : '#FFFFFF'}
           style={styles(currentTheme).buttonText}
@@ -27,7 +29,7 @@ const UpdateButton = ({ onPress, disabled, loading, currentTheme }) => {
         >
           {t('update')}
         </TextDefault>
-      )}
+          )}
     </TouchableOpacity>
   )
 }

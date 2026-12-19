@@ -1,2 +1,2 @@
-import suggestedItems from './suggestedItems'
-export default suggestedItems
+import SuggestedItems from './SuggestedItems'
+export default SuggestedItems

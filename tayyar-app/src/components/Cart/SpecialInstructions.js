@@ -7,23 +7,23 @@ import TextDefault from '../Text/TextDefault/TextDefault'
 import { InstructionsModal } from './InstructionsModal'
 
 export const SpecialInstructions = ({ theme, instructions, onSubmitInstructions, t }) => {
-    const [value, setValue] = useState(instructions)
-    const [isVisible, setIsVisible] = useState(false)
-    const hideModal = _ => {
-        setIsVisible(false)
-    }
-    const showModal = _ => {
-        setIsVisible(true)
-    }
+  const [value, setValue] = useState(instructions)
+  const [isVisible, setIsVisible] = useState(false)
+  const hideModal = _ => {
+    setIsVisible(false)
+  }
+  const showModal = _ => {
+    setIsVisible(true)
+  }
 
-    const onSubmit = _ => {
-        onSubmitInstructions(value)
-        hideModal()
-    }
+  const onSubmit = _ => {
+    onSubmitInstructions(value)
+    hideModal()
+  }
 
-    const styles = useStyles(theme)
+  const styles = useStyles(theme)
 
-    return (
+  return (
       <TouchableOpacity
         activeOpacity={0.75}
         style={styles.instructionRow}
@@ -50,5 +50,5 @@ export const SpecialInstructions = ({ theme, instructions, onSubmitInstructions,
         </View>
         <InstructionsModal theme={theme} isVisible={isVisible} hideModal={hideModal} onSubmit={onSubmit} value={value} setValue={setValue} t={t} />
       </TouchableOpacity>
-    )
+  )
 }

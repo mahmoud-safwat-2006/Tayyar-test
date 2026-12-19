@@ -1,5 +1,4 @@
-import { StyleSheet, Dimensions } from 'react-native'
-const { height, width } = Dimensions.get('window')
+import { StyleSheet } from 'react-native'
 import { scale } from '../../utils/scaling'
 
 const styles = (props = null) =>

@@ -3,87 +3,44 @@ const APP_MODES = {
   SINGLE: 'SINGLE'
 }
 
+const DEFAULT_GRAPHQL_URL =
+  process.env.EXPO_PUBLIC_GRAPHQL_URL || 'http://localhost:8001/graphql'
+const DEFAULT_WS_GRAPHQL_URL =
+  process.env.EXPO_PUBLIC_WS_GRAPHQL_URL || 'ws://localhost:8001/graphql'
+const DEFAULT_REST_URL =
+  process.env.EXPO_PUBLIC_SERVER_REST_URL || 'http://localhost:8001/'
+
+const buildEnvEntry = () => ({
+  GRAPHQL_URL: DEFAULT_GRAPHQL_URL,
+  WS_GRAPHQL_URL: DEFAULT_WS_GRAPHQL_URL,
+  SERVER_URL: process.env.EXPO_PUBLIC_SERVER_URL || DEFAULT_GRAPHQL_URL,
+  SERVER_REST_URL: DEFAULT_REST_URL,
+  CLARITY_ENABLED: process.env.EXPO_PUBLIC_CLARITY_ENABLED === 'true'
+})
+
 const MULTI_ENV_CONFIG = {
-  development: {
-    GRAPHQL_URL: 'https://aws-server-v2.tayyar.com/graphql',
-    WS_GRAPHQL_URL: 'wss://aws-server-v2.tayyar.com/graphql',
-    SERVER_URL: 'https://aws-server-v2.tayyar.com/graphql',
-    SERVER_REST_URL: 'https://aws-server-v2.tayyar.com/',
-    // GRAPHQL_URL: 'https://backup-server.tayyar.com/graphql',
-    // WS_GRAPHQL_URL: 'wss://backup-server.tayyar.com/graphql',
-    // SERVER_URL: 'https://backup-server.tayyar.com/graphql',
-    // SERVER_REST_URL: 'https://backup-server.tayyar.com/',
-    // GRAPHQL_URL: 'http://192.168.1.175:8001/graphql',
-    // WS_GRAPHQL_URL: 'wss://192.168.1.175:8001/graphql',
-    // SERVER_URL: 'http://192.168.1.175:8001/graphql',
-    // SERVER_REST_URL: 'http://192.168.1.175:8001/',
-    CLARITY_ENABLED: true
-  },
-  staging: {
-    GRAPHQL_URL: 'https://aws-server-v2.tayyar.com/graphql',
-    WS_GRAPHQL_URL: 'wss://aws-server-v2.tayyar.com/graphql',
-    SERVER_URL: 'https://aws-server-v2.tayyar.com/graphql',
-    SERVER_REST_URL: 'https://aws-server-v2.tayyar.com/',
-    // GRAPHQL_URL: 'https://backup-server.tayyar.com/graphql',
-    // WS_GRAPHQL_URL: 'wss://backup-server.tayyar.com/graphql',
-    // SERVER_URL: 'https://backup-server.tayyar.com/graphql',
-    // SERVER_REST_URL: 'https://backup-server.tayyar.com/',
-    // GRAPHQL_URL: 'http://192.168.1.175:8001/graphql',
-    // WS_GRAPHQL_URL: 'wss://192.168.1.175:8001/graphql',
-    // SERVER_URL: 'http://192.168.1.175:8001/graphql',
-    // SERVER_REST_URL: 'http://192.168.1.175:8001/',
-    CLARITY_ENABLED: true
-  },
-  production: {
-    GRAPHQL_URL: 'https://aws-server-v2.tayyar.com/graphql',
-    WS_GRAPHQL_URL: 'wss://aws-server-v2.tayyar.com/graphql',
-    SERVER_URL: 'https://aws-server-v2.tayyar.com/graphql',
-    SERVER_REST_URL: 'https://aws-server-v2.tayyar.com/',
-    // GRAPHQL_URL: 'https://backup-server.tayyar.com/graphql',
-    // WS_GRAPHQL_URL: 'wss://backup-server.tayyar.com/graphql',
-    // SERVER_URL: 'https://backup-server.tayyar.com/graphql',
-    // SERVER_REST_URL: 'https://backup-server.tayyar.com/',
-    // GRAPHQL_URL: 'http://192.168.1.175:8001/graphql',
-    // WS_GRAPHQL_URL: 'wss://192.168.1.175:8001/graphql',
-    // SERVER_URL: 'http://192.168.1.175:8001/graphql',
-    // SERVER_REST_URL: 'http://192.168.1.175:8001/',
-    CLARITY_ENABLED: true
-  }
+  development: buildEnvEntry(),
+  staging: buildEnvEntry(),
+  production: buildEnvEntry()
 }
 
-// Single-vendor production backend. Environment variables can still override
-// it for local or staging builds when needed.
-const SINGLE_VENDOR_DEFAULT_HOST =
-  'tayyar-api-production-9b09.up.railway.app'
-
 const getSingleVendorConfig = () => {
-  const graphqlUrl = process.env.EXPO_PUBLIC_SINGLE_VENDOR_GRAPHQL_URL
-  const wsGraphqlUrl = process.env.EXPO_PUBLIC_SINGLE_VENDOR_WS_GRAPHQL_URL
-  const serverRestUrl = process.env.EXPO_PUBLIC_SINGLE_VENDOR_REST_URL
-  const explicitlyEnabled =
-    process.env.EXPO_PUBLIC_SINGLE_VENDOR_ENABLED === 'true'
-
-  if (graphqlUrl && wsGraphqlUrl && serverRestUrl) {
-    return {
-      GRAPHQL_URL: graphqlUrl,
-      WS_GRAPHQL_URL: wsGraphqlUrl,
-      SERVER_URL: graphqlUrl,
-      SERVER_REST_URL: serverRestUrl,
-      CLARITY_ENABLED: false,
-      PUBLIC_ACCESS_REQUIRED: true,
-      SINGLE_VENDOR_ENABLED: explicitlyEnabled
-    }
-  }
+  const graphqlUrl =
+    process.env.EXPO_PUBLIC_SINGLE_VENDOR_GRAPHQL_URL || DEFAULT_GRAPHQL_URL
+  const wsGraphqlUrl =
+    process.env.EXPO_PUBLIC_SINGLE_VENDOR_WS_GRAPHQL_URL || DEFAULT_WS_GRAPHQL_URL
+  const serverRestUrl =
+    process.env.EXPO_PUBLIC_SINGLE_VENDOR_REST_URL || DEFAULT_REST_URL
 
   return {
-    GRAPHQL_URL: `https://${SINGLE_VENDOR_DEFAULT_HOST}/graphql`,
-    WS_GRAPHQL_URL: `wss://${SINGLE_VENDOR_DEFAULT_HOST}/graphql`,
-    SERVER_URL: `https://${SINGLE_VENDOR_DEFAULT_HOST}/graphql`,
-    SERVER_REST_URL: `https://${SINGLE_VENDOR_DEFAULT_HOST}/`,
-    CLARITY_ENABLED: false,
+    GRAPHQL_URL: graphqlUrl,
+    WS_GRAPHQL_URL: wsGraphqlUrl,
+    SERVER_URL: graphqlUrl,
+    SERVER_REST_URL: serverRestUrl,
+    CLARITY_ENABLED: process.env.EXPO_PUBLIC_CLARITY_ENABLED === 'true',
     PUBLIC_ACCESS_REQUIRED: true,
     SINGLE_VENDOR_ENABLED:
-      process.env.EXPO_PUBLIC_SINGLE_VENDOR_ENABLED !== 'false'
+      process.env.EXPO_PUBLIC_SINGLE_VENDOR_ENABLED === 'true'
   }
 }
 

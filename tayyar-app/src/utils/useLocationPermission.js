@@ -4,7 +4,7 @@ import * as Location from 'expo-location'
 const useLocationPermission = () => {
   const [isLoading, setIsLoading] = useState(false)
 
-  const requestPermission = useCallback(async () => {
+  const requestPermission = useCallback(async() => {
     setIsLoading(true)
     try {
       const result = await Location.requestForegroundPermissionsAsync()
@@ -29,4 +29,3 @@ const useLocationPermission = () => {
 }
 
 export default useLocationPermission
-

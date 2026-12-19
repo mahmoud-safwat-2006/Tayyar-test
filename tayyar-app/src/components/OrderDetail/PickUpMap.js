@@ -6,8 +6,7 @@ import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { linkToMapsApp } from '../../utils/links'
 import { mapStyle } from '../../utils/mapStyle'
 import darkMapStyle from '../../utils/DarkMapStyles'
-import {useTranslation} from 'react-i18next'
-
+import { useTranslation } from 'react-i18next'
 
 const { width, height } = Dimensions.get('window')
 
@@ -19,7 +18,7 @@ const DEFAULT_PADDING = { top: 40, right: 40, bottom: 40, left: 40 }
 const PickUpMap = ({ deliveryAddress, pickupAddress }) => {
   const themeContext = useContext(ThemeContext)
   let map = null
-  const {t} = useTranslation()
+  const { t } = useTranslation()
 
   useEffect(() => {
     const destination = {
@@ -45,7 +44,7 @@ const PickUpMap = ({ deliveryAddress, pickupAddress }) => {
         width: '90%',
         alignSelf: 'center',
         height: scale(200),
-        marginTop: scale(20),
+        marginTop: scale(20)
       }}>
       <MapView
         ref={ref => {

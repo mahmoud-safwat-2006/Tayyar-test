@@ -163,13 +163,13 @@ export default function ShopTypesForm({
           if (!isEditing.bool) {
             formData = {
               name: values.name,
-              image: values.image || 'https://placehold.co/600x400',
+              image: values.image || `${(process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:8001/').replace(/\/$/, '')}/seed/shop-restaurants.png`,
             };
           } else {
             formData = {
               _id: values._id,
               name: values.name,
-              image: values.image || 'https://placehold.co/600x400',
+              image: values.image || `${(process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:8001/').replace(/\/$/, '')}/seed/shop-restaurants.png`,
               isActive: values.isActive || false,
             };
           }

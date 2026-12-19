@@ -5,8 +5,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 // React Native
 import {
-  KeyboardAvoidingView,
+  I18nManager,
   Image,
+  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -15,8 +16,6 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-
-// Components
 
 // Icon
 import { FontAwesome, FontAwesome6 } from "@expo/vector-icons";
@@ -38,20 +37,14 @@ import { RIDER_SERVER_MODES, RiderServerMode } from "@/lib/mode/rider-mode";
 
 const multiVendorDemoCredentials: ILoginInitialValues = {
   username:
-    process.env.EXPO_PUBLIC_MULTI_VENDOR_RIDER_DEMO_USERNAME ??
-    (__DEV__ ? "ryanabotreef" : ""),
-  password:
-    process.env.EXPO_PUBLIC_MULTI_VENDOR_RIDER_DEMO_PASSWORD ??
-    (__DEV__ ? "Rider@123" : ""),
+    process.env.EXPO_PUBLIC_MULTI_VENDOR_RIDER_DEMO_USERNAME?.trim() ?? "",
+  password: process.env.EXPO_PUBLIC_MULTI_VENDOR_RIDER_DEMO_PASSWORD ?? "",
 };
 
 const singleVendorDemoCredentials: ILoginInitialValues = {
   username:
-    process.env.EXPO_PUBLIC_SINGLE_VENDOR_RIDER_DEMO_USERNAME ??
-    (__DEV__ ? "tayyarRider@gmail.com" : ""),
-  password:
-    process.env.EXPO_PUBLIC_SINGLE_VENDOR_RIDER_DEMO_PASSWORD ??
-    (__DEV__ ? "tayyar@123" : ""),
+    process.env.EXPO_PUBLIC_SINGLE_VENDOR_RIDER_DEMO_USERNAME?.trim() ?? "",
+  password: process.env.EXPO_PUBLIC_SINGLE_VENDOR_RIDER_DEMO_PASSWORD ?? "",
 };
 
 const LoginScreen = () => {
@@ -75,22 +68,22 @@ const LoginScreen = () => {
   // Handlers
   const onLoginHandler = async (creds: ILoginInitialValues) => {
     try {
-      await onLogin(creds.username.toLowerCase(), creds.password);
+      await onLogin(creds.username.trim().toLowerCase(), creds.password);
     } catch (err: unknown) {
       if (__DEV__) {
-        console.log(err);
+        console.warn("Login error:", err);
       }
     }
   };
 
-  // Clear any stale Apollo cache once when the login screen mounts (e.g. after
-  // logout) — not on every `creds` change, which would abort in-flight queries.
+  // Clear any stale Apollo cache once when the login screen mounts
   useEffect(() => {
-    client
-      ?.clearStore()
-      .catch((err) => __DEV__ && console.log("Apollo clearStore error:", err));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    client?.clearStore().catch((err: unknown) => {
+      if (__DEV__) {
+        console.warn("Apollo clearStore error:", err);
+      }
+    });
+  }, [client]);
 
   const onModeSelected = async (nextMode: RiderServerMode) => {
     if (isLogging) return;
@@ -99,8 +92,11 @@ const LoginScreen = () => {
 
   if (isLogging) {
     return (
-      <View className="flex-1 items-center justify-center">
-        <Text>{t("Loading...")}</Text>
+      <View
+        className="flex-1 items-center justify-center"
+        style={{ backgroundColor: appTheme.themeBackground }}
+      >
+        <Text style={{ color: appTheme.fontMainColor }}>{t("Loading...")}</Text>
       </View>
     );
   }
@@ -124,7 +120,14 @@ const LoginScreen = () => {
             validationSchema={SignInSchema}
             onSubmit={onLoginHandler}
           >
-            {({ handleChange, handleBlur, handleSubmit, values, errors }) => {
+            {({
+              handleChange,
+              handleBlur,
+              handleSubmit,
+              values,
+              errors,
+              touched,
+            }) => {
               return (
                 <View className="flex-1 items-center">
                   {isModeToggleEnabled && (
@@ -150,7 +153,7 @@ const LoginScreen = () => {
                             accessibilityState={{ selected }}
                             disabled={isLogging}
                             onPress={() => void onModeSelected(serverMode)}
-                            className="flex-1 flex-row items-center justify-center px-2"
+                            className="flex-1 flex-row items-center justify-center gap-2 px-2"
                             style={{
                               backgroundColor: selected
                                 ? `${appTheme.primary}12`
@@ -173,7 +176,6 @@ const LoginScreen = () => {
                                   ? appTheme.primary
                                   : appTheme.fontSecondColor
                               }
-                              style={{ marginRight: 8 }}
                             />
                             <Text
                               className="text-sm font-semibold"
@@ -215,7 +217,7 @@ const LoginScreen = () => {
 
                     {/* Title */}
                     <Text
-                      className="text-center text-xl font-semibold "
+                      className="text-center text-xl font-semibold"
                       style={{ color: appTheme.fontMainColor }}
                     >
                       {t("Enter Your Credentials to login")}
@@ -228,9 +230,8 @@ const LoginScreen = () => {
                     </Text>
 
                     {/* Email Input */}
-
                     <View
-                      className="flex-row items-center border rounded-lg px-3  mb-[-4]"
+                      className="flex-row items-center border rounded-lg px-3"
                       style={{
                         borderColor: appTheme.borderLineColor,
                         backgroundColor: appTheme.themeBackground,
@@ -238,25 +239,30 @@ const LoginScreen = () => {
                     >
                       <TextInput
                         className="flex-1 h-12 text-base"
-                        style={{ color: appTheme.fontMainColor }}
+                        style={{
+                          color: appTheme.fontMainColor,
+                          textAlign: I18nManager.isRTL ? "right" : "left",
+                        }}
                         placeholder={t("Email")}
                         placeholderTextColor={appTheme.fontSecondColor}
                         keyboardType="email-address"
                         inputMode="email"
+                        autoCapitalize="none"
+                        autoCorrect={false}
                         value={values.username}
                         onChangeText={handleChange("username")}
                         onBlur={handleBlur("username")}
                       />
                     </View>
-                    {errors.username && (
+                    {touched.username && errors.username && (
                       <Text className="mb-2 text-sm text-red-500">
-                        {errors?.username}
+                        {t(errors.username)}
                       </Text>
                     )}
 
                     {/* Password Input */}
                     <View
-                      className="flex-row items-center border  rounded-lg px-3  mb-[-4]"
+                      className="flex-row items-center border rounded-lg px-3 gap-2"
                       style={{
                         backgroundColor: appTheme.themeBackground,
                         borderColor: appTheme.borderLineColor,
@@ -264,17 +270,22 @@ const LoginScreen = () => {
                     >
                       <TextInput
                         className="flex-1 h-12 text-base"
-                        style={{ color: appTheme.fontMainColor }}
+                        style={{
+                          color: appTheme.fontMainColor,
+                          textAlign: I18nManager.isRTL ? "right" : "left",
+                        }}
                         placeholder={t("Password")}
                         secureTextEntry={!passwordVisible}
+                        autoCapitalize="none"
+                        autoCorrect={false}
                         placeholderTextColor={appTheme.fontSecondColor}
                         value={values.password}
                         onChangeText={handleChange("password")}
                         onBlur={handleBlur("password")}
                       />
                       <TouchableOpacity
+                        accessibilityRole="button"
                         onPress={() => setPasswordVisible(!passwordVisible)}
-                        className="ml-2"
                       >
                         <FontAwesome6
                           name={passwordVisible ? "eye-slash" : "eye"}
@@ -283,16 +294,17 @@ const LoginScreen = () => {
                         />
                       </TouchableOpacity>
                     </View>
-                    {errors.password && (
+                    {touched.password && errors.password && (
                       <Text className="mb-2 text-sm text-red-500">
-                        {errors?.password}
+                        {t(errors.password)}
                       </Text>
                     )}
+
                     <CustomContinueButton
                       title={t("Login")}
                       onPress={() => handleSubmit()}
                       disabled={isLogging}
-                      className="self-center"
+                      className="self-center mt-2"
                     />
                   </View>
                 </View>

@@ -151,10 +151,14 @@ const setupApollo = ({
       RestaurantPreview: {
         fields: {
           distanceWithCurrentLocation: {
-            read(_existing, { variables, field, readField }) {
+            read(_existing, { variables, readField }) {
               const restaurantLocation = readField('location')
-              const distance = calculateDistance(restaurantLocation?.coordinates[0], restaurantLocation?.coordinates[1], variables.latitude, variables.longitude)
-              return distance
+              const lat = restaurantLocation?.coordinates?.[0]
+              const lng = restaurantLocation?.coordinates?.[1]
+              if (lat == null || lng == null || variables?.latitude == null || variables?.longitude == null) {
+                return null
+              }
+              return calculateDistance(lat, lng, variables.latitude, variables.longitude)
             }
           }
         }
@@ -185,14 +189,14 @@ const setupApollo = ({
         return {
           authorization: token && !hasExpiredUserToken ? `Bearer ${token}` : '',
           'x-platform': Platform.OS,
-          'accept-language': i18n.language || 'en',
+          'accept-language': i18n.resolvedLanguage || i18n.language || 'en',
           'user-agent': `TayyarApp/${Platform.OS}`
         }
       }
     }
   })
 
-  const request = async operation => {
+  const request = async(operation) => {
     const publicToken = publicAccessRequired
       ? await getValidPublicToken(GRAPHQL_URL)
       : null
@@ -214,7 +218,7 @@ const setupApollo = ({
           : {}),
         ...(publicAccessRequired ? { nonce } : {}),
         'user-agent': `TayyarApp/${Platform.OS}`,
-        'accept-language': 'en-US',
+        'accept-language': i18n.resolvedLanguage || i18n.language || 'en',
         'x-platform': Platform.OS
       }
     })
@@ -222,20 +226,26 @@ const setupApollo = ({
 
   const requestLink = new ApolloLink(
     (operation, forward) =>
-      new Observable(observer => {
+      new Observable((observer) => {
         let handle
+        let cancelled = false
+
         Promise.resolve(operation)
-          .then(oper => request(oper))
+          .then((oper) => request(oper))
           .then(() => {
+            if (cancelled) return
             handle = forward(operation).subscribe({
               next: observer.next.bind(observer),
               error: observer.error.bind(observer),
               complete: observer.complete.bind(observer)
             })
           })
-          .catch(observer.error.bind(observer))
+          .catch((err) => {
+            if (!cancelled) observer.error(err)
+          })
 
         return () => {
+          cancelled = true
           if (handle) handle.unsubscribe()
         }
       })
@@ -298,8 +308,11 @@ const setupApollo = ({
 
     return new Observable((observer) => {
       let handle
+      let cancelled = false
+
       fetchPublicAccessToken(GRAPHQL_URL)
         .then(() => {
+          if (cancelled) return
           operation.setContext((prev) => ({ ...prev, publicTokenRetried: true }))
           handle = forward(operation).subscribe({
             next: observer.next.bind(observer),
@@ -308,11 +321,13 @@ const setupApollo = ({
           })
         })
         .catch((refreshError) => {
+          if (cancelled) return
           FlashMessage({ message: i18n.t('sessionRefreshFailed'), duration: 2500 })
           observer.error(refreshError)
         })
 
       return () => {
+        cancelled = true
         if (handle) handle.unsubscribe()
       }
     })

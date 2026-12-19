@@ -41,7 +41,7 @@ const OrderSummaryDetails = ({
         textColor={currentTheme.colorTextMuted}
         style={themedStyles.taxNote}
         bold
-        
+
       >
         {t('incl. taxes (if applicable)') || 'incl. taxes (if applicable)'}
       </TextDefault>

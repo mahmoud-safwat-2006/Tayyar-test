@@ -1,23 +1,23 @@
-import React, { useContext } from 'react';
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
-import { useTranslation } from 'react-i18next';
-import ThemeContext from '../../../ui/ThemeContext/ThemeContext';
-import { theme } from '../../../utils/themeColors';
-import { scale } from '../../../utils/scaling';
-import TextDefault from '../../../components/Text/TextDefault/TextDefault';
+import React, { useContext } from 'react'
+import { View, TouchableOpacity, StyleSheet } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
+import { theme } from '../../../utils/themeColors'
+import { scale } from '../../../utils/scaling'
+import TextDefault from '../../../components/Text/TextDefault/TextDefault'
 
 const DateSelector = ({ dates, selectedDate, onSelectDate }) => {
-  const { i18n } = useTranslation();
-  const themeContext = useContext(ThemeContext);
+  const { i18n } = useTranslation()
+  const themeContext = useContext(ThemeContext)
   const currentTheme = {
     isRTL: i18n.dir() === 'rtl',
     ...theme[themeContext.ThemeValue]
-  };
+  }
 
   return (
     <View style={styles(currentTheme).container}>
       {dates.map((date) => {
-        const isSelected = selectedDate.id === date.id;
+        const isSelected = selectedDate.id === date.id
         return (
           <TouchableOpacity
             key={date.id}
@@ -37,11 +37,11 @@ const DateSelector = ({ dates, selectedDate, onSelectDate }) => {
               {date.label}, {date.date}
             </TextDefault>
           </TouchableOpacity>
-        );
+        )
       })}
     </View>
-  );
-};
+  )
+}
 
 const styles = (props = null) =>
   StyleSheet.create({
@@ -67,6 +67,6 @@ const styles = (props = null) =>
       borderColor: props !== null ? props.fontMainColor : '#000',
       borderWidth: 2
     }
-  });
+  })
 
-export default DateSelector;
+export default DateSelector

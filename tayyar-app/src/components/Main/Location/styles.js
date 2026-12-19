@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { scale, verticalScale } from '../../../utils/scaling'
+import { scale } from '../../../utils/scaling'
 
 const styles = (props = null) => {
   return StyleSheet.create({
@@ -28,7 +28,7 @@ const styles = (props = null) => {
       borderRadius: scale(28),
       justifyContent: 'center',
       alignItems: 'center',
-      overflow: 'hidden',
+      overflow: 'hidden'
     },
     headerContainer: {
       flex: 1,

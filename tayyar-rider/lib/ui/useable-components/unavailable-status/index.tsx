@@ -1,18 +1,26 @@
-import { useUserContext } from "@/lib/context/global/user.context";
 import { usePathname } from "expo-router";
-import { isBoolean } from "lodash";
+import { useContext } from "react";
+import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { AuthContext } from "@/lib/context/global/auth.context";
+import { useApptheme } from "@/lib/context/global/theme.context";
+import { useUserContext } from "@/lib/context/global/user.context";
 
 export default function UnavailableStatus() {
   // Hooks
   const pathName = usePathname();
+  const { token } = useContext(AuthContext);
   const { dataProfile } = useUserContext();
-  const insets = useSafeAreaInsets(); // Get Safe Area Insets
+  const { currentTheme } = useApptheme();
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
 
-  if (pathName && pathName === "/login") return null;
-  if (!isBoolean(dataProfile?.available)) return null;
-  if (!!dataProfile?.available) return null;
+  if (!token || pathName === "/login") return null;
+  if (typeof dataProfile?.available !== "boolean" || dataProfile.available) {
+    return null;
+  }
 
   return (
     <View
@@ -21,17 +29,29 @@ export default function UnavailableStatus() {
       // can't tap it to go back online).
       pointerEvents="none"
       style={{
-        backgroundColor: "rgba(0, 0, 0, 0.7)",
-        paddingTop: insets.top - 9, // Ensures it stays below the notch
+        backgroundColor:
+          currentTheme === "dark"
+            ? "rgba(185, 28, 28, 0.9)"
+            : "rgba(0, 0, 0, 0.78)",
+        paddingTop: Math.max(insets.top - 4, 4),
         paddingHorizontal: 16,
-        paddingBottom: 2,
+        paddingBottom: 4,
         position: "absolute",
-        width: "100%",
+        top: 0,
+        left: 0,
+        right: 0,
         zIndex: 50,
       }}
     >
-      <Text style={{ color: "white", textAlign: "center", fontWeight: "bold" }}>
-        You are currently unavailable.
+      <Text
+        style={{
+          color: "#FFFFFF",
+          textAlign: "center",
+          fontWeight: "bold",
+          fontSize: 13,
+        }}
+      >
+        {t("You are currently unavailable.")}
       </Text>
     </View>
   );

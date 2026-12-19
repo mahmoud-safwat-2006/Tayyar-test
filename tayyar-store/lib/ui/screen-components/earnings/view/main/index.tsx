@@ -1,5 +1,6 @@
 // Core
 import {
+  I18nManager,
   Modal,
   Pressable,
   Text,
@@ -39,7 +40,7 @@ import { useApptheme } from "@/lib/context/theme.context";
 import { formatAmount } from "@/lib/utils/methods";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { showMessage } from "react-native-flash-message";
 import { FlatList, GestureHandlerRootView } from "react-native-gesture-handler";
 import EarningsBarChart from "../../bar-chart";
@@ -66,26 +67,34 @@ const formatChartDate = (value: string) => {
 
 const parseEarningDate = (value: string) => {
   const [day, month, year] = value.split("-").map(Number);
-  return new Date(year, month - 1, day).getTime();
+  const timestamp = new Date(year, month - 1, day).getTime();
+  return Number.isFinite(timestamp) ? timestamp : 0;
 };
 
 export default function EarningsMain() {
   // Hooks
-  const { appTheme } = useApptheme();
+  const { appTheme, currentTheme } = useApptheme();
   const earningsTheme = useEarningsTheme();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const { userId, setModalVisible } = useUserContext();
   const configuration = useContext(ConfigurationContext);
   const tabBarHeight = useBottomTabBarHeight();
   const { width: windowWidth } = useWindowDimensions();
   const [rangeDays, setRangeDays] = useState<(typeof RANGE_OPTIONS)[number]>(7);
   const [isRangeMenuVisible, setIsRangeMenuVisible] = useState(false);
-  const currencySymbol = configuration?.currencySymbol || "$";
+  const [refreshing, setRefreshing] = useState(false);
+
+  const isRTL = i18n.dir() === "rtl" || i18n.language?.startsWith("ar");
+  const rowDirection =
+    isRTL !== I18nManager.isRTL ? "row-reverse" : ("row" as const);
+  const accentTextColor =
+    currentTheme === "dark" ? appTheme.primary : appTheme.orderComplete;
+  const currencySymbol = configuration?.currencySymbol || t("EGP");
 
   // Queries
   const [
     fetchEarningsGraph,
-    { loading: isStoreEarningsLoading, data: storeEarningsData },
+    { loading: isStoreEarningsLoading, data: storeEarningsData, refetch },
   ] = useLazyQuery<
     IStoreEarningsResponse,
     {
@@ -101,24 +110,24 @@ export default function EarningsMain() {
         message:
           err.graphQLErrors[0]?.message ||
           err.networkError?.message ||
-          "Failed to fetch earnings",
+          t("Failed to fetch earnings"),
         type: "danger",
-        duration: 1000,
+        duration: 1500,
       });
     },
     fetchPolicy: "cache-and-network",
   });
 
-  // Fetch data on component mount
+  // Fetch data on component mount or range change
   useEffect(() => {
     if (userId) {
       const { startDate, endDate } = getQueryDates(rangeDays);
 
-      fetchEarningsGraph({
+      void fetchEarningsGraph({
         variables: {
           storeId: userId,
           startDate: startDate.toISOString(),
-          endDate: endDate.toISOString(), // End of today
+          endDate: endDate.toISOString(),
           page: 1,
           limit: rangeDays,
         },
@@ -126,7 +135,21 @@ export default function EarningsMain() {
     }
   }, [fetchEarningsGraph, rangeDays, userId]);
 
-  const earnings = storeEarningsData?.storeEarningsGraph?.earnings ?? [];
+  const onRefresh = useCallback(async () => {
+    if (!refetch) return;
+    setRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refetch]);
+
+  const earnings = useMemo(
+    () => storeEarningsData?.storeEarningsGraph?.earnings ?? [],
+    [storeEarningsData?.storeEarningsGraph?.earnings],
+  );
+
   const totalEarnings = useMemo(
     () =>
       earnings.reduce(
@@ -135,33 +158,35 @@ export default function EarningsMain() {
       ),
     [earnings],
   );
+
   const barData = useMemo<barDataItem[]>(
     () =>
-      earnings.map((earning) => ({
-        value: earning.totalEarningsSum.toString().startsWith("-")
-          ? Number(-earning.totalEarningsSum)
-          : earning.totalEarningsSum,
-        label: formatChartDate(earning._id),
-        topLabelComponent: () => (
-          <Text
-            numberOfLines={1}
-            style={{
-              color: earningsTheme.primaryText,
-              fontSize: 10,
-              fontWeight: "700",
-              fontVariant: ["tabular-nums"],
-              marginBottom: 4,
-              textAlign: "center",
-              width: 72,
-            }}
-          >
-            {currencySymbol}
-            {formatAmount(Math.abs(Number(earning.totalEarningsSum)))}
-          </Text>
-        ),
-      })),
+      earnings.map((earning) => {
+        const numericTotal = Math.abs(Number(earning.totalEarningsSum) || 0);
+        return {
+          value: numericTotal,
+          label: formatChartDate(earning._id),
+          topLabelComponent: () => (
+            <Text
+              numberOfLines={1}
+              style={{
+                color: earningsTheme.primaryText,
+                fontSize: 10,
+                fontWeight: "700",
+                fontVariant: ["tabular-nums"],
+                marginBottom: 4,
+                textAlign: "center",
+                width: 72,
+              }}
+            >
+              {`${currencySymbol} ${formatAmount(numericTotal)}`}
+            </Text>
+          ),
+        };
+      }),
     [currencySymbol, earnings, earningsTheme.primaryText],
   );
+
   const recentTransaction = useMemo(
     () =>
       [...earnings]
@@ -172,7 +197,7 @@ export default function EarningsMain() {
 
   const renderEmptyState = (
     <Text
-      className="block mx-auto font-bold text-center w-full my-12 "
+      className="block mx-auto font-bold text-center w-full my-12"
       style={{ color: appTheme.fontSecondColor }}
     >
       {t("No record found")}
@@ -189,19 +214,20 @@ export default function EarningsMain() {
     <EarningStack
       date={item._id}
       earning={item.totalEarningsSum}
-      totalDeliveries={item.earningsArray.length}
+      totalDeliveries={item.earningsArray?.length ?? 0}
       _id={item._id}
       totalOrderAmount={item.totalOrderAmount}
-      earningsArray={item.earningsArray}
-      key={index}
+      earningsArray={item.earningsArray ?? []}
       setModalVisible={setModalVisible}
       isFirst={index === 0}
       isLast={index === recentTransaction.length - 1}
     />
   );
 
-  // If loading
-  if (isStoreEarningsLoading) return <EarningScreenMainLoading />;
+  if (isStoreEarningsLoading && !storeEarningsData) {
+    return <EarningScreenMainLoading />;
+  }
+
   return (
     <GestureHandlerRootView
       style={{ backgroundColor: earningsTheme.canvas, flex: 1 }}
@@ -212,7 +238,9 @@ export default function EarningsMain() {
           paddingBottom: tabBarHeight + 24,
           paddingHorizontal: 16,
         }}
-        keyExtractor={(item) => item._id}
+        keyExtractor={(item, index) => item._id ?? String(index)}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
         ListEmptyComponent={renderEmptyState}
         ListHeaderComponent={
           <>
@@ -223,7 +251,7 @@ export default function EarningsMain() {
               style={{
                 alignItems: "center",
                 borderRadius: 14,
-                flexDirection: "row",
+                flexDirection: rowDirection,
                 justifyContent: "space-between",
                 marginBottom: 18,
                 marginTop: 10,
@@ -233,7 +261,13 @@ export default function EarningsMain() {
               }}
             >
               <View style={{ flex: 1, paddingEnd: 16 }}>
-                <Text style={{ color: earningsTheme.mutedText, fontSize: 15 }}>
+                <Text
+                  style={{
+                    color: earningsTheme.mutedText,
+                    fontSize: 15,
+                    textAlign: isRTL ? "right" : "left",
+                  }}
+                >
                   {t("Total Earnings")}
                 </Text>
                 <Text
@@ -245,10 +279,10 @@ export default function EarningsMain() {
                     fontWeight: "800",
                     fontVariant: ["tabular-nums"],
                     marginTop: 8,
+                    textAlign: isRTL ? "right" : "left",
                   }}
                 >
-                  {currencySymbol}
-                  {formatAmount(totalEarnings)}
+                  {`${currencySymbol} ${formatAmount(totalEarnings)}`}
                 </Text>
               </View>
               <View
@@ -263,7 +297,7 @@ export default function EarningsMain() {
               >
                 <Ionicons
                   name="wallet-outline"
-                  color={appTheme.primary}
+                  color={accentTextColor}
                   size={26}
                 />
               </View>
@@ -281,7 +315,10 @@ export default function EarningsMain() {
                 paddingTop: 16,
               }}
             >
-              <View className="flex-row items-center justify-between mb-3">
+              <View
+                className="items-center justify-between mb-3"
+                style={{ flexDirection: rowDirection, gap: 12 }}
+              >
                 <Text
                   numberOfLines={1}
                   style={{
@@ -289,7 +326,7 @@ export default function EarningsMain() {
                     flex: 1,
                     fontSize: 18,
                     fontWeight: "700",
-                    marginEnd: 12,
+                    textAlign: isRTL ? "right" : "left",
                   }}
                 >
                   {t("Earnings Overview")}
@@ -301,7 +338,8 @@ export default function EarningsMain() {
                     alignItems: "center",
                     backgroundColor: earningsTheme.surfaceRaised,
                     borderRadius: 10,
-                    flexDirection: "row",
+                    flexDirection: rowDirection,
+                    gap: 5,
                     paddingHorizontal: 11,
                     paddingVertical: 8,
                   }}
@@ -319,7 +357,6 @@ export default function EarningsMain() {
                     color={earningsTheme.mutedText}
                     name="chevron-down"
                     size={15}
-                    style={{ marginStart: 5 }}
                   />
                 </TouchableOpacity>
               </View>
@@ -344,7 +381,10 @@ export default function EarningsMain() {
               />
             </LinearGradient>
 
-            <View className="flex-row justify-between items-center mb-3">
+            <View
+              className="justify-between items-center mb-3"
+              style={{ flexDirection: rowDirection }}
+            >
               <Text
                 style={{
                   fontSize: 20,
@@ -374,7 +414,7 @@ export default function EarningsMain() {
                   style={{
                     fontSize: 14,
                     fontWeight: "bold",
-                    color: appTheme.primary,
+                    color: accentTextColor,
                   }}
                 >
                   {t("See More")}
@@ -403,7 +443,8 @@ export default function EarningsMain() {
             padding: 24,
           }}
         >
-          <View
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
             style={{
               backgroundColor: earningsTheme.surfaceRaised,
               borderRadius: 14,
@@ -440,7 +481,7 @@ export default function EarningsMain() {
                 </Text>
               </TouchableOpacity>
             ))}
-          </View>
+          </Pressable>
         </Pressable>
       </Modal>
     </GestureHandlerRootView>

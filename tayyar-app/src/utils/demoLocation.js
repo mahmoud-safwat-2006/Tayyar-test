@@ -1,17 +1,23 @@
 export const calculateZoneCentroid = (coordinates) => {
   const points = coordinates?.[0]
 
-  if (!points?.length) return null
+  if (!Array.isArray(points) || !points.length) return null
 
   let x = 0
   let y = 0
   let area = 0
 
   for (let i = 0; i < points.length - 1; i++) {
-    const x0 = points[i][0]
-    const y0 = points[i][1]
-    const x1 = points[i + 1][0]
-    const y1 = points[i + 1][1]
+    const p0 = points[i]
+    const p1 = points[i + 1]
+    if (!Array.isArray(p0) || !Array.isArray(p1)) continue
+
+    const x0 = Number(p0[0])
+    const y0 = Number(p0[1])
+    const x1 = Number(p1[0])
+    const y1 = Number(p1[1])
+    if (![x0, y0, x1, y1].every(Number.isFinite)) continue
+
     const a = x0 * y1 - x1 * y0
     area += a
     x += (x0 + x1) * a
@@ -20,17 +26,26 @@ export const calculateZoneCentroid = (coordinates) => {
 
   area /= 2
 
-  if (!area) {
-    const [longitude, latitude] = points[0] || []
-    if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-      return { latitude, longitude }
+  if (Math.abs(area) < 1e-12) {
+    const [longitude, latitude] = Array.isArray(points[0]) ? points[0] : []
+    const latNum = Number(latitude)
+    const lngNum = Number(longitude)
+    if (Number.isFinite(latNum) && Number.isFinite(lngNum)) {
+      return { latitude: latNum, longitude: lngNum }
     }
     return null
   }
 
+  const latitude = y / (6 * area)
+  const longitude = x / (6 * area)
+
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+    return null
+  }
+
   return {
-    latitude: y / (6 * area),
-    longitude: x / (6 * area)
+    latitude,
+    longitude
   }
 }
 

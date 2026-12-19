@@ -1,14 +1,17 @@
 import React, { useState, useRef, useEffect, useContext, useLayoutEffect } from 'react'
 import { View, TouchableOpacity, Platform, KeyboardAvoidingView, ScrollView, Image } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import styles from './styles'
 import { OutlinedTextField } from 'react-native-material-textfield'
 import MapView, { PROVIDER_DEFAULT } from 'react-native-maps'
 import * as Location from 'expo-location'
 import gql from 'graphql-tag'
+import { useMutation } from '@apollo/client'
+import { MaterialIcons, Entypo, Foundation } from '@expo/vector-icons'
+import { HeaderBackButton } from '@react-navigation/elements'
+import { useTranslation } from 'react-i18next'
+import styles from './styles'
 import { scale } from '../../utils/scaling'
 import { createAddress } from '../../apollo/mutations'
-import { useMutation } from '@apollo/client'
 import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../utils/themeColors'
 import { FlashMessage } from '../../ui/FlashMessage/FlashMessage'
@@ -18,11 +21,7 @@ import { LocationContext } from '../../context/Location'
 import { mapStyle } from '../../utils/mapStyle'
 import SearchModal from '../../components/Address/SearchModal'
 import analytics from '../../utils/analytics'
-import { MaterialIcons, Entypo, Foundation } from '@expo/vector-icons'
-import { HeaderBackButton } from '@react-navigation/elements'
 import navigationService from '../../routes/navigationService'
-import { useTranslation } from 'react-i18next'
-
 import useNetworkStatus from '../../utils/useNetworkStatus'
 import ErrorView from '../../components/ErrorView/ErrorView'
 
@@ -48,19 +47,19 @@ const labelValues = [
   }
 ]
 
-const LATITUDE = 33.7001019
-const LONGITUDE = 72.9735978
+const LATITUDE = 31.0409
+const LONGITUDE = 31.3785
 const LATITUDE_DELTA = 0.0022
 const LONGITUDE_DELTA = 0.0021
 
 function NewAddress(props) {
   const Analytics = analytics()
-
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const isRTL = i18n.dir() === 'rtl'
   const addressRef = useRef()
   const inset = useSafeAreaInsets()
   const [modalVisible, setModalVisible] = useState(false)
-  const location = props?.route.params ? props?.route.params.location : null
+  const routeLocation = props?.route?.params?.location || null
   const { setLocation } = useContext(LocationContext)
   const [deliveryAddress, setDeliveryAddress] = useState('')
   const [deliveryDetails, setDeliveryDetails] = useState('')
@@ -68,27 +67,41 @@ function NewAddress(props) {
   const [deliveryDetailsError, setDeliveryDetailsError] = useState('')
   const [selectedLabel, setSelectedLabel] = useState(labelValues[0].value)
   const [region, setRegion] = useState({
-    latitude: location ? location.latitude : LATITUDE,
+    latitude: Number.isFinite(Number(routeLocation?.latitude))
+      ? Number(routeLocation.latitude)
+      : LATITUDE,
     latitudeDelta: LATITUDE_DELTA,
-    longitude: location ? location.longitude : LONGITUDE,
+    longitude: Number.isFinite(Number(routeLocation?.longitude))
+      ? Number(routeLocation.longitude)
+      : LONGITUDE,
     longitudeDelta: LONGITUDE_DELTA
   })
 
-  const regionObj = props?.route.params ? props?.route.params.regionChange : null
+  const regionObj = props?.route?.params?.regionChange || null
   const themeContext = useContext(ThemeContext)
-  const currentTheme = theme[themeContext.ThemeValue]
+  const currentTheme = theme[themeContext?.ThemeValue]
+  const { isConnected: connect } = useNetworkStatus()
+
   useEffect(() => {
-    async function Track() {
-      await Analytics.track(Analytics.events.NAVIGATE_TO_NEWADDRESS)
+    async function track() {
+      try {
+        if (Analytics?.events?.NAVIGATE_TO_NEWADDRESS) {
+          await Analytics.track(Analytics.events.NAVIGATE_TO_NEWADDRESS)
+        }
+      } catch (e) {
+        // Ignore analytics failures
+      }
     }
-    Track()
-  }, [])
+    track()
+  }, [Analytics])
+
   useLayoutEffect(() => {
-    props?.navigation.setOptions({
+    props?.navigation?.setOptions({
       headerRight: null,
       title: t('addAddress'),
+      headerTitleAlign: 'center',
       headerTitleStyle: {
-        color: '#000',
+        color: currentTheme.newFontcolor,
         fontWeight: 'bold'
       },
       headerTitleContainerStyle: {
@@ -99,17 +112,19 @@ function NewAddress(props) {
         marginLeft: 0
       },
       headerStyle: {
-        backgroundColor: currentTheme.white,
+        backgroundColor: currentTheme.newheaderBG,
         elevation: 1
       },
-      headerTitleAlign: 'center',
-      headerRight: null,
       headerLeft: () => (
         <HeaderBackButton
           truncatedLabel=''
           backImage={() => (
             <View>
-              <MaterialIcons name='arrow-back' size={30} color='black' />
+              <MaterialIcons
+                name={isRTL ? 'arrow-forward' : 'arrow-back'}
+                size={30}
+                color={currentTheme.newFontcolor}
+              />
             </View>
           )}
           onPress={() => {
@@ -118,85 +133,124 @@ function NewAddress(props) {
         />
       )
     })
-  }, [props?.navigation])
+  }, [
+    props?.navigation,
+    t,
+    isRTL,
+    currentTheme.newFontcolor,
+    currentTheme.newheaderBG
+  ])
+
+  function regionChange(nextRegion) {
+    if (!nextRegion?.latitude || !nextRegion?.longitude) return
+    Location.reverseGeocodeAsync({
+      latitude: nextRegion.latitude,
+      longitude: nextRegion.longitude
+    })
+      .then((results) => {
+        if (results?.length) {
+          const geo = results[0]
+          const formattedAddress = [
+            geo?.streetNumber,
+            geo?.street,
+            geo?.district,
+            geo?.city,
+            geo?.region,
+            geo?.country
+          ]
+            .filter(Boolean)
+            .join(', ')
+          if (formattedAddress) {
+            setDeliveryAddress(formattedAddress)
+            addressRef.current?.setValue?.(formattedAddress)
+          }
+          setRegion(nextRegion)
+        }
+      })
+      .catch((error) => {
+        if (__DEV__) {
+          console.log('Error : regionChange', error)
+        }
+      })
+  }
 
   useEffect(() => {
-    if (!regionObj) return regionChange(region)
-    regionChange(regionObj)
+    if (regionObj) {
+      regionChange(regionObj)
+    } else {
+      regionChange(region)
+    }
   }, [regionObj])
+
+  function onCompleted(responseData) {
+    FlashMessage({
+      message: t('addressUpdated')
+    })
+    const addresses = responseData?.createAddress?.addresses || []
+    const address =
+      addresses.find((a) => a.selected) || addresses[addresses.length - 1]
+    const cartAddress = props?.route?.params?.backScreen || null
+    const lat = parseFloat(address?.location?.coordinates?.[1])
+    const lng = parseFloat(address?.location?.coordinates?.[0])
+    if (address) {
+      setLocation({
+        ...address,
+        latitude: Number.isFinite(lat) ? lat : region.latitude,
+        longitude: Number.isFinite(lng) ? lng : region.longitude
+      })
+    }
+    if (cartAddress === 'Cart') {
+      props?.navigation?.navigate('Cart')
+    } else {
+      props?.navigation?.goBack()
+    }
+  }
+
+  function onError(error) {
+    if (__DEV__) {
+      console.log(error)
+    }
+    FlashMessage({
+      message: `${t('errorOccured')} ${error?.message || ''}`.trim()
+    })
+  }
 
   const [mutate, { loading }] = useMutation(CREATE_ADDRESS, {
     onCompleted,
     onError
   })
 
-  function regionChange(region) {
-    Location.reverseGeocodeAsync({
-      latitude: region.latitude,
-      longitude: region.longitude
-    })
-      .then((data) => {
-        if (data.length) {
-          const location = data[0]
-          const deliveryAddress = Object.keys(location)
-            .map((key) => location[key])
-            .join(' ')
-          setDeliveryAddress(deliveryAddress)
-          setRegion(region)
-          addressRef.current.setValue(deliveryAddress)
-        } else console.log('location not recognized')
-      })
-      .catch((error) => {
-        console.log('Error : regionChange', error)
-      })
-  }
-
-  function onCompleted(data) {
-    FlashMessage({
-      message: t('addressUpdated')
-    })
-    const address = data.createAddress.addresses.find((a) => a.selected)
-    const cartAddress = props?.route.params?.backScreen || null
-    setLocation({
-      ...address,
-      latitude: parseFloat(address.location.coordinates[1]),
-      longitude: parseFloat(address.location.coordinates[0])
-    })
-    if (cartAddress === 'Cart') {
-      props?.navigation.navigate('Cart')
-    } else props?.navigation.goBack()
-  }
-
-  function onError(error) {
-    console.log(error)
-    FlashMessage({
-      message: `${t('errorOccured')} ${error}`
-    })
-  }
-
   const onOpen = () => {
     setModalVisible(true)
   }
+
   const onClose = () => {
     setModalVisible(false)
   }
 
   const onSubmit = (deliveryAddressGeo, coordinates) => {
     setDeliveryAddress(deliveryAddressGeo)
-    addressRef.current.setValue(deliveryAddressGeo)
-    setRegion({
-      ...region,
-      longitude: coordinates.lng,
-      latitude: coordinates.lat
-    })
+    addressRef.current?.setValue?.(deliveryAddressGeo)
+    if (coordinates?.lat != null && coordinates?.lng != null) {
+      setRegion((prev) => ({
+        ...prev,
+        longitude: coordinates.lng,
+        latitude: coordinates.lat
+      }))
+    }
     setModalVisible(false)
   }
 
-  const { isConnected: connect, setIsConnected: setConnect } = useNetworkStatus()
-  if (!connect) return <ErrorView refetchFunctions={[]} />
+  if (connect === false) return <ErrorView refetchFunctions={[]} />
+
   return (
     <>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={Platform.OS === 'android' ? 20 : 0} style={styles(currentTheme).flex} enabled={!modalVisible}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'android' ? 20 : 0}
+        style={styles(currentTheme).flex}
+        enabled={!modalVisible}
+      >
         <View style={styles().flex}>
           <View style={styles(currentTheme).mapContainer}>
             <MapView
@@ -205,7 +259,7 @@ function NewAddress(props) {
               zoomEnabled={false}
               zoomControlEnabled={false}
               rotateEnabled={false}
-              cacheEnabled={true}
+              cacheEnabled
               showsUserLocation={false}
               customMapStyle={mapStyle}
               initialRegion={{
@@ -217,19 +271,23 @@ function NewAddress(props) {
               region={region}
               provider={PROVIDER_DEFAULT}
               onPress={() => {
-                props?.navigation.navigate('FullMap', {
+                props?.navigation?.navigate('FullMap', {
                   latitude: region.latitude,
                   longitude: region.longitude,
                   currentScreen: 'NewAddress'
                 })
               }}
-            ></MapView>
+            />
             <View style={styles().imageContainer}>
               <Image source={require('../../assets/images/user.png')} width={20} />
             </View>
           </View>
 
-          <ScrollView style={{ flex: 1, backgroundColor: currentTheme.themeBackground }} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            style={{ flex: 1, backgroundColor: currentTheme.themeBackground }}
+            contentContainerStyle={{ flexGrow: 1 }}
+            showsVerticalScrollIndicator={false}
+          >
             <View style={styles(currentTheme).subContainer}>
               <View style={styles(currentTheme).upperContainer}>
                 <View style={styles(currentTheme).addressContainer}>
@@ -245,7 +303,11 @@ function NewAddress(props) {
                         fontSize={scale(12)}
                         renderRightAccessory={() => (
                           <TouchableOpacity onPress={onOpen}>
-                            <MaterialIcons name='edit' size={18} color={currentTheme.darkBgFont} />
+                            <MaterialIcons
+                              name='edit'
+                              size={18}
+                              color={currentTheme.darkBgFont}
+                            />
                           </TouchableOpacity>
                         )}
                         maxLength={100}
@@ -261,12 +323,16 @@ function NewAddress(props) {
                           setDeliveryAddress(text)
                         }}
                         onBlur={() => {
-                          setDeliveryAddressError(!deliveryAddress.trim().length ? t('DeliveryAddressIsRequired') : null)
+                          setDeliveryAddressError(
+                            !deliveryAddress.trim().length
+                              ? t('DeliveryAddressIsRequired')
+                              : null
+                          )
                         }}
                       />
                     </View>
                   </View>
-                  <View style={{ ...alignment.MTlarge }}></View>
+                  <View style={{ ...alignment.MTlarge }} />
                   <OutlinedTextField
                     placeholder={t('aptFloor')}
                     error={deliveryDetailsError}
@@ -290,7 +356,11 @@ function NewAddress(props) {
                       setDeliveryDetails(text)
                     }}
                     onBlur={() => {
-                      setDeliveryDetailsError(!deliveryDetails.trim().length ? t('DeliveryAddressIsRequired') : null)
+                      setDeliveryDetailsError(
+                        !deliveryDetails.trim().length
+                          ? t('DeliveryAddressIsRequired')
+                          : null
+                      )
                     }}
                   />
                 </View>
@@ -307,12 +377,24 @@ function NewAddress(props) {
                       <React.Fragment key={index}>
                         <TouchableOpacity
                           activeOpacity={0.5}
-                          style={selectedLabel === label.value ? styles(currentTheme).activeLabel : styles(currentTheme).labelButton}
+                          style={
+                            selectedLabel === label.value
+                              ? styles(currentTheme).activeLabel
+                              : styles(currentTheme).labelButton
+                          }
                           onPress={() => {
                             setSelectedLabel(label.value)
                           }}
                         >
-                          <TextDefault textColor={selectedLabel === label.value ? currentTheme.iconColorPink : currentTheme.fontMainColor} bold center>
+                          <TextDefault
+                            textColor={
+                              selectedLabel === label.value
+                                ? currentTheme.iconColorPink
+                                : currentTheme.fontMainColor
+                            }
+                            bold
+                            center
+                          >
                             {label.icon}
                           </TextDefault>
                         </TouchableOpacity>
@@ -323,7 +405,12 @@ function NewAddress(props) {
                   <View style={styles().textbuttonInline}>
                     {labelValues.map((label, index) => (
                       <React.Fragment key={index}>
-                        <TextDefault style={styles().titlebuttonInline} textColor={currentTheme.black} bold center>
+                        <TextDefault
+                          style={styles().titlebuttonInline}
+                          textColor={currentTheme.fontMainColor}
+                          bold
+                          center
+                        >
                           {t(label.title)}
                         </TextDefault>
                       </React.Fragment>
@@ -336,13 +423,18 @@ function NewAddress(props) {
             <TouchableOpacity
               disabled={loading}
               onPress={() => {
-                const deliveryAddressError = !deliveryAddress.trim().length ? t('DeliveryAddressIsRequired') : null
-                const deliveryDetailsError = !deliveryDetails.trim().length ? t('DeliveryAddressIsRequired') : null
+                if (loading) return
+                const addressErr = !deliveryAddress.trim().length
+                  ? t('DeliveryAddressIsRequired')
+                  : null
+                const detailsErr = !deliveryDetails.trim().length
+                  ? t('DeliveryAddressIsRequired')
+                  : null
 
-                setDeliveryAddressError(deliveryAddressError)
-                setDeliveryDetailsError(deliveryDetailsError)
+                setDeliveryAddressError(addressErr)
+                setDeliveryDetailsError(detailsErr)
 
-                if (deliveryAddressError === null && deliveryDetailsError === null) {
+                if (addressErr === null && detailsErr === null) {
                   mutate({
                     variables: {
                       addressInput: {
@@ -367,7 +459,11 @@ function NewAddress(props) {
         </View>
       </KeyboardAvoidingView>
 
-      {modalVisible ? <SearchModal visible={modalVisible} onClose={onClose} onSubmit={onSubmit} /> : null}
+      {modalVisible
+        ? (
+        <SearchModal visible={modalVisible} onClose={onClose} onSubmit={onSubmit} />
+          )
+        : null}
 
       <View
         style={{

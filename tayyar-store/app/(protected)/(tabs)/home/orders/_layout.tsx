@@ -32,7 +32,7 @@ export default function Layout() {
                 color: focused
                   ? appTheme.fontMainColor
                   : appTheme.fontSecondColor,
-                fontWeight: 500,
+                fontWeight: "500",
                 fontSize: 14,
                 fontFamily: "Inter",
               }}
@@ -41,16 +41,14 @@ export default function Layout() {
             </Text>
           </View>
         ),
-
         tabBarButton: (props) => {
+          const { ref, style, ...rest } = props;
+          void ref;
           return (
             <Pressable
-              {...props}
+              {...rest}
               android_ripple={{ color: "transparent" }}
-              style={({ pressed }) => [
-                props.style,
-                { opacity: pressed ? 1 : 1 },
-              ]}
+              style={({ pressed }) => [style, { opacity: pressed ? 1 : 1 }]}
             />
           );
         },
@@ -59,7 +57,6 @@ export default function Layout() {
           height: 40,
           backgroundColor: "transparent",
         },
-
         tabBarStyle: Platform.select({
           ios: {
             position: "absolute",

@@ -62,7 +62,7 @@ export const styles = StyleSheet.create({
     flexDirection: theme?.isRTL ? 'row-reverse' : 'row',
     alignItems: 'center'
   }),
-  modalInput: (theme)=> ({
+  modalInput: (theme) => ({
     minHeight: scale(96),
     borderWidth: 1,
     borderColor: theme != null ? theme.verticalLine : '#B8B8B8',

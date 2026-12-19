@@ -1,3 +1,4 @@
+import { useConfiguration } from '@/lib/hooks/useConfiguration';
 // Core
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { FieldArray, useFormikContext, FormikErrors } from 'formik';
@@ -114,6 +115,7 @@ const convertToDealFormValues = (deal: any): IDealFormValues | undefined => {
 export default function VariationAddForm() {
   // Hooks
   const t = useTranslations();
+  const { CURRENT_SYMBOL } = useConfiguration();
 
   // Formik Context
   const { values, errors, setFieldValue } = useFormikContext<IFoodNew>();
@@ -182,7 +184,7 @@ export default function VariationAddForm() {
         type: 'success',
         title: t('Deal Added'),
         message: t(
-          'Deal attached to variation. It will be saved when you save the food.'
+          'Deal attached to variation - It will be saved when you save the food'
         ),
         duration: 3000,
       });
@@ -194,7 +196,7 @@ export default function VariationAddForm() {
     showToast({
       type: 'info',
       title: t('Deal Removed'),
-      message: t('Deal removed from variation.'),
+      message: t('Deal removed from variation'),
       duration: 2000,
     });
   };
@@ -381,7 +383,7 @@ export default function VariationAddForm() {
                                                     {getDealInfo(value.deal).discountType ===
                                                     'PERCENTAGE'
                                                       ? `${getDealInfo(value.deal).discountValue}% OFF`
-                                                      : `€${getDealInfo(value.deal).discountValue} OFF`}
+                                                      : `${CURRENT_SYMBOL || '\u062C.\u0645'}${getDealInfo(value.deal).discountValue} OFF`}
                                                   </span>
                                                   {getDealInfo(value.deal).isActive ? (
                                                     <span className="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">

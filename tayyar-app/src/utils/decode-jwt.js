@@ -1,17 +1,23 @@
 import { jwtDecode } from 'jwt-decode'
 
 export const decodeJwtToken = (token) => {
+  if (!token || typeof token !== 'string') return null
   try {
     return jwtDecode(token)
   } catch (error) {
-    console.error('Invalid token', error)
+    // eslint-disable-next-line no-undef
+    if (__DEV__) {
+      console.warn('Invalid JWT token:', error?.message ?? error)
+    }
     return null
   }
 }
 
 export const getJwtExpiryTime = (token) => {
   const decodedToken = decodeJwtToken(token)
-  if (!decodedToken?.exp) return null
+  if (typeof decodedToken?.exp !== 'number' || !Number.isFinite(decodedToken.exp)) {
+    return null
+  }
 
   return decodedToken.exp * 1000
 }

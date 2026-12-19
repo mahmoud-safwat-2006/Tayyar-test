@@ -9,7 +9,10 @@ const ITEM_CARD_WIDTH = Math.max(
   scale(148),
   Math.min(scale(210), (width - LIST_HORIZONTAL_PADDING - LIST_GAP) / 2)
 )
-const ITEM_IMAGE_HEIGHT = Math.max(scale(118), Math.min(scale(154), ITEM_CARD_WIDTH * 0.82))
+const ITEM_IMAGE_HEIGHT = Math.max(
+  scale(118),
+  Math.min(scale(154), ITEM_CARD_WIDTH * 0.82)
+)
 
 const styles = (props = null) =>
   StyleSheet.create({
@@ -48,7 +51,6 @@ const styles = (props = null) =>
       gap: scale(4),
       minHeight: scale(44)
     },
-    // Improved styles for out of stock items
     disabledItem: {
       opacity: 0.95
     },
@@ -57,8 +59,8 @@ const styles = (props = null) =>
     },
     outOfStockRibbon: {
       position: 'absolute',
-      top: 0,
-      right: 0,
+      top: scale(20),
+      right: scale(-35),
       backgroundColor: 'rgba(220, 53, 69, 0.9)',
       paddingVertical: scale(5),
       paddingHorizontal: scale(10),
@@ -66,8 +68,6 @@ const styles = (props = null) =>
       alignItems: 'center',
       transform: [{ rotate: '45deg' }],
       width: scale(150),
-      right: scale(-35),
-      top: scale(20),
       ...subtleCardShadow
     },
     outOfStockText: {

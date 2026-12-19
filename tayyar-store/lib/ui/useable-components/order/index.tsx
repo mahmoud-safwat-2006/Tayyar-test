@@ -66,7 +66,10 @@ const Order = ({
   const { cancelOrder, loading: loadingCancelOrder } = useCancelOrder();
   const { pickedUp, loading: loadingPicked } = useOrderPickedUp();
   const { isSingleVendor } = useStoreMode();
-  const statusPalette = getStatusPalette(tab, currentTheme === "dark");
+  const isDark = currentTheme === "dark";
+  const statusPalette = getStatusPalette(tab, isDark);
+  const accentTextColor = isDark ? appTheme.primary : appTheme.orderComplete;
+  const currencySymbol = configuration?.currencySymbol || t("EGP");
 
   // Keep this order's status live in real time. The subscription result is
   // written into the normalized cache (keyed by _id), so orderStatus/isPickedUp
@@ -83,7 +86,7 @@ const Order = ({
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // States
-  const [isAcceptButtonVisible, setIsAcceptButtonVisible] = useState(
+  const [isAcceptButtonVisible, setIsAcceptButtonVisible] = useState(() =>
     getIsAcceptButtonVisible(order?.orderDate ?? ""),
   );
 
@@ -101,11 +104,11 @@ const Order = ({
   );
 
   // Preparation Time
-  const prep = parseTimestamp(order.preparationTime);
+  const prep = parseTimestamp(order?.preparationTime);
   const diffTime = prep ? prep.getTime() - timeNow.getTime() : 0;
   const totalPrep = diffTime > 0 ? diffTime / 1000 : 0;
-  const etaWindowStart = formatTimestampTime(order.eta?.windowStartAt);
-  const etaWindowEnd = formatTimestampTime(order.eta?.windowEndAt);
+  const etaWindowStart = formatTimestampTime(order?.eta?.windowStartAt);
+  const etaWindowEnd = formatTimestampTime(order?.eta?.windowEndAt);
   const etaWindow =
     etaWindowStart && etaWindowEnd ? `${etaWindowStart}–${etaWindowEnd}` : null;
 
@@ -121,37 +124,47 @@ const Order = ({
 
   // Handlers
   const onCancelOrderHandler = async () => {
+    if (!order?._id) return;
     await silenceRing();
     await cancelOrder(order._id, "not available");
   };
 
   const onPickupOrder = () => {
+    if (!order?._id) return;
     pickedUp(order._id);
   };
 
   // Use Effects
   useEffect(() => {
-    if (!order) return;
+    const orderDate = order?.orderDate;
+    if (!orderDate) return;
+
+    const initialVisible = getIsAcceptButtonVisible(orderDate);
+    setIsAcceptButtonVisible(initialVisible);
+    if (initialVisible) return;
 
     let isSubscribed = true;
-    (() => {
-      timer.current = setInterval(() => {
-        const isAcceptButtonVisible = getIsAcceptButtonVisible(order.orderDate);
-        if (isSubscribed) {
-          setIsAcceptButtonVisible(isAcceptButtonVisible);
-        }
-        if (isAcceptButtonVisible) {
-          if (timer.current) clearInterval(timer.current);
-        }
-      }, 10000);
-    })();
+    timer.current = setInterval(() => {
+      const nextVisible = getIsAcceptButtonVisible(orderDate);
+      if (isSubscribed) {
+        setIsAcceptButtonVisible(nextVisible);
+      }
+      if (nextVisible && timer.current) {
+        clearInterval(timer.current);
+        timer.current = null;
+      }
+    }, 10000);
+
     return () => {
-      if (timer.current) clearInterval(timer.current);
+      if (timer.current) {
+        clearInterval(timer.current);
+        timer.current = null;
+      }
       isSubscribed = false;
     };
-  }, [order.orderDate]);
+  }, [order?.orderDate]);
 
-  if (!order || !configuration) {
+  if (!order) {
     return null;
   }
 
@@ -243,8 +256,8 @@ const Order = ({
             ?.filter(Boolean)
             .map((item, index, items) => (
               <OrderItem
-                key={item._id}
-                currencySymbol={configuration?.currencySymbol}
+                key={`${item._id ?? "item"}-${index}`}
+                currencySymbol={currencySymbol}
                 hasDivider={index < items.length - 1}
                 item={item}
                 onToggleDetails={onToggleDetails}
@@ -266,14 +279,14 @@ const Order = ({
             >
               <View style={{ flexDirection: "row", gap: 10 }}>
                 <Ionicons
-                  color={appTheme.primary}
+                  color={accentTextColor}
                   name="bicycle-outline"
                   size={20}
                 />
                 <View style={{ flex: 1 }}>
                   <Text
                     style={{
-                      color: appTheme.primary,
+                      color: accentTextColor,
                       fontSize: 14,
                       fontWeight: "700",
                     }}
@@ -301,32 +314,32 @@ const Order = ({
         <View style={styles.amountSection}>
           <AmountRow
             label={t("Sub Total")}
-            value={`${configuration?.currencySymbol}${formatAmount(orderSubTotal(order))}`}
+            value={`${currencySymbol} ${formatAmount(orderSubTotal(order))}`}
           />
           <AmountRow
             label={t("Tip")}
-            value={`${configuration?.currencySymbol}${formatAmount(order?.tipping)}`}
+            value={`${currencySymbol} ${formatAmount(order?.tipping)}`}
           />
           <AmountRow
             label={t("Tax")}
-            value={`${configuration?.currencySymbol}${formatAmount(order?.taxationAmount)}`}
+            value={`${currencySymbol} ${formatAmount(order?.taxationAmount)}`}
           />
           {order?.discountAmount > 0 && (
             <AmountRow
               label={t("discountAmount")}
-              value={`${configuration?.currencySymbol}${formatAmount(order?.discountAmount)}`}
+              value={`${currencySymbol} ${formatAmount(order?.discountAmount)}`}
             />
           )}
           {!order?.isPickedUp && (
             <AmountRow
               label={t("Delivery Charges")}
-              value={`${configuration?.currencySymbol}${formatAmount(order?.deliveryCharges)}`}
+              value={`${currencySymbol} ${formatAmount(order?.deliveryCharges)}`}
             />
           )}
           <AmountRow
             emphasized
             label={t("Total")}
-            value={`${configuration?.currencySymbol}${formatAmount(order?.orderAmount)}`}
+            value={`${currencySymbol} ${formatAmount(order?.orderAmount)}`}
           />
         </View>
 
@@ -338,7 +351,7 @@ const Order = ({
               <TouchableOpacity
                 accessibilityRole="button"
                 disabled={loadingCancelOrder}
-                onPress={() => onCancelOrderHandler()}
+                onPress={onCancelOrderHandler}
                 style={[
                   styles.secondaryButton,
                   { borderColor: appTheme.error },
@@ -417,7 +430,7 @@ const Order = ({
                 ]}
               >
                 <Ionicons
-                  color={appTheme.primary}
+                  color={accentTextColor}
                   name="time-outline"
                   size={22}
                 />
@@ -452,18 +465,18 @@ const Order = ({
 
             {order.orderStatus === "ACCEPTED" && order.isPickedUp && (
               <View style={styles.actionRow}>
-                {/* Hand Order to Rider */}
+                {/* Deliver Order to Customer */}
                 <TouchableOpacity
                   accessibilityRole="button"
                   disabled={loadingPicked}
-                  onPress={() => onPickupOrder()}
+                  onPress={onPickupOrder}
                   style={[
                     styles.primaryButton,
                     { backgroundColor: appTheme.primary },
                   ]}
                 >
                   {loadingPicked ? (
-                    <SpinnerComponent color={appTheme.white} />
+                    <SpinnerComponent color={appTheme.black} />
                   ) : (
                     <Text
                       style={{
@@ -495,6 +508,15 @@ export default memo(Order, (prevProps, nextProps) => {
   if (prevProps.order.preparationTime !== nextProps.order.preparationTime) {
     return false;
   }
+  if (
+    prevProps.order.eta?.windowStartAt !== nextProps.order.eta?.windowStartAt
+  ) {
+    return false;
+  }
+  if (prevProps.order.eta?.windowEndAt !== nextProps.order.eta?.windowEndAt) {
+    return false;
+  }
+  if (prevProps.order.orderAmount !== nextProps.order.orderAmount) return false;
   if (prevProps.handlePresentModalPress !== nextProps.handlePresentModalPress) {
     return false;
   }

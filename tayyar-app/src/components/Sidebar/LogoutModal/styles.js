@@ -1,7 +1,6 @@
 import { StyleSheet } from 'react-native'
 import { scale } from '../../../utils/scaling'
 
-
 const styles = (props = null) => {
   return StyleSheet.create({
     backdrop: {
@@ -16,39 +15,38 @@ const styles = (props = null) => {
       position: 'absolute',
       bottom: 0,
       width: '100%',
-      backgroundColor: props !== null ? props.cardBackground : '#FFF',
+      backgroundColor: props !== null ? props?.cardBackground : '#FFF',
       borderTopLeftRadius: scale(20),
       borderTopRightRadius: scale(20),
       paddingHorizontal: scale(20),
       paddingTop: scale(20),
       paddingBottom: scale(20),
       borderWidth: 1,
-      borderColor: props !== null ? props.customBorder : '#E5E7EB',
+      borderColor: props !== null ? props?.customBorder : '#E5E7EB',
       justifyContent: 'center'
     },
     flexRow: {
       flexDirection: props?.isRTL ? 'row-reverse' : 'row',
       justifyContent: 'space-between',
-      alignItems: 'center',
+      alignItems: 'center'
     },
     modalContent: {
-      backgroundColor: props !== null ? props.themeBackground : '#fff',
+      backgroundColor: props !== null ? props?.themeBackground : '#fff',
       padding: scale(20),
       borderRadius: scale(10),
-      justifyContent: 'center',
-      backgroundColor: 'red'
+      justifyContent: 'center'
     },
     modalText: {
       fontSize: scale(15),
-      marginBottom: scale(10),
+      marginBottom: scale(10)
     },
     modalButtonsContainer: {
-      justifyContent: 'space-around',
+      justifyContent: 'space-around'
     },
     modalHeader: {
       fontSize: scale(20),
       marginBottom: scale(10),
-      fontWeight: 'bold',
+      fontWeight: 'bold'
     },
     btn: {
       display: 'flex',
@@ -58,15 +56,16 @@ const styles = (props = null) => {
       height: scale(40),
       borderRadius: 40,
       marginVertical: scale(5),
-      backgroundColor: props !== null ? props.color3 : 'transparent',
-      borderWidth: 1,
+      backgroundColor: props !== null ? props?.color3 : 'transparent',
+      borderWidth: 1
     },
     btnCancel: {
-      borderColor: props !== null ? props.linkColor : '#397A20'
+      borderColor: props !== null ? props?.linkColor : '#397A20'
     },
     btnLogout: {
-      borderColor: props !== null ? props.red600 : '#DC2626'
-    },
+      borderColor: props !== null ? props?.red600 : '#DC2626'
+    }
   })
 }
+
 export default styles

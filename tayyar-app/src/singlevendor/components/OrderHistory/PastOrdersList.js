@@ -31,7 +31,7 @@ const PastOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrder = '
   const [isLoadingMore, setIsLoadingMore] = useState(false)
 
   // Fetch past orders
-  const { data, loading, error, refetch, orders, pageInfo } = usePastOrders({
+  const { loading, error, refetch, orders, pageInfo } = usePastOrders({
     page,
     limit: PAGE_LIMIT,
     skipQuery: false
@@ -42,7 +42,7 @@ const PastOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrder = '
     if (orders && orders.length > 0) {
       const currencySymbol = configuration?.currencySymbol || ''
       const transformedItems = buildPastOrderList({
-        orders: orders,
+        orders,
         currencySymbol,
         t
       })
@@ -78,7 +78,7 @@ const PastOrdersList = ({ onOrderPress, currentTheme: passedTheme, sortOrder = '
   }, [error])
 
   // Handle load more
-  const handleLoadMore = useCallback(async () => {
+  const handleLoadMore = useCallback(async() => {
     if (isLoadingMore || loading) return
     if (!pageInfo?.canShowMore) return
 

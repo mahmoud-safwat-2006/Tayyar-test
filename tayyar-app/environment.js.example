@@ -1,18 +1,28 @@
 /*****************************
-* environment.js
-* path: '/environment.js' (root of your project)
-******************************/
+ * environment.js
+ * path: '/environment.js' (root of your project)
+ ******************************/
 
-This app now reads customer Google settings from Expo env variables.
+This app reads customer configuration from Expo environment variables.
 
-Copy `.env.example` to `.env` and update values if needed:
+Copy `.env.example` to `.env` and update values as needed:
 
 ```dotenv
 EXPO_PUBLIC_APP_ENV=development
+EXPO_PUBLIC_GRAPHQL_URL=
+EXPO_PUBLIC_WS_GRAPHQL_URL=
+EXPO_PUBLIC_SERVER_REST_URL=
+EXPO_PUBLIC_SINGLE_VENDOR_ENABLED=false
+EXPO_PUBLIC_SINGLE_VENDOR_GRAPHQL_URL=
+EXPO_PUBLIC_SINGLE_VENDOR_WS_GRAPHQL_URL=
+EXPO_PUBLIC_SINGLE_VENDOR_REST_URL=
+EXPO_PUBLIC_CLARITY_ENABLED=false
+EXPO_PUBLIC_CLARITY_PROJECT_ID=
+EXPO_PUBLIC_EAS_PROJECT_ID=
+EXPO_PUBLIC_APPLE_TEAM_ID=
 EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=
 EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=
 EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=
 EXPO_PUBLIC_GOOGLE_IOS_REVERSED_CLIENT_ID=
 EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID=
 EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_IOS=
-```

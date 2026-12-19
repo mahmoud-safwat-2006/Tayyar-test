@@ -1,29 +1,31 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
 import { NetworkStatus } from "@apollo/client";
-import { ListRenderItem } from "@shopify/flash-list";
+import { FlashList, ListRenderItem } from "@shopify/flash-list";
 import { useCallback, useContext, useMemo } from "react";
-import { Dimensions, Platform, StyleSheet, Text, View } from "react-native";
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 // Context
+import { useRiderMode } from "@/lib/context/global/rider-mode.context";
+import { useApptheme } from "@/lib/context/global/theme.context";
 import UserContext from "@/lib/context/global/user.context";
+
 // UI
 import Order from "@/lib/ui/useable-components/order";
-// Constants
+import { WalletIcon } from "@/lib/ui/useable-components/svg";
+
+// Constants & Utils
 import { NO_ORDER_PROMPT } from "@/lib/utils/constants";
-// Interface
 import { IOrderTabsComponentProps } from "@/lib/utils/interfaces";
 import { IOrder } from "@/lib/utils/interfaces/order.interface";
-// Type
-import { ORDER_TYPE } from "@/lib/utils/types";
-// Icon
-import { useApptheme } from "@/lib/context/global/theme.context";
-import { WalletIcon } from "@/lib/ui/useable-components/svg";
-import { FlashList } from "@shopify/flash-list";
-import { useTranslation } from "react-i18next";
-import { useRiderMode } from "@/lib/context/global/rider-mode.context";
 import { isNewOrderForMode } from "@/lib/utils/order-state";
+import { ORDER_TYPE } from "@/lib/utils/types";
+import { useTranslation } from "react-i18next";
 
-const { height } = Dimensions.get("window");
 // Approximate rendered height (px) of an Order card (incl. "Assign me" button),
 // used by FlashList for layout estimation
 const ORDER_CARD_ESTIMATED_HEIGHT = 580;
@@ -36,6 +38,7 @@ export default function HomeNewOrdersMain(props: IOrderTabsComponentProps) {
   const { appTheme } = useApptheme();
   const { t } = useTranslation();
   const { mode } = useRiderMode();
+  const { height } = useWindowDimensions();
   const {
     errorAssigned,
     assignedOrders,
@@ -44,18 +47,17 @@ export default function HomeNewOrdersMain(props: IOrderTabsComponentProps) {
     networkStatusAssigned,
   } = useContext(UserContext);
 
-  // Orders are purely derived from assignedOrders — memoize instead of the old
-  // useState + useEffect pattern (which double-rendered on every subscription
-  // event and went stale when loadingAssigned flipped without a ref change).
+  // Orders are purely derived from assignedOrders
   const orders = useMemo<IOrder[]>(() => {
     if (errorAssigned || !assignedOrders) return [];
     if (!dataProfile?.available) return [];
-    return (
-      assignedOrders.filter((o: IOrder) => isNewOrderForMode(o, mode)) ?? []
-    );
+    return assignedOrders.filter((o: IOrder) => isNewOrderForMode(o, mode));
   }, [assignedOrders, dataProfile?.available, errorAssigned, mode]);
 
-  const keyExtractor = useCallback((item: IOrder) => item._id, []);
+  const keyExtractor = useCallback(
+    (item: IOrder, index: number) => String(item?._id ?? index),
+    [],
+  );
 
   const renderItem = useCallback<ListRenderItem<IOrder>>(
     ({ item }) => (
@@ -88,16 +90,19 @@ export default function HomeNewOrdersMain(props: IOrderTabsComponentProps) {
         }}
       >
         <WalletIcon height={100} width={100} color={appTheme.fontMainColor} />
-        {orders?.length === 0 ? (
+        {errorAssigned ? (
           <Text
-            className="font-[Inter] text-[18px] text-base font-[500]"
+            className="font-[Inter] text-[16px] font-medium text-center px-4"
+            style={{ color: appTheme.fontSecondColor }}
+          >
+            {t("Pull down to refresh")}
+          </Text>
+        ) : (
+          <Text
+            className="font-[Inter] text-[18px] font-medium text-center px-4"
             style={{ color: appTheme.fontSecondColor }}
           >
             {t(NO_ORDER_PROMPT[route.key])}
-          </Text>
-        ) : (
-          <Text style={{ color: appTheme.fontSecondColor }}>
-            {t("Pull down to refresh")}
           </Text>
         )}
       </View>
@@ -105,19 +110,17 @@ export default function HomeNewOrdersMain(props: IOrderTabsComponentProps) {
     [
       appTheme.fontMainColor,
       appTheme.fontSecondColor,
-      orders?.length,
+      errorAssigned,
+      height,
       route.key,
       t,
     ],
   );
 
-  // Calculate the marginBottom dynamically
-  // const marginBottom = Platform.OS === "ios" ? height * 0.0 : height * 0.01;
-
   // Render
   return (
     <View
-      className="pt-14 flex-1 pb-16"
+      className="pt-14 flex-1"
       style={[style.container, { backgroundColor: appTheme.screenBackground }]}
     >
       <FlashList

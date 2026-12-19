@@ -1,0 +1,39 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: tayyar-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - tayyar_mongo_data:/data/db
+
+  redis:
+    image: redis:7-alpine
+    container_name: tayyar-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - tayyar_redis_data:/data
+
+  api:
+    build: .
+    container_name: tayyar-backend
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    env_file:
+      - .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/tayyar
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      - mongo
+      - redis
+    volumes:
+      - ./uploads:/app/uploads
+
+volumes:
+  tayyar_mongo_data:
+  tayyar_redis_data:

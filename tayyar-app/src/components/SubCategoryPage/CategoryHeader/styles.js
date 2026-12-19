@@ -1,4 +1,4 @@
-import { StyleSheet, Platform, StatusBar } from 'react-native'
+import { StyleSheet, Platform } from 'react-native'
 import { scale } from '../../../utils/scaling'
 
 const styles = (props = null) =>

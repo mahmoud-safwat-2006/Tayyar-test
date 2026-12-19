@@ -1,5 +1,6 @@
 import { Dispatch, SetStateAction } from "react";
-import { TRiderProfileBottomBarBit } from "../types/rider";
+
+export type TRiderProfileBottomBarBit = string | null;
 
 export interface IRiderProfileMainProps {
   isFormOpened: TRiderProfileBottomBarBit;

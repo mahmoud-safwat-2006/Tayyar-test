@@ -22,8 +22,8 @@ const warnDev = (message, error) => {
   }
 }
 
-export const setToken = async (token, mode = APP_MODES.MULTI) => {
-  if (token === null || token === undefined) {
+export const setToken = async(token, mode = APP_MODES.MULTI) => {
+  if (typeof token !== 'string' || !token.trim()) {
     await deleteToken(mode)
     return
   }
@@ -33,6 +33,7 @@ export const setToken = async (token, mode = APP_MODES.MULTI) => {
     // Drop any legacy plaintext copy once the secure copy is written.
     await AsyncStorage.removeItem(tokenKey).catch(() => {})
     if (mode === APP_MODES.MULTI) {
+      await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY).catch(() => {})
       await AsyncStorage.removeItem(LEGACY_TOKEN_KEY).catch(() => {})
     }
   } catch (error) {
@@ -41,7 +42,7 @@ export const setToken = async (token, mode = APP_MODES.MULTI) => {
   }
 }
 
-export const getToken = async (mode = APP_MODES.MULTI) => {
+export const getToken = async(mode = APP_MODES.MULTI) => {
   const tokenKey = getTokenKey(mode)
   try {
     const secured = await SecureStore.getItemAsync(tokenKey)
@@ -53,7 +54,7 @@ export const getToken = async (mode = APP_MODES.MULTI) => {
 
     const legacySecure = await SecureStore.getItemAsync(LEGACY_TOKEN_KEY)
     const legacy =
-      legacySecure || await AsyncStorage.getItem(LEGACY_TOKEN_KEY)
+      legacySecure || (await AsyncStorage.getItem(LEGACY_TOKEN_KEY))
     if (legacy) {
       await SecureStore.setItemAsync(tokenKey, legacy)
       await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY).catch(() => {})
@@ -67,13 +68,17 @@ export const getToken = async (mode = APP_MODES.MULTI) => {
   }
 }
 
-export const deleteToken = async (mode = APP_MODES.MULTI) => {
+export const deleteToken = async(mode = APP_MODES.MULTI) => {
   const tokenKey = getTokenKey(mode)
   try {
     await SecureStore.deleteItemAsync(tokenKey)
   } catch (error) {
     warnDev('SecureStore.deleteItemAsync failed', error)
   }
-  // Always clear any legacy AsyncStorage copy too.
+  // Always clear any legacy copies too.
   await AsyncStorage.removeItem(tokenKey).catch(() => {})
+  if (mode === APP_MODES.MULTI) {
+    await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY).catch(() => {})
+    await AsyncStorage.removeItem(LEGACY_TOKEN_KEY).catch(() => {})
+  }
 }

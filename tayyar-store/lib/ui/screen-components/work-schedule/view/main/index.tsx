@@ -1,31 +1,28 @@
 import { UPDATE_WORK_SCHEDULE } from "@/lib/apollo/mutations/work-schedule";
-import { useUserContext } from "@/lib/context/global/user.context";
-
-import { WorkSchedule } from "@/lib/utils/interfaces";
-import { useMutation } from "@apollo/client";
-
 import { STORE_PROFILE } from "@/lib/apollo/queries";
+import { useUserContext } from "@/lib/context/global/user.context";
 import { useApptheme } from "@/lib/context/theme.context";
+import { WorkSchedule } from "@/lib/utils/interfaces";
 import { timeToMinutes } from "@/lib/utils/methods/helpers/work-schedule";
 import { TWeekDays } from "@/lib/utils/types/restaurant";
+import { useMutation } from "@apollo/client";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Animated,
-  Dimensions,
   FlatList,
+  Pressable,
   ScrollView,
+  StyleSheet,
   Text,
-  TouchableWithoutFeedback,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { showMessage } from "react-native-flash-message";
 import UpdateTimeBtn from "../../update-time-btn";
 import UpdateScheduleBtn from "../../updates-schedule-btn";
 import WorkScheduleStack from "../work-schedule";
-
-const { width } = Dimensions.get("window");
 
 const daysOfWeek: TWeekDays[] = [
   "MON",
@@ -39,7 +36,7 @@ const daysOfWeek: TWeekDays[] = [
 
 // Generate 24-hour time slots (every 15 minutes)
 const generateTimeSlots = () => {
-  const times = [];
+  const times: string[] = [];
   for (let h = 0; h < 24; h++) {
     for (let m = 0; m < 60; m += 15) {
       const formattedTime = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
@@ -50,11 +47,19 @@ const generateTimeSlots = () => {
 };
 const timeOptions = generateTimeSlots();
 
+const normalizeSlotTime = (value: string | string[] | undefined): string =>
+  Array.isArray(value)
+    ? `${value[0] || "00"}:${value[1] || "00"}`
+    : value || "00:00";
+
 export default function WorkScheduleMain() {
   // Hooks
   const { appTheme } = useApptheme();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const tabBarHeight = useBottomTabBarHeight();
+  const { width } = useWindowDimensions();
+  const isRTL = i18n.dir() === "rtl" || i18n.language?.startsWith("ar");
+
   // States
   const [schedule, setSchedule] = useState<WorkSchedule[]>();
   const [dropdown, setDropdown] = useState<{
@@ -83,26 +88,78 @@ export default function WorkScheduleMain() {
           variables: { restaurantId: userId },
         },
       ],
-    }
+    },
   );
 
-  // Handler
+  const hasOverlappingSlots = (days: WorkSchedule[]): string => {
+    for (const daySchedule of days) {
+      if (daySchedule.times.length === 0) continue;
+
+      const sortedSlots = [...daySchedule.times].sort(
+        (a, b) =>
+          timeToMinutes(normalizeSlotTime(a.startTime)) -
+          timeToMinutes(normalizeSlotTime(b.startTime)),
+      );
+
+      for (let i = 0; i < sortedSlots.length - 1; i++) {
+        const currentEnd = timeToMinutes(
+          normalizeSlotTime(sortedSlots[i].endTime),
+        );
+        const nextStart = timeToMinutes(
+          normalizeSlotTime(sortedSlots[i + 1].startTime),
+        );
+
+        if (nextStart < currentEnd) {
+          return daySchedule.day;
+        }
+      }
+    }
+
+    return "";
+  };
+
+  function transformSchedule(days: WorkSchedule[] | undefined) {
+    if (!days) return { updateTimingsId: null, openingTimes: [] };
+
+    return {
+      updateTimingsId: dataProfile?._id || null,
+      openingTimes: days.map((daySchedule) => ({
+        day: daySchedule.day.toUpperCase().substring(0, 3) || null,
+        times:
+          daySchedule.times.length === 0
+            ? []
+            : daySchedule.times.map((slot) => {
+                const startTimeStr = normalizeSlotTime(slot.startTime);
+                const endTimeStr = normalizeSlotTime(slot.endTime);
+                const [startHours = "00", startMinutes = "00"] =
+                  startTimeStr.split(":");
+                const [endHours = "00", endMinutes = "00"] =
+                  endTimeStr.split(":");
+
+                return {
+                  startTime: [startHours, startMinutes],
+                  endTime: [endHours, endMinutes],
+                };
+              }),
+      })),
+    };
+  }
+
   const onHandlerSubmit = async () => {
     try {
-      // Check for overlapping slots
-      const overlapping_day = hasOverlappingSlots(schedule ?? []);
-      if (overlapping_day) {
+      const overlappingDay = hasOverlappingSlots(schedule ?? []);
+      if (overlappingDay) {
         return showMessage({
-          message: `${t(overlapping_day)} ${t("has overlapping slots")}.`,
+          message: `${t(overlappingDay)} ${t("has overlapping slots")}.`,
         });
       }
-      // Clean the work schedule before submitting
+
       const cleanedWorkSchedule =
-        schedule?.map(({ ...day }) => ({
+        schedule?.map((day) => ({
           ...day,
           times: day.times
             .filter((time) => time.startTime && time.endTime)
-            .map(({ ...cleanSlot }) => cleanSlot),
+            .map((cleanSlot) => ({ ...cleanSlot })),
         })) ?? [];
 
       if (
@@ -120,12 +177,16 @@ export default function WorkScheduleMain() {
         onCompleted: () => {
           showMessage({
             message: t("Work Schedule has been updated successfully"),
+            type: "success",
           });
         },
         onError: (error) => {
-          return showMessage({
+          showMessage({
             message:
-              error.graphQLErrors[0]?.message ?? t("Something went wrong"),
+              error.graphQLErrors?.[0]?.message ||
+              error.message ||
+              t("Something went wrong"),
+            type: "danger",
           });
         },
       });
@@ -134,206 +195,135 @@ export default function WorkScheduleMain() {
     }
   };
 
-  // Handlers
   const toggleDay = (index: number) => {
     setIsTogglingDay(index);
-
-    const updatedSchedule = [...(schedule ?? [])];
-    // If times array is empty, add default time slot
-    if (updatedSchedule[index].times.length === 0) {
-      updatedSchedule[index].times = [
-        {
-          startTime: ["09", "00"],
-          endTime: ["17", "00"],
-        },
-      ];
-    } else {
-      // If times exist, clear them
-      updatedSchedule[index].times = [];
-    }
-    setSchedule(updatedSchedule);
+    setSchedule((prev) =>
+      (prev ?? []).map((day, idx) => {
+        if (idx !== index) return day;
+        return {
+          ...day,
+          times:
+            day.times.length === 0
+              ? [{ startTime: ["09", "00"], endTime: ["17", "00"] }]
+              : [],
+        };
+      }),
+    );
     setIsTogglingDay(-1);
   };
 
-  function transformSchedule(schedule: WorkSchedule[] | undefined) {
-    if (!schedule) return { updateTimingsId: null, openingTimes: [] };
+  const closeDropdown = useCallback(() => {
+    if (!dropdown) return;
 
-    return {
-      updateTimingsId: dataProfile?._id || null,
-      openingTimes: schedule.map((daySchedule) => ({
-        day: daySchedule.day.toUpperCase().substring(0, 3) || null,
-        times:
-          daySchedule.times.length === 0
-            ? []
-            : daySchedule.times.map((slot) => {
-                // Ensure we're working with string format first
-                const startTimeStr = Array.isArray(slot.startTime)
-                  ? slot.startTime.join(":")
-                  : slot.startTime;
-                const endTimeStr = Array.isArray(slot.endTime)
-                  ? slot.endTime.join(":")
-                  : slot.endTime;
-
-                // Ensure proper splitting of hours and minutes
-                const [startHours = "00", startMinutes = "00"] =
-                  typeof startTimeStr === "string" && startTimeStr
-                    ? startTimeStr.split(":")
-                    : ["00", "00"];
-                const [endHours = "00", endMinutes = "00"] =
-                  typeof endTimeStr === "string" && endTimeStr
-                    ? endTimeStr.split(":")
-                    : ["00", "00"];
-
-                return {
-                  startTime: [startHours, startMinutes],
-                  endTime: [endHours, endMinutes],
-                };
-              }),
-      })),
-    };
-  }
-
-  const hasOverlappingSlots = (schedule: WorkSchedule[]): string => {
-    for (const daySchedule of schedule) {
-      if (daySchedule.times.length === 0) continue; // Skip days with no times
-
-      const times = daySchedule.times;
-
-      // Sort slots by start time to ensure proper order
-      const sortedSlots = [...times].sort(
-        (a, b) =>
-          timeToMinutes(a.startTime.join(":")) -
-          timeToMinutes(b.startTime.join(":"))
-      );
-
-      for (let i = 0; i < sortedSlots.length - 1; i++) {
-        const currentEnd = timeToMinutes(sortedSlots[i].endTime.join(":"));
-        const nextStart = timeToMinutes(sortedSlots[i + 1].startTime.join(":"));
-
-        // If the next slot starts before the current one ends, there's an overlap
-        if (nextStart < currentEnd) {
-          return daySchedule.day;
-        }
-      }
-    }
-
-    return "";
-  };
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateYAnim, {
+        toValue: 20,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setDropdown(null);
+    });
+  }, [dropdown, fadeAnim, translateYAnim]);
 
   const updateTime = (
     dayIndex: number,
     slotIndex: number,
     type: "startTime" | "endTime",
-    value: string
+    value: string,
   ) => {
-    let updatedSchedule;
-    let slot;
-    if (schedule?.length) {
-      updatedSchedule = [...schedule];
-      slot = updatedSchedule[dayIndex].times[slotIndex];
+    if (!schedule?.length) return;
 
-      const [hours = "00", minutes = "00"] = value.split(":");
+    const targetDay = schedule[dayIndex];
+    const slot = targetDay?.times[slotIndex];
+    if (!targetDay || !slot) return;
 
-      // Validate start and end times
-      const newTime = timeToMinutes(value);
+    const [hours = "00", minutes = "00"] = value.split(":");
+    const newTime = timeToMinutes(value);
 
-      if (type === "startTime") {
-        const endTimeStr = Array.isArray(slot.endTime)
-          ? `${slot.endTime[0] || "00"}:${slot.endTime[1] || "00"}`
-          : slot.endTime;
-        if (slot?.endTime && newTime >= timeToMinutes(endTimeStr)) {
-          return showMessage({
-            message: "Start time must be earlier than end time",
-          });
-        }
-      } else if (type === "endTime") {
-        const startTimeStr = Array.isArray(slot.startTime)
-          ? `${slot.startTime[0] || "00"}:${slot.startTime[1] || "00"}`
-          : slot.startTime;
-        if (slot?.startTime && newTime <= timeToMinutes(startTimeStr)) {
-          return showMessage({
-            message: "End time must be greater than start time",
-          });
-        }
-      }
-
-      // Check for overlapping slots
-      const isOverlapping = updatedSchedule[dayIndex].times.some(
-        (otherSlot, idx) => {
-          if (idx === slotIndex) return false;
-
-          const otherStart = timeToMinutes(
-            Array.isArray(otherSlot.startTime)
-              ? `${otherSlot.startTime[0] || "00"}:${otherSlot.startTime[1] || "00"}`
-              : otherSlot.startTime
-          );
-          const otherEnd = timeToMinutes(
-            Array.isArray(otherSlot.endTime)
-              ? `${otherSlot.endTime[0] || "00"}:${otherSlot.endTime[1] || "00"}`
-              : otherSlot.endTime
-          );
-
-          if (type === "startTime") {
-            return newTime < otherEnd && newTime >= otherStart;
-          } else {
-            return newTime > otherStart && newTime <= otherEnd;
-          }
-        }
-      );
-
-      if (isOverlapping) {
+    if (type === "startTime") {
+      const endTimeStr = normalizeSlotTime(slot.endTime);
+      if (slot.endTime && newTime >= timeToMinutes(endTimeStr)) {
         return showMessage({
-          message: t("Time slot overlaps with another existing slot"),
+          message: t("Start time must be earlier than end time"),
         });
       }
-
-      // Update the time value as an array [HH, MM]
-      if (type === "startTime") {
-        updatedSchedule[dayIndex].times[slotIndex].startTime = [hours, minutes];
-      } else {
-        updatedSchedule[dayIndex].times[slotIndex].endTime = [hours, minutes];
+    } else {
+      const startTimeStr = normalizeSlotTime(slot.startTime);
+      if (slot.startTime && newTime <= timeToMinutes(startTimeStr)) {
+        return showMessage({
+          message: t("End time must be greater than start time"),
+        });
       }
-
-      setSchedule(updatedSchedule);
-      closeDropdown();
     }
+
+    const isOverlapping = targetDay.times.some((otherSlot, idx) => {
+      if (idx === slotIndex) return false;
+      const otherStart = timeToMinutes(normalizeSlotTime(otherSlot.startTime));
+      const otherEnd = timeToMinutes(normalizeSlotTime(otherSlot.endTime));
+
+      return type === "startTime"
+        ? newTime < otherEnd && newTime >= otherStart
+        : newTime > otherStart && newTime <= otherEnd;
+    });
+
+    if (isOverlapping) {
+      return showMessage({
+        message: t("Time slot overlaps with another existing slot"),
+      });
+    }
+
+    setSchedule((prev) =>
+      (prev ?? []).map((day, dIdx) => {
+        if (dIdx !== dayIndex) return day;
+        return {
+          ...day,
+          times: day.times.map((existingSlot, sIdx) => {
+            if (sIdx !== slotIndex) return existingSlot;
+            return type === "startTime"
+              ? { ...existingSlot, startTime: [hours, minutes] }
+              : { ...existingSlot, endTime: [hours, minutes] };
+          }),
+        };
+      }),
+    );
+    closeDropdown();
   };
 
   const addSlot = (dayIndex: number) => {
-    const updatedSchedule = schedule ? [...schedule] : [];
-    updatedSchedule[dayIndex].times.push({
-      startTime: ["09", "00"], // Properly initialize with hours and minutes
-      endTime: ["17", "00"], // Properly initialize with hours and minutes
-    });
-    setSchedule(updatedSchedule);
+    setSchedule((prev) =>
+      (prev ?? []).map((day, idx) =>
+        idx === dayIndex
+          ? {
+              ...day,
+              times: [
+                ...day.times,
+                { startTime: ["09", "00"], endTime: ["17", "00"] },
+              ],
+            }
+          : day,
+      ),
+    );
   };
 
   const removeSlot = (dayIndex: number, slotIndex: number) => {
-    const updatedSchedule = schedule ? [...schedule] : [];
-    updatedSchedule[dayIndex].times.splice(slotIndex, 1);
-    setSchedule(updatedSchedule);
+    setSchedule((prev) =>
+      (prev ?? []).map((day, idx) =>
+        idx === dayIndex
+          ? {
+              ...day,
+              times: day.times.filter((_, sIdx) => sIdx !== slotIndex),
+            }
+          : day,
+      ),
+    );
   };
 
-  const closeDropdown = () => {
-    if (dropdown) {
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 0,
-          duration: 150,
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateYAnim, {
-          toValue: 20,
-          duration: 150,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setDropdown(null); // Hide dropdown after animation
-      });
-    }
-  };
-
-  // Handle dropdown animations
   useEffect(() => {
     if (dropdown) {
       Animated.parallel([
@@ -349,7 +339,7 @@ export default function WorkScheduleMain() {
         }),
       ]).start();
     }
-  }, [dropdown]);
+  }, [dropdown, fadeAnim, translateYAnim]);
 
   useEffect(() => {
     if (dataProfile?.openingTimes) {
@@ -371,7 +361,7 @@ export default function WorkScheduleMain() {
               })
             : [],
           __typename: "OpeningTimes",
-        }))
+        })),
       );
     } else {
       setSchedule(
@@ -379,7 +369,7 @@ export default function WorkScheduleMain() {
           day,
           times: [],
           __typename: "OpeningTimes",
-        }))
+        })),
       );
     }
   }, [dataProfile?.openingTimes]);
@@ -392,7 +382,6 @@ export default function WorkScheduleMain() {
     index: number;
   }) => (
     <WorkScheduleStack
-      key={String(index).concat("_workschedule_stack")}
       item={item}
       isTogglingDay={isTogglingDay}
       index={index}
@@ -405,50 +394,59 @@ export default function WorkScheduleMain() {
   );
 
   return (
-    <TouchableWithoutFeedback onPress={closeDropdown}>
-      <View className="flex-1 items-center">
-        <View
-          className="flex-1 p-2 w-full"
-          style={{ backgroundColor: appTheme.themeBackground }}
-        >
-          <FlatList
-            data={schedule}
-            keyExtractor={(item) => item.day}
-            scrollEnabled={true}
-            scrollEventThrottle={16}
-            contentContainerStyle={{ paddingBottom: 24 }}
-            renderItem={({ item, index }) => renderScheduleItem({ item, index })}
+    <View
+      className="flex-1 items-center"
+      style={{ backgroundColor: appTheme.themeBackground }}
+    >
+      <View
+        className="flex-1 p-2 w-full"
+        style={{ backgroundColor: appTheme.themeBackground }}
+      >
+        <FlatList
+          data={schedule}
+          keyExtractor={(item, index) => `${item.day ?? "day"}-${index}`}
+          scrollEnabled={true}
+          scrollEventThrottle={16}
+          contentContainerStyle={{ paddingBottom: 24 }}
+          renderItem={renderScheduleItem}
+        />
+      </View>
+      <View className="w-full px-2" style={{ marginBottom: tabBarHeight + 16 }}>
+        <UpdateScheduleBtn
+          isUpatingSchedule={isUpatingSchedule}
+          onHandlerSubmit={onHandlerSubmit}
+          width={width}
+        />
+      </View>
+
+      {dropdown && (
+        <>
+          <Pressable
+            onPress={closeDropdown}
+            style={StyleSheet.absoluteFillObject}
           />
-        </View>
-        <View className="w-full px-2" style={{ marginBottom: tabBarHeight + 16 }}>
-          <UpdateScheduleBtn
-            isUpatingSchedule={isUpatingSchedule}
-            onHandlerSubmit={onHandlerSubmit}
-            width={width}
-          />
-        </View>
-        {/* Animated Dropdown */}
-        {dropdown && (
           <Animated.View
             style={{
               position: "absolute",
               bottom: tabBarHeight + 8,
-              left: 5,
-              right: 5,
-              backgroundColor: appTheme.themeBackground,
+              left: 8,
+              right: 8,
+              backgroundColor: appTheme.cartContainer,
+              borderColor: appTheme.borderLineColor,
+              borderWidth: 1,
               shadowColor: "#000",
               shadowOpacity: 0.2,
-              shadowRadius: 5,
-              borderRadius: 8,
-              padding: 10,
+              shadowRadius: 8,
+              elevation: 8,
+              borderRadius: 12,
+              padding: 12,
               opacity: fadeAnim,
-
               transform: [
                 { translateY: translateYAnim },
                 {
                   translateY: parallaxAnim.interpolate({
-                    inputRange: [0, 300], // Adjust based on your dropdown height
-                    outputRange: [0, -30], // Parallax effect range
+                    inputRange: [0, 300],
+                    outputRange: [0, -30],
                     extrapolate: "clamp",
                   }),
                 },
@@ -457,7 +455,10 @@ export default function WorkScheduleMain() {
           >
             <Text
               className="font-[Inter] text-lg font-bold mb-2"
-              style={{ color: appTheme.fontMainColor }}
+              style={{
+                color: appTheme.fontMainColor,
+                textAlign: isRTL ? "right" : "left",
+              }}
             >
               {t("Select Time Slot")}
             </Text>
@@ -465,13 +466,13 @@ export default function WorkScheduleMain() {
               style={{ maxHeight: 300 }}
               onScroll={Animated.event(
                 [{ nativeEvent: { contentOffset: { y: parallaxAnim } } }],
-                { useNativeDriver: false }
+                { useNativeDriver: false },
               )}
               scrollEventThrottle={16}
             >
               {timeOptions.map((time, index) => (
                 <UpdateTimeBtn
-                  key={String(index).concat("_update_time_btn")}
+                  key={`${time}-${index}`}
                   updateTime={updateTime}
                   dropdown={dropdown}
                   time={time}
@@ -479,8 +480,8 @@ export default function WorkScheduleMain() {
               ))}
             </ScrollView>
           </Animated.View>
-        )}
-      </View>
-    </TouchableWithoutFeedback>
+        </>
+      )}
+    </View>
   );
 }

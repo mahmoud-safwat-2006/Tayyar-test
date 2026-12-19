@@ -45,4 +45,3 @@ export default HorizontalSubCategoriesList
 const styles = StyleSheet.create({
   subcategoryList: { marginTop: 10, marginBottom: 22 }
 })
-

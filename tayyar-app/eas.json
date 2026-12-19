@@ -28,11 +28,7 @@
     "production": {
       "channel": "production",
       "env": {
-        "APP_ENV": "production",
-        "EXPO_PUBLIC_SINGLE_VENDOR_GRAPHQL_URL": "https://tayyar-api-production-9b09.up.railway.app/graphql",
-        "EXPO_PUBLIC_SINGLE_VENDOR_WS_GRAPHQL_URL": "wss://tayyar-api-production-9b09.up.railway.app/graphql",
-        "EXPO_PUBLIC_SINGLE_VENDOR_REST_URL": "https://tayyar-api-production-9b09.up.railway.app/",
-        "EXPO_PUBLIC_SINGLE_VENDOR_ENABLED": "true"
+        "APP_ENV": "production"
       },
       "ios": {
         "image": "macos-sequoia-15.6-xcode-26.2"
@@ -46,9 +42,7 @@
         "track": "production"
       },
       "ios": {
-        "appleId": "sharan.gohar@icloud.com",
-        "ascAppId": "1526488093",
-        "appleTeamId": "GDFK7MVY6P"
+        "appleId": "mahmoudsafwat118@gmail.com"
       }
     }
   },

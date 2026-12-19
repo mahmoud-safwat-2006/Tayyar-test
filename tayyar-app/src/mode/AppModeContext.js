@@ -25,6 +25,8 @@ const AppModeContext = createContext({
   isSwitchingMode: false,
   isModeSwitchBlocked: false,
   isModeToggleEnabled: true,
+  singleVendorAvailable: false,
+  isSingleVendor: DEFAULT_APP_MODE === APP_MODES.SINGLE,
   beginModeSensitiveOperation: () => () => {},
   switchMode: async() => false
 })
@@ -35,17 +37,26 @@ export const AppModeProvider = ({ children }) => {
   const [isSwitchingMode, setIsSwitchingMode] = useState(false)
   const [blockingOperationCount, setBlockingOperationCount] = useState(0)
   const blockingOperations = useRef(new Set())
+  const isMountedRef = useRef(true)
+
   const forcedMode = getForcedAppMode()
   const isModeToggleEnabled = forcedMode === null
   const singleVendorAvailable =
     forcedMode === APP_MODES.SINGLE ||
-    getEnvironmentConfig(Updates.channel, APP_MODES.SINGLE).SINGLE_VENDOR_ENABLED
+    Boolean(getEnvironmentConfig(Updates.channel, APP_MODES.SINGLE)?.SINGLE_VENDOR_ENABLED)
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     let mounted = true
 
     AsyncStorage.getItem(APP_MODE_STORAGE_KEY)
-      .then(storedMode => {
+      .then((storedMode) => {
         if (!mounted) return
         if (forcedMode) {
           setMode(forcedMode)
@@ -55,15 +66,13 @@ export const AppModeProvider = ({ children }) => {
           return
         }
         if (!isAppMode(storedMode)) return
-        if (
-          storedMode === APP_MODES.SINGLE &&
-          !singleVendorAvailable
-        ) {
+        if (storedMode === APP_MODES.SINGLE && !singleVendorAvailable) {
           AsyncStorage.setItem(APP_MODE_STORAGE_KEY, APP_MODES.MULTI).catch(() => {})
           return
         }
         setMode(storedMode)
       })
+      .catch(() => {})
       .finally(() => {
         if (mounted) setIsModeReady(true)
       })
@@ -73,67 +82,77 @@ export const AppModeProvider = ({ children }) => {
     }
   }, [forcedMode, singleVendorAvailable])
 
-  const switchMode = useCallback(async nextMode => {
-    if (
-      !isAppMode(nextMode) ||
-      nextMode === mode ||
-      !isModeToggleEnabled ||
-      blockingOperations.current.size > 0 ||
-      (nextMode === APP_MODES.SINGLE && !singleVendorAvailable)
-    ) return false
+  const switchMode = useCallback(
+    async(nextMode) => {
+      if (
+        !isAppMode(nextMode) ||
+        nextMode === mode ||
+        !isModeToggleEnabled ||
+        blockingOperations.current.size > 0 ||
+        (nextMode === APP_MODES.SINGLE && !singleVendorAvailable)
+      ) {
+        return false
+      }
 
-    setIsSwitchingMode(true)
-    try {
-      await AsyncStorage.setItem(APP_MODE_STORAGE_KEY, nextMode)
-      setMode(nextMode)
-      return true
-    } finally {
-      setIsSwitchingMode(false)
-    }
-  }, [isModeToggleEnabled, mode, singleVendorAvailable])
+      setIsSwitchingMode(true)
+      try {
+        await AsyncStorage.setItem(APP_MODE_STORAGE_KEY, nextMode)
+        if (isMountedRef.current) setMode(nextMode)
+        return true
+      } catch (_error) {
+        return false
+      } finally {
+        if (isMountedRef.current) setIsSwitchingMode(false)
+      }
+    },
+    [isModeToggleEnabled, mode, singleVendorAvailable]
+  )
 
   const beginModeSensitiveOperation = useCallback(() => {
     const operation = Symbol('mode-sensitive-operation')
     blockingOperations.current.add(operation)
-    setBlockingOperationCount(blockingOperations.current.size)
+    if (isMountedRef.current) {
+      setBlockingOperationCount(blockingOperations.current.size)
+    }
 
     return () => {
       blockingOperations.current.delete(operation)
-      setBlockingOperationCount(blockingOperations.current.size)
+      if (isMountedRef.current) {
+        setBlockingOperationCount(blockingOperations.current.size)
+      }
     }
   }, [])
 
-  const value = useMemo(() => ({
-    mode,
-    isModeReady,
-    isSwitchingMode,
-    isModeSwitchBlocked: blockingOperationCount > 0,
-    isModeToggleEnabled,
-    beginModeSensitiveOperation,
-    switchMode,
-    singleVendorAvailable,
-    isSingleVendor: mode === APP_MODES.SINGLE
-  }), [
-    beginModeSensitiveOperation,
-    blockingOperationCount,
-    isModeReady,
-    isSwitchingMode,
-    isModeToggleEnabled,
-    mode,
-    singleVendorAvailable,
-    switchMode
-  ])
-
-  return (
-    <AppModeContext.Provider value={value}>
-      {children}
-    </AppModeContext.Provider>
+  const value = useMemo(
+    () => ({
+      mode,
+      isModeReady,
+      isSwitchingMode,
+      isModeSwitchBlocked: blockingOperationCount > 0,
+      isModeToggleEnabled,
+      beginModeSensitiveOperation,
+      switchMode,
+      singleVendorAvailable,
+      isSingleVendor: mode === APP_MODES.SINGLE
+    }),
+    [
+      beginModeSensitiveOperation,
+      blockingOperationCount,
+      isModeReady,
+      isSwitchingMode,
+      isModeToggleEnabled,
+      mode,
+      singleVendorAvailable,
+      switchMode
+    ]
   )
+
+  return <AppModeContext.Provider value={value}>{children}</AppModeContext.Provider>
 }
 
 export const useAppMode = () => useContext(AppModeContext)
 
-export const useModeSensitiveOperation = isActive => {
+export const useModeSensitiveOperation = (isActive) => {
   const { beginModeSensitiveOperation } = useAppMode()
 
   useEffect(() => {

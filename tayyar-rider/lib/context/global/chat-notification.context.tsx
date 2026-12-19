@@ -1,5 +1,5 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useApolloClient } from "@apollo/client";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { useGlobalSearchParams, usePathname, useRouter } from "expo-router";
 import {
@@ -35,6 +35,7 @@ import {
   createChatUnreadSubscriptions,
 } from "@/lib/utils/chat-unread";
 import { isProcessingOrderForMode } from "@/lib/utils/order-state";
+import { AuthContext } from "./auth.context";
 import { useRiderMode } from "./rider-mode.context";
 import { useUserContext } from "./user.context";
 
@@ -61,18 +62,24 @@ interface IncomingChatMessage {
   user?: { id?: string | number | null } | null;
 }
 
-Notifications.setNotificationHandler({
-  handleNotification: async (notification) => {
-    const isChat = isChatNotification(notification);
-    return {
-      shouldShowAlert: false,
-      shouldShowBanner: false,
-      shouldShowList: isChat,
-      shouldPlaySound: isChat,
-      shouldSetBadge: false,
-    };
-  },
-});
+if (Platform.OS !== "web") {
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async (notification) => {
+        const isChat = isChatNotification(notification);
+        return {
+          shouldShowAlert: false,
+          shouldShowBanner: false,
+          shouldShowList: isChat,
+          shouldPlaySound: isChat,
+          shouldSetBadge: false,
+        };
+      },
+    });
+  } catch {
+    // Ignore in environments where notification handler setup is unsupported
+  }
+}
 
 export const ChatNotificationProvider = ({
   children,
@@ -84,6 +91,7 @@ export const ChatNotificationProvider = ({
   const pathname = usePathname();
   const params = useGlobalSearchParams<{ id?: string }>();
   const { t } = useTranslation();
+  const { token } = useContext(AuthContext);
   const { mode } = useRiderMode();
   const { assignedOrders, userId } = useUserContext();
   const [unreadChats, setUnreadChats] = useState<ChatUnreadState>({});
@@ -96,10 +104,20 @@ export const ChatNotificationProvider = ({
   useEffect(() => {
     let mounted = true;
     setHydrated(false);
+
     AsyncStorage.getItem(unreadStorageKey)
       .then((stored) => {
         if (!mounted) return;
-        setUnreadChats(stored ? JSON.parse(stored) : {});
+        if (!stored) {
+          setUnreadChats({});
+          return;
+        }
+        const parsed: unknown = JSON.parse(stored);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          setUnreadChats(parsed as ChatUnreadState);
+        } else {
+          setUnreadChats({});
+        }
       })
       .catch(() => {
         if (mounted) setUnreadChats({});
@@ -107,6 +125,7 @@ export const ChatNotificationProvider = ({
       .finally(() => {
         if (mounted) setHydrated(true);
       });
+
     return () => {
       mounted = false;
     };
@@ -114,7 +133,10 @@ export const ChatNotificationProvider = ({
 
   useEffect(() => {
     if (!hydrated) return;
-    void AsyncStorage.setItem(unreadStorageKey, JSON.stringify(unreadChats));
+    void AsyncStorage.setItem(
+      unreadStorageKey,
+      JSON.stringify(unreadChats),
+    ).catch(() => undefined);
   }, [hydrated, unreadChats, unreadStorageKey]);
 
   useEffect(() => {
@@ -200,7 +222,7 @@ export const ChatNotificationProvider = ({
   const subscribedOrderIdsKey = subscribedOrderIds.join("\u0000");
 
   useEffect(() => {
-    if (!hydrated || !userId || !subscribedOrderIdsKey) return;
+    if (!hydrated || !token || !userId || !subscribedOrderIdsKey) return;
 
     const chatSubscription =
       mode === RIDER_SERVER_MODES.SINGLE
@@ -248,70 +270,100 @@ export const ChatNotificationProvider = ({
     mode,
     recordUnreadMessage,
     subscribedOrderIdsKey,
+    token,
     userId,
   ]);
 
   const reconcilePresentedNotifications = useCallback(async () => {
-    const presented = await Notifications.getPresentedNotificationsAsync();
-    presented.forEach((notification) =>
-      recordChatNotification(notification, false),
-    );
+    if (Platform.OS === "web") return;
+    try {
+      const presented = await Notifications.getPresentedNotificationsAsync();
+      presented.forEach((notification) =>
+        recordChatNotification(notification, false),
+      );
+    } catch (error) {
+      if (__DEV__) {
+        console.warn("Unable to read presented notifications:", error);
+      }
+    }
   }, [recordChatNotification]);
 
   const markChatRead = useCallback((orderId: string) => {
     const notificationIds =
       unreadChatsRef.current[orderId]?.notificationIds ?? [];
     setUnreadChats((current) => clearChatUnread(current, orderId));
+    if (Platform.OS === "web") return;
     notificationIds.forEach((notificationId) => {
-      void Notifications.dismissNotificationAsync(notificationId);
+      void Notifications.dismissNotificationAsync(notificationId).catch(
+        () => undefined,
+      );
     });
   }, []);
 
   const handleNotificationResponse = useCallback(
     async (response: Notifications.NotificationResponse) => {
-      if (!userId) return;
-      const notification = response.notification;
-      const data = notification.request.content.data;
-      const rawOrderId = data?._id ?? data?.orderId;
-      if (typeof rawOrderId !== "string" && typeof rawOrderId !== "number") {
-        return;
-      }
-      const orderId = String(rawOrderId);
-      const notificationId = notification.request.identifier;
-      const lastHandledId = await AsyncStorage.getItem(handledNotificationKey);
-      if (lastHandledId === notificationId) return;
-      await AsyncStorage.setItem(handledNotificationKey, notificationId);
+      if (!token || !userId) return;
 
-      if (data?.type === "chat") {
-        const order = assignedOrders?.find((item) => item._id === orderId);
-        markChatRead(orderId);
-        router.navigate({
-          pathname: "/chat",
-          params: {
-            id: orderId,
-            orderId: String(data.order ?? order?.orderId ?? ""),
-            phoneNumber: order?.user?.phone ?? "",
-          },
-        });
-        return;
-      }
+      try {
+        const notification = response.notification;
+        const data = notification.request.content.data;
+        const rawOrderId = data?._id ?? data?.orderId;
+        if (typeof rawOrderId !== "string" && typeof rawOrderId !== "number") {
+          return;
+        }
+        const orderId = String(rawOrderId);
+        const notificationId = notification.request.identifier;
+        const lastHandledId = await AsyncStorage.getItem(
+          handledNotificationKey,
+        );
+        if (lastHandledId === notificationId) return;
+        await AsyncStorage.setItem(handledNotificationKey, notificationId);
 
-      const riderOrdersQuery =
-        mode === RIDER_SERVER_MODES.SINGLE
-          ? SINGLE_VENDOR_RIDER_ORDERS
-          : RIDER_ORDERS;
-      await client.query({
-        query: riderOrdersQuery,
-        variables:
+        if (data?.type === "chat") {
+          const order = assignedOrders?.find((item) => item._id === orderId);
+          markChatRead(orderId);
+          router.navigate({
+            pathname: "/chat",
+            params: {
+              id: orderId,
+              orderId: String(data.order ?? order?.orderId ?? ""),
+              phoneNumber: order?.user?.phone ?? "",
+            },
+          });
+          return;
+        }
+
+        const riderOrdersQuery =
           mode === RIDER_SERVER_MODES.SINGLE
-            ? { limit: 50, offset: 0 }
-            : { userId },
-        fetchPolicy: "network-only",
-      });
-      router.navigate({
-        pathname: "/order-detail",
-        params: { itemId: orderId },
-      });
+            ? SINGLE_VENDOR_RIDER_ORDERS
+            : RIDER_ORDERS;
+        try {
+          await client.query({
+            query: riderOrdersQuery,
+            variables:
+              mode === RIDER_SERVER_MODES.SINGLE
+                ? { limit: 50, offset: 0 }
+                : { userId },
+            fetchPolicy: "network-only",
+          });
+        } catch (queryError) {
+          if (__DEV__) {
+            console.warn(
+              "Failed to refresh orders after notification tap:",
+              queryError,
+            );
+          }
+        }
+
+        router.navigate({
+          pathname: "/order-detail",
+          params: { itemId: orderId },
+        });
+      } catch (error) {
+        if (__DEV__) {
+          console.warn("Failed to handle notification response:", error);
+        }
+      }
     },
     [
       assignedOrders,
@@ -320,18 +372,26 @@ export const ChatNotificationProvider = ({
       markChatRead,
       mode,
       router,
+      token,
       userId,
     ],
   );
 
   useEffect(() => {
+    if (Platform.OS === "web") return;
+
     if (Platform.OS === "android") {
       void Notifications.setNotificationChannelAsync("default", {
         name: t("Messages and orders"),
         importance: Notifications.AndroidImportance.HIGH,
         sound: "default",
+      }).catch((error) => {
+        if (__DEV__) {
+          console.warn("Unable to configure notification channel:", error);
+        }
       });
     }
+
     void Notifications.getPermissionsAsync()
       .then((permissions) => {
         const isGranted =
@@ -339,7 +399,7 @@ export const ChatNotificationProvider = ({
           permissions.ios?.status ===
             Notifications.IosAuthorizationStatus.PROVISIONAL;
         if (!isGranted) {
-          void Notifications.requestPermissionsAsync({
+          return Notifications.requestPermissionsAsync({
             ios: {
               allowAlert: true,
               allowBadge: true,
@@ -348,15 +408,18 @@ export const ChatNotificationProvider = ({
             },
           });
         }
+        return undefined;
       })
       .catch((error) => {
-        if (__DEV__)
-          console.warn("Unable to request notification permissions", error);
+        if (__DEV__) {
+          console.warn("Unable to request notification permissions:", error);
+        }
       });
   }, [t]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || Platform.OS === "web") return;
+
     const receivedSubscription = Notifications.addNotificationReceivedListener(
       (notification) => {
         recordChatNotification(notification, true);
@@ -378,17 +441,27 @@ export const ChatNotificationProvider = ({
   }, [hydrated, reconcilePresentedNotifications, recordChatNotification]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!token || !userId || Platform.OS === "web") return;
+
+    let cancelled = false;
     const responseSubscription =
       Notifications.addNotificationResponseReceivedListener((response) => {
         void handleNotificationResponse(response);
       });
-    void Notifications.getLastNotificationResponseAsync().then((response) => {
-      if (response) void handleNotificationResponse(response);
-    });
 
-    return () => responseSubscription.remove();
-  }, [handleNotificationResponse, userId]);
+    void Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (!cancelled && response) {
+          void handleNotificationResponse(response);
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+      responseSubscription.remove();
+    };
+  }, [handleNotificationResponse, token, userId]);
 
   const getUnreadChat = useCallback(
     (orderId: string) => unreadChatsRef.current[orderId],

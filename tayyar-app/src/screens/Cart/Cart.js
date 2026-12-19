@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useContext, useLayoutEffect, useRef, useCallback, useMemo } from 'react'
-import { View, ScrollView, TouchableOpacity, StatusBar, Platform, Alert, StyleSheet } from 'react-native'
+import React, { useState, useEffect, useContext, useLayoutEffect, useCallback, useMemo } from 'react'
+import { View, ScrollView, StatusBar, Platform, StyleSheet } from 'react-native'
 import { useQuery } from '@apollo/client'
 import gql from 'graphql-tag'
 import { AntDesign } from '@expo/vector-icons'
@@ -16,7 +16,6 @@ import TextDefault from '../../components/Text/TextDefault/TextDefault'
 import { useRestaurant } from '../../ui/hooks'
 import EmptyCart from '../../assets/SVG/imageComponents/EmptyCart'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
-import { DAYS } from '../../utils/enums'
 import { textStyles } from '../../utils/textStyles'
 import analytics from '../../utils/analytics'
 import { HeaderBackButton } from '@react-navigation/elements'
@@ -24,7 +23,6 @@ import navigationService from '../../routes/navigationService'
 import { useTranslation } from 'react-i18next'
 import WouldYouLikeToAddThese from './Section'
 import { SpecialInstructions } from '../../components/Cart/SpecialInstructions'
-import { isOpen } from '../../utils/customFunctions'
 import { FlashMessage } from '../../ui/FlashMessage/FlashMessage'
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated'
 
@@ -54,7 +52,7 @@ function Cart(props) {
   const [loadingData, setLoadingData] = useState(true)
   const [minimumOrder, setMinimumOrder] = useState('')
 
-  const [orderDate, setOrderDate] = useState(new Date())
+  const [orderDate] = useState(new Date())
   const isCartEmpty = cart?.length === 0
   const cartLength = !isCartEmpty ? cart?.length : 0
   const { loading, data } = useRestaurant(cartRestaurant)
@@ -92,7 +90,6 @@ function Cart(props) {
   const tip = props?.route.params && props?.route.params.tipAmount ? props?.route.params.tipAmount : null
 
   const [selectedTip, setSelectedTip] = useState()
-  const modalRef = useRef(null)
 
   useEffect(() => {
     if (tip) {
@@ -174,31 +171,6 @@ function Cart(props) {
   //   }
   // }, [data])
 
-  const showAvailablityMessage = () => {
-    Alert.alert(
-      '',
-      `${data?.restaurant.name} ${t('restaurantClosed')}`,
-      [
-        {
-          text: t('backToRestaurants'),
-          onPress: () => {
-            props?.navigation.navigate({
-              name: 'Main',
-              merge: true
-            })
-          },
-          style: 'cancel'
-        },
-        {
-          text: isLoggedIn && profile ? t('continueBtn') : t('close'),
-          onPress: () => {},
-          style: 'cancel'
-        }
-      ],
-      { cancelable: true }
-    )
-  }
-
   function calculateTotal() {
     return cartTotal.toFixed(2)
   }
@@ -211,7 +183,7 @@ function Cart(props) {
     setLoadingData(false)
   }
 
-  const { isConnected: connect, setIsConnected: setConnect } = useNetworkStatus()
+  const { isConnected: connect } = useNetworkStatus()
   if (!connect) return <ErrorView refetchFunctions={[]} />
 
   function emptyCart() {
@@ -252,12 +224,6 @@ function Cart(props) {
       </View>
     )
   }
-  const onModalOpen = (modalRef) => {
-    const modal = modalRef.current
-    if (modal) {
-      modal.open()
-    }
-  }
   if (loading || loadingData) return loadginScreen()
 
   let deliveryTime = Math.floor((orderDate - Date.now()) / 1000 / 60)
@@ -265,9 +231,11 @@ function Cart(props) {
   return (
     <>
       <View style={styles(currentTheme).mainContainer}>
-        {cart?.length === 0 ? (
-          emptyCart()
-        ) : (
+        {cart?.length === 0
+          ? (
+              emptyCart()
+            )
+          : (
           <>
             <ScrollView showsVerticalScrollIndicator={false} style={styles().flex} contentContainerStyle={styles(currentTheme).cartContent}>
               <View>
@@ -336,7 +304,8 @@ function Cart(props) {
                     {t('exclusiveVAt')}
                   </TextDefault>
                 </View>
-                {isLoggedIn && profile ? (
+                {isLoggedIn && profile
+                  ? (
                   <PrimaryButton
                     label={t('checkoutBtn')}
                     disabled={isBelowMinimumOrder}
@@ -351,7 +320,8 @@ function Cart(props) {
                     }}
                     style={styles(tokens).checkoutAction}
                   />
-                ) : (
+                    )
+                  : (
                   <PrimaryButton
                     label={t('loginOrSignUp')}
                     onPress={() => {
@@ -359,11 +329,11 @@ function Cart(props) {
                     }}
                     style={styles(tokens).checkoutAction}
                   />
-                )}
+                    )}
               </View>
             </View>
           </>
-        )}
+            )}
       </View>
     </>
   )

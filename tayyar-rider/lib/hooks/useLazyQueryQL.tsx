@@ -6,12 +6,13 @@ import {
 } from "@apollo/client";
 import { WatchQueryFetchPolicy } from "@apollo/client/core/watchQueryOptions";
 import { debounce } from "lodash";
-import { useCallback } from "react";
+import { useCallback, useEffect, useMemo } from "react";
+
 import { retryQuery } from "@/lib/utils/methods/global";
 
 export const useLazyQueryQL = <
-  T extends DocumentNode,
-  V extends OperationVariables | LazyQueryHookOptions,
+  T = unknown,
+  V extends OperationVariables | LazyQueryHookOptions = OperationVariables,
 >(
   query: DocumentNode,
   options: {
@@ -23,17 +24,18 @@ export const useLazyQueryQL = <
     retryDelayMs?: number;
     onCompleted?: (data: NoInfer<T>) => void;
   } = {},
-  variables?: V,
+  variables?: V
 ) => {
   const {
     enabled = true,
     debounceMs = 500,
     pollInterval,
     fetchPolicy,
-    retry = 3, // Default retry count
-    retryDelayMs = 1000, // Default retry delay,
+    retry = 3,
+    retryDelayMs = 1000,
     onCompleted,
   } = options;
+
   const [fetch, { data, error, loading }] = useLazyQuery<T, V>(query, {
     variables,
     fetchPolicy,
@@ -41,25 +43,48 @@ export const useLazyQueryQL = <
     onCompleted,
   });
 
-  const debouncedFetch = useCallback(
-    debounce(async (variables?: V) => {
-      return await retryQuery(() => fetch({ variables }), retry, retryDelayMs);
-    }, debounceMs),
-    [fetch, debounceMs, retry, retryDelayMs],
+  const debouncedFetch = useMemo(
+    () =>
+      debounce(async (callVariables?: V) => {
+        try {
+          return await retryQuery(
+            () =>
+              fetch(
+                callVariables !== undefined
+                  ? { variables: callVariables }
+                  : undefined
+              ),
+            retry,
+            retryDelayMs
+          );
+        } catch {
+          return undefined;
+        }
+      }, debounceMs),
+    [fetch, debounceMs, retry, retryDelayMs]
   );
 
-  const handleFetch = async (variables?: V) => {
-    if (enabled) {
-      await debouncedFetch(variables); // Ensure the async debounced fetch is awaited
-    }
-  };
+  useEffect(() => {
+    return () => {
+      debouncedFetch.cancel();
+    };
+  }, [debouncedFetch]);
+
+  const handleFetch = useCallback(
+    async (callVariables?: V) => {
+      if (enabled) {
+        await debouncedFetch(callVariables);
+      }
+    },
+    [enabled, debouncedFetch]
+  );
 
   return {
     data,
     error,
     loading,
     fetch: handleFetch,
-    isError: !!error,
-    isSuccess: !!data,
+    isError: Boolean(error),
+    isSuccess: Boolean(data),
   };
 };

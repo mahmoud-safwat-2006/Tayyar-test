@@ -1,6 +1,5 @@
 /**
  * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
  */
 
 export const Colors = {
@@ -10,72 +9,72 @@ export const Colors = {
     iconColor: "#333333",
     tagColor: "#AAC810",
     iconPink: "#AAC810",
-    radioColor: "#FFF",
+    radioColor: "#FFFFFF",
     radioOuterColor: "#AAC810",
     spinnerColor: "#AAC810",
     orderComplete: "#89a207",
     orderUncomplete: "#fe0000",
     horizontalLine: "#B8B8B8",
     buttonBackground: "#AAC810",
-    buttonText: "black",
+    buttonText: "#111827",
     buttonBackgroundPink: "#AAC810",
-    buttonTextPink: "#FFF",
+    buttonTextPink: "#FFFFFF",
     textErrorColor: "#FA7751",
-    headerBackground: "#FFF",
+    headerBackground: "#FFFFFF",
     headerText: "#2a2a2a",
     fontMainColor: "#212121",
-    fontSecondColor: "#949393",
-    cartContainer: "#FFF",
+    fontSecondColor: "#6B7280",
+    cartContainer: "#FFFFFF",
     startColor: "#AAC810",
-    white: "#FFF",
-    black: "#000",
+    white: "#FFFFFF",
+    black: "#000000",
     tabNaviatorBackground: "#1F2937",
     secondaryTextColor: "#4B5563",
     lowOpacityPrimaryColor: "rgba(144, 227, 109, 0.15)",
     mainTextColor: "#000000",
     switchButtonColor: "#4F46E5",
     sidebarIconBackground: "#E5E7EB",
-    borderLineColor: "rgb(181, 181, 181)",
-    gray: "#e5e5e5",
-    screenBackground: "#FFFF",
+    borderLineColor: "#D1D5DB",
+    gray: "#E5E7EB",
+    screenBackground: "#FFFFFF",
     linkColor: "#0084d4",
     error: "#ef4444",
   },
   dark: {
-    primary: "#A5C616", // Slightly darker green to avoid too much brightness
-    themeBackground: "black", // Dark gray for background
-    screenBackground: "black",
-    iconColor: "black", // Light gray for icons
-    tagColor: "#8CA30D", // Muted green for tags
-    iconPink: "#8CA30D",
-    radioColor: "#1E1E1E", // Matches the dark background
+    primary: "#A5C616",
+    themeBackground: "#161F30",
+    screenBackground: "#0B1220",
+    iconColor: "#E5E7EB",
+    tagColor: "#8CA30D",
+    iconPink: "#A5C616",
+    radioColor: "#1F2937",
     radioOuterColor: "#A5C616",
     spinnerColor: "#A5C616",
-    orderComplete: "#6F8B05", // Muted green
-    orderUncomplete: "#FF6B6B", // Softer red for dark mode
-    horizontalLine: "#444444", // Dark gray for dividers
-    buttonBackground: "#8CA30D", // Darker green for buttons
-    buttonText: "#FFFF", // Light text for buttons
+    orderComplete: "#84CC16",
+    orderUncomplete: "#FF6B6B",
+    horizontalLine: "#374151",
+    buttonBackground: "#8CA30D",
+    buttonText: "#111827",
     buttonBackgroundPink: "#8CA30D",
-    buttonTextPink: "#1E1E1E",
-    textErrorColor: "#FF8A50", // Softer orange for errors
-    headerBackground: "#2A2A2A", // Darker gray for headers
-    headerText: "#E0E0E0", // Light gray for text
-    fontMainColor: "#E0E0E0", // Light gray for main text
-    fontSecondColor: "#B0B0B0", // Medium gray for secondary text
-    cartContainer: "#1E1E1E", // Matches the dark background
+    buttonTextPink: "#111827",
+    textErrorColor: "#FF8A50",
+    headerBackground: "#161F30",
+    headerText: "#F3F4F6",
+    fontMainColor: "#F3F4F6",
+    fontSecondColor: "#9CA3AF",
+    cartContainer: "#1F2937",
     startColor: "#8CA30D",
-    white: "#E0E0E0", // Light gray instead of pure white
-    black: "#000",
-    secondaryTextColor: "#4B5563",
-    lowOpacityPrimaryColor: "rgba(165, 198, 22, 0.12)",
-    mainTextColor: "#f2f2f2",
-    switchButtonColor: "#4F46E5",
-    sidebarIconBackground: "#E5E7EB",
-    borderLineColor: "rgb(181, 181, 181)",
+    white: "#F3F4F6",
+    black: "#000000",
+    secondaryTextColor: "#9CA3AF",
+    lowOpacityPrimaryColor: "rgba(165, 198, 22, 0.15)",
+    mainTextColor: "#F3F4F6",
+    switchButtonColor: "#6366F1",
+    sidebarIconBackground: "#1F2937",
+    borderLineColor: "#374151",
     tabNaviatorBackground: "#1F2937",
-    gray: "#e5e5e5",
-    linkColor: "#0084d4",
-    error: "#ef4444",
+    gray: "#374151",
+    linkColor: "#38BDF8",
+    error: "#F87171",
   },
 };

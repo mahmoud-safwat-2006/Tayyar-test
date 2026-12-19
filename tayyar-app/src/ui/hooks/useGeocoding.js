@@ -4,9 +4,8 @@ import { fetchReverseGeocode } from '../../api/googleMapsProxy'
 const useGeocoding = () => {
   const { SERVER_REST_URL } = useEnvVars()
 
-  const getAddress = async (latitude, longitude) => {
+  const getAddress = async(latitude, longitude) => {
     try {
-
       console.log(`Fetching address for coordinates: (${latitude}, ${longitude})`)
       const data = await fetchReverseGeocode({
         baseUrl: SERVER_REST_URL,
@@ -35,7 +34,7 @@ const useGeocoding = () => {
       throw error
     }
   }
-  return {getAddress}
+  return { getAddress }
 }
 
 export default useGeocoding

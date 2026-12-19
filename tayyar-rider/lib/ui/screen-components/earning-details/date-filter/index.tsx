@@ -19,6 +19,8 @@ import { Text, TouchableOpacity, View } from "react-native";
 import { Calendar, DateData } from "react-native-calendars";
 import { MarkedDates } from "react-native-calendars/src/types";
 
+const MAX_RANGE_DAYS = 3660;
+
 export default function EarningDetailsDateFilter({
   dateFilter,
   setDateFilter,
@@ -46,8 +48,8 @@ export default function EarningDetailsDateFilter({
     if (!dateFilter.startDate || (dateFilter.startDate && dateFilter.endDate)) {
       setDateFilter({ startDate: dateString, endDate: "" });
     } else {
-      // If startDate exists but no endDate, set endDate only if it's after startDate
-      if (new Date(dateString) >= new Date(dateFilter.startDate)) {
+      // If startDate exists but no endDate, set endDate only if it's after or equal to startDate
+      if (dateString >= dateFilter.startDate) {
         setDateFilter((prev) => ({ ...prev, endDate: dateString }));
       } else {
         // Swap if the user selects an earlier date for the endDate
@@ -57,41 +59,56 @@ export default function EarningDetailsDateFilter({
   };
 
   // Generate the marked dates
-  const getMarkedDates = () => {
+  const getMarkedDates = (): MarkedDates => {
     const markedDates: MarkedDates = {};
+    const selectedTextColor = "#111827";
 
     if (dateFilter.startDate) {
       markedDates[dateFilter.startDate] = {
         startingDay: true,
+        endingDay: dateFilter.endDate === dateFilter.startDate,
+        selected: true,
         marked: true,
         color: appTheme.primary,
-        dotColor: appTheme.primary,
+        dotColor: selectedTextColor,
         selectedColor: appTheme.primary,
-        selectedTextColor: appTheme.primary,
-        textColor: appTheme.primary,
+        selectedTextColor,
+        textColor: selectedTextColor,
       };
     }
 
-    if (dateFilter.endDate) {
+    if (dateFilter.startDate && dateFilter.endDate) {
       markedDates[dateFilter.endDate] = {
+        startingDay: dateFilter.endDate === dateFilter.startDate,
         endingDay: true,
+        selected: true,
         marked: true,
         color: appTheme.primary,
-        dotColor: appTheme.primary,
+        dotColor: selectedTextColor,
         selectedColor: appTheme.primary,
-        selectedTextColor: appTheme.primary,
-        textColor: appTheme.primary,
+        selectedTextColor,
+        textColor: selectedTextColor,
       };
 
-      // Mark the dates in between
-      const currentDate = new Date(dateFilter.startDate!);
-      const endDate = new Date(dateFilter.endDate);
+      // Mark the dates in between using UTC to prevent timezone/DST shifts
+      const currentDate = new Date(`${dateFilter.startDate}T00:00:00Z`);
+      const endDate = new Date(`${dateFilter.endDate}T00:00:00Z`);
 
-      while (currentDate < endDate) {
-        currentDate.setDate(currentDate.getDate() + 1);
-        const dateString = currentDate.toISOString().split("T")[0];
-        if (dateString !== dateFilter.endDate) {
-          markedDates[dateString] = {};
+      if (
+        Number.isFinite(currentDate.getTime()) &&
+        Number.isFinite(endDate.getTime())
+      ) {
+        let iterations = 0;
+        while (currentDate < endDate && iterations < MAX_RANGE_DAYS) {
+          iterations += 1;
+          currentDate.setUTCDate(currentDate.getUTCDate() + 1);
+          const dateString = currentDate.toISOString().split("T")[0];
+          if (dateString !== dateFilter.endDate) {
+            markedDates[dateString] = {
+              color: `${appTheme.primary}33`,
+              textColor: appTheme.fontMainColor,
+            };
+          }
         }
       }
     }
@@ -99,11 +116,13 @@ export default function EarningDetailsDateFilter({
     return markedDates;
   };
 
-  const datesBeGetter = getMarkedDates();
+  const markedDates = getMarkedDates();
+
   return (
     <View className="p-4" style={{ backgroundColor: appTheme.themeBackground }}>
       <View className="flex flex-row items-center justify-between w-full px-2">
         <TouchableOpacity
+          accessibilityRole="button"
           onPress={() => setIsDateFilterVisible((prev) => !prev)}
           className="flex flex-row gap-2 items-center"
         >
@@ -116,6 +135,7 @@ export default function EarningDetailsDateFilter({
         </TouchableOpacity>
         {(dateFilter.startDate || dateFilter.endDate) && (
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={() => {
               setDateFilter({ endDate: "", startDate: "" });
               refetchDeafult({
@@ -125,7 +145,7 @@ export default function EarningDetailsDateFilter({
             }}
           >
             <View className="flex flex-row items-center gap-2">
-              <Ionicons name="remove-sharp" color={"red"} size={25} />
+              <Ionicons name="remove-sharp" color="#EF4444" size={25} />
               <Text style={{ color: appTheme.fontSecondColor }}>
                 {t("Clear Filters")}
               </Text>
@@ -136,20 +156,30 @@ export default function EarningDetailsDateFilter({
       {isDateFilterVisible && (
         <View style={{ backgroundColor: appTheme.themeBackground }}>
           <Calendar
+            key={`calendar-${appTheme.themeBackground}`}
             enableSwipeMonths={true}
-            initalDate={""}
+            initialDate={dateFilter.startDate || undefined}
+            markingType="period"
             style={{
               backgroundColor: appTheme.themeBackground,
-              color: appTheme.mainTextColor,
             }}
             headerStyle={{
               backgroundColor: appTheme.themeBackground,
-              color: appTheme.mainTextColor,
             }}
-            onDayPress={(day: DateData) => handleDayPress(day)}
-            markedDates={{
-              ...datesBeGetter,
+            theme={{
+              backgroundColor: appTheme.themeBackground,
+              calendarBackground: appTheme.themeBackground,
+              textSectionTitleColor: appTheme.fontSecondColor,
+              selectedDayBackgroundColor: appTheme.primary,
+              selectedDayTextColor: "#111827",
+              todayTextColor: appTheme.primary,
+              dayTextColor: appTheme.fontMainColor,
+              textDisabledColor: appTheme.fontSecondColor,
+              monthTextColor: appTheme.fontMainColor,
+              arrowColor: appTheme.primary,
             }}
+            onDayPress={handleDayPress}
+            markedDates={markedDates}
           />
           <CustomContinueButton
             onPress={() => handleFilterSubmit()}

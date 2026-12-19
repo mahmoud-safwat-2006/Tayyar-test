@@ -1,5 +1,5 @@
 import React, { useContext } from 'react'
-import { View, StyleSheet, TouchableOpacity, ImageBackground, Pressable } from 'react-native'
+import { View, StyleSheet, TouchableOpacity, ImageBackground } from 'react-native'
 import { useNavigation } from '@react-navigation/native'
 import { useTranslation } from 'react-i18next'
 import TextDefault from '../../../components/Text/TextDefault/TextDefault'

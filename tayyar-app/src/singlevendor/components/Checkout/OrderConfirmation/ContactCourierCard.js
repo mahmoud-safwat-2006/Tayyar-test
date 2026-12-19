@@ -1,31 +1,31 @@
-import React, { useContext } from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
-import { MaterialCommunityIcons, Feather } from '@expo/vector-icons';
-import { useTranslation } from 'react-i18next';
-import ThemeContext from '../../../../ui/ThemeContext/ThemeContext';
-import { theme } from '../../../../utils/themeColors';
-import { scale } from '../../../../utils/scaling';
-import TextDefault from '../../../../components/Text/TextDefault/TextDefault';
+import React, { useContext } from 'react'
+import { View, StyleSheet, TouchableOpacity } from 'react-native'
+import { MaterialCommunityIcons, Feather } from '@expo/vector-icons'
+import { useTranslation } from 'react-i18next'
+import ThemeContext from '../../../../ui/ThemeContext/ThemeContext'
+import { theme } from '../../../../utils/themeColors'
+import { scale } from '../../../../utils/scaling'
+import TextDefault from '../../../../components/Text/TextDefault/TextDefault'
 
 const ContactCourierCard = ({ onPress, contactlessDelivery = true }) => {
-  const { t, i18n } = useTranslation();
-  const themeContext = useContext(ThemeContext);
+  const { t, i18n } = useTranslation()
+  const themeContext = useContext(ThemeContext)
   const currentTheme = {
     isRTL: i18n.dir() === 'rtl',
     ...theme[themeContext.ThemeValue]
-  };
+  }
 
   return (
-    <TouchableOpacity 
+    <TouchableOpacity
       style={styles(currentTheme).container}
       onPress={onPress}
       activeOpacity={0.7}
     >
       <View style={styles().leftSection}>
-        <MaterialCommunityIcons 
-          name="message-text-outline" 
-          size={22} 
-          color={currentTheme.fontMainColor} 
+        <MaterialCommunityIcons
+          name="message-text-outline"
+          size={22}
+          color={currentTheme.fontMainColor}
         />
         <View style={styles().content}>
           <TextDefault
@@ -47,14 +47,14 @@ const ContactCourierCard = ({ onPress, contactlessDelivery = true }) => {
           )}
         </View>
       </View>
-      <Feather 
-        name="chevron-right" 
-        size={20} 
-        color={currentTheme.fontMainColor} 
+      <Feather
+        name="chevron-right"
+        size={20}
+        color={currentTheme.fontMainColor}
       />
     </TouchableOpacity>
-  );
-};
+  )
+}
 
 const styles = (props = null) =>
   StyleSheet.create({
@@ -76,6 +76,6 @@ const styles = (props = null) =>
       marginLeft: scale(12),
       gap: scale(6)
     }
-  });
+  })
 
-export default ContactCourierCard;
+export default ContactCourierCard

@@ -1,100 +1,68 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import i18next from "i18next";
 import { initReactI18next } from "react-i18next";
-import * as Localization from "expo-localization";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const LANGUAGE_LOADERS = {
-  en: () => import("./languages/en").then((module) => module.en),
-  zh: () => import("./languages/zh").then((module) => module.zh),
-  de: () => import("./languages/de").then((module) => module.de),
-  fr: () => import("./languages/fr").then((module) => module.fr),
-  km: () => import("./languages/km").then((module) => module.km),
-  ar: () => import("./languages/ar").then((module) => module.ar),
-  he: () => import("./languages/he").then((module) => module.he),
-  kk: () => import("./languages/kk").then((module) => module.kk),
-  ru: () => import("./languages/ru").then((module) => module.ru),
-};
-type SupportedLanguage = keyof typeof LANGUAGE_LOADERS;
+import { ar } from "./languages/ar";
+import { en } from "./languages/en";
+
+export type SupportedLanguage = "en" | "ar";
 
 const LANGUAGE_KEY = "lang";
 const LEGACY_LANGUAGE_KEY = "tayyar-language";
 const DEFAULT_LANGUAGE: SupportedLanguage = "en";
 
-const normalizeLanguage = (language?: string | null): SupportedLanguage =>
-  language && language in LANGUAGE_LOADERS
-    ? (language as SupportedLanguage)
-    : DEFAULT_LANGUAGE;
+export const languageResources: { [key: string]: { translation: object } } = {
+  en: { translation: en },
+  ar: { translation: ar },
+};
 
-const getInitialLanguage = async (): Promise<string> => {
+const normalizeLanguage = (language?: string | null): SupportedLanguage =>
+  language?.trim().toLowerCase().startsWith("ar") ? "ar" : DEFAULT_LANGUAGE;
+
+const getInitialLanguage = async (): Promise<SupportedLanguage> => {
   const storedLang = await AsyncStorage.getItem(LANGUAGE_KEY);
-  if (storedLang) return storedLang;
+  if (storedLang) return normalizeLanguage(storedLang);
 
   const legacyLang = await AsyncStorage.getItem(LEGACY_LANGUAGE_KEY);
   if (legacyLang) {
-    await AsyncStorage.setItem(LANGUAGE_KEY, legacyLang);
+    const normalized = normalizeLanguage(legacyLang);
+    await AsyncStorage.setItem(LANGUAGE_KEY, normalized);
     await AsyncStorage.removeItem(LEGACY_LANGUAGE_KEY);
-    return legacyLang;
+    return normalized;
   }
 
-  return Localization.getLocales()[0]?.languageCode || "en";
+  return DEFAULT_LANGUAGE;
 };
 
-const getLanguageResources = async (language: SupportedLanguage) => {
-  const translation = await LANGUAGE_LOADERS[language]();
-  return { [language]: { translation } };
-};
+void i18next.use(initReactI18next).init({
+  lng: DEFAULT_LANGUAGE,
+  fallbackLng: DEFAULT_LANGUAGE,
+  supportedLngs: ["en", "ar"],
+  resources: languageResources,
+  interpolation: {
+    escapeValue: false,
+  },
+});
 
-const ensureLanguageResources = async (language: SupportedLanguage) => {
-  if (i18next.hasResourceBundle(language, "translation")) return;
-
-  const resources = await getLanguageResources(language);
-  i18next.addResourceBundle(
-    language,
-    "translation",
-    resources[language].translation,
-    true,
-    true,
-  );
-};
-
-export const setAppLanguage = async (language?: string | null) => {
+export const setAppLanguage = async (
+  language?: string | null,
+): Promise<SupportedLanguage> => {
   const normalizedLanguage = normalizeLanguage(language);
-
-  await ensureLanguageResources(DEFAULT_LANGUAGE);
-  if (normalizedLanguage !== DEFAULT_LANGUAGE) {
-    await ensureLanguageResources(normalizedLanguage);
-  }
-
   await i18next.changeLanguage(normalizedLanguage);
   return normalizedLanguage;
 };
 
 const initializeLanguage = async (): Promise<void> => {
   try {
-    const initialLang = normalizeLanguage(await getInitialLanguage());
-    const resources = {
-      ...(await getLanguageResources(DEFAULT_LANGUAGE)),
-      ...(initialLang === DEFAULT_LANGUAGE
-        ? {}
-        : await getLanguageResources(initialLang)),
-    };
-
-    await i18next.use(initReactI18next).init({
-      lng: initialLang,
-      fallbackLng: DEFAULT_LANGUAGE,
-      resources,
-    });
+    const initialLang = await getInitialLanguage();
+    if (i18next.language !== initialLang) {
+      await i18next.changeLanguage(initialLang);
+    }
   } catch {
-    const fallbackResources = await getLanguageResources(DEFAULT_LANGUAGE);
-
-    await i18next.use(initReactI18next).init({
-      lng: DEFAULT_LANGUAGE,
-      fallbackLng: DEFAULT_LANGUAGE,
-      resources: fallbackResources,
-    });
+    // Keep default English language if storage cannot be read
   }
 };
 
-initializeLanguage();
+void initializeLanguage();
 
 export default i18next;

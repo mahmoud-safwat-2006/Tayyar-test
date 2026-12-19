@@ -4,7 +4,6 @@ import TextDefault from '../Text/TextDefault/TextDefault'
 import SmallStarIcon from '../../assets/SVG/small-star-icon'
 import { styles } from './styles'
 import { alignment } from '../../utils/alignment'
-import { useTranslation } from 'react-i18next'
 
 const ReviewCard = ({ theme, name, rating, description, date }) => {
   return (
@@ -27,7 +26,6 @@ const ReviewCard = ({ theme, name, rating, description, date }) => {
 }
 
 const StarRating = ({ numberOfStars, rating }) => {
-  const { t } = useTranslation()
   const stars = Array.from({ length: numberOfStars }, (_, index) => index)
   return (
     <View style={styles.smallStarContainer}>

@@ -3,7 +3,8 @@ import React, {
   useContext,
   useLayoutEffect,
   useEffect,
-  useRef
+  useRef,
+  useCallback
 } from 'react'
 import { View, TouchableOpacity, StatusBar, Linking } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -26,41 +27,91 @@ import ModalDropdown from '../../components/Picker/ModalDropdown'
 import Spinner from '../../components/Spinner/Spinner'
 import { LocationContext } from '../../context/Location'
 
-// Last-resort fallback only — the map centers on the user's known location first.
-const LATITUDE = 32.953491
-const LONGITUDE = 35.211990
+// Last-resort fallback only (Mansoura, Egypt) — the map centers on the user's known location first.
+const LATITUDE = 31.0409
+const LONGITUDE = 31.3785
 const LATITUDE_DELTA = 0.02
 const LONGITUDE_DELTA = 0.02
 
-export default function SelectLocation(props) {
+const parseCoord = (value) => {
+  if (value === null || value === undefined || value === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) ? num : null
+}
 
+export default function SelectLocation(props) {
   const Analytics = analytics()
 
   const { t, i18n } = useTranslation()
-  const { longitude, latitude } = props?.route.params || {}
+  const { longitude, latitude, prevScreen } = props?.route?.params || {}
   const themeContext = useContext(ThemeContext)
-  const currentTheme = {isRTL : i18n.dir() == 'rtl', ...theme[themeContext.ThemeValue]}
+  const currentTheme = {
+    isRTL: i18n.dir() === 'rtl',
+    ...(theme[themeContext?.ThemeValue] || theme.Pink)
+  }
   const navigation = useNavigation()
   const inset = useSafeAreaInsets()
   const [loading, setLoading] = useState(false)
-  const mapRef = useRef()
+  const mapRef = useRef(null)
   const { getCurrentLocation, getLocationPermission } = useLocation()
   const { location } = useContext(LocationContext)
 
+  const initialLat = parseCoord(latitude) ?? parseCoord(location?.latitude) ?? LATITUDE
+  const initialLng = parseCoord(longitude) ?? parseCoord(location?.longitude) ?? LONGITUDE
+  const hasKnownLocation =
+    (parseCoord(latitude) ?? parseCoord(location?.latitude)) !== null &&
+    (parseCoord(longitude) ?? parseCoord(location?.longitude)) !== null
+
   const [coordinates, setCoordinates] = useState({
-    latitude: latitude || location?.latitude || LATITUDE,
-    longitude: longitude || location?.longitude || LONGITUDE,
-    latitudeDelta: (latitude || location?.latitude) ? 0.003 : LATITUDE_DELTA,
-    longitudeDelta: (longitude || location?.longitude) ? 0.003 : LONGITUDE_DELTA
+    latitude: initialLat,
+    longitude: initialLng,
+    latitudeDelta: hasKnownLocation ? 0.003 : LATITUDE_DELTA,
+    longitudeDelta: hasKnownLocation ? 0.003 : LONGITUDE_DELTA
   })
   const [modalVisible, setModalVisible] = useState(false)
 
   useEffect(() => {
     async function Track() {
-      await Analytics.track(Analytics.events.NAVIGATE_TO_SELECTLOCATION)
+      try {
+        await Analytics.track(Analytics.events.NAVIGATE_TO_SELECTLOCATION)
+      } catch (err) {
+        if (__DEV__) console.warn('[SelectLocation] analytics track failed:', err)
+      }
     }
     Track()
-  }, [])
+  }, [Analytics])
+
+  const setCurrentLocation = useCallback(async() => {
+    setLoading(true)
+    try {
+      const { status, canAskAgain } = await getLocationPermission()
+      if (status !== 'granted' && !canAskAgain) {
+        FlashMessage({
+          message: t('locationPermissionMessage'),
+          onPress: async() => {
+            await Linking.openSettings()
+          }
+        })
+        return
+      }
+      const { error, coords, message } = await getCurrentLocation()
+      if (error || !coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
+        FlashMessage({
+          message: message || t('somethingWentWrong')
+        })
+        return
+      }
+      navigation.navigate('AddNewAddress', {
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        prevScreen: prevScreen || null
+      })
+    } catch (_err) {
+      FlashMessage({ message: t('somethingWentWrong') })
+    } finally {
+      setLoading(false)
+    }
+  }, [getLocationPermission, getCurrentLocation, navigation, prevScreen, t])
 
   useLayoutEffect(() => {
     navigation.setOptions(
@@ -71,60 +122,47 @@ export default function SelectLocation(props) {
         iconColor: currentTheme.newIconColor,
         lineColor: currentTheme.newIconColor,
         setCurrentLocation,
-        locationPrevScreen : props?.route?.params?.prevScreen
+        locationPrevScreen: prevScreen
       })
     )
-  })
-
-
-  StatusBar.setBarStyle('dark-content')
-
-  const setCurrentLocation = async () => {
-    setLoading(true)
-    const { status, canAskAgain } = await getLocationPermission()
-    if (status !== 'granted' && !canAskAgain) {
-      FlashMessage({
-        message: t('locationPermissionMessage'),
-        onPress: async () => {
-          await Linking.openSettings()
-        }
-      })
-      setLoading(false)
-      return
-    }
-    const { error, coords, message } = await getCurrentLocation()
-    if (error) {
-      FlashMessage({
-        message
-      })
-      setLoading(false)
-      return
-    }
-    setLoading(false)
-    navigation.navigate('AddNewAddress', {
-      latitude: coords.latitude,
-      longitude: coords.longitude,
-      prevScreen: props?.route?.params?.prevScreen ? props?.route?.params?.prevScreen : null
-    })
-  }
+  }, [
+    navigation,
+    t,
+    currentTheme.newFontcolor,
+    currentTheme.newheaderBG,
+    currentTheme.newIconColor,
+    setCurrentLocation,
+    prevScreen
+  ])
 
   const onRegionChangeComplete = (coords) => {
-    setCoordinates({
-      ...coords
-    })
+    if (
+      coords &&
+      Number.isFinite(coords.latitude) &&
+      Number.isFinite(coords.longitude)
+    ) {
+      setCoordinates({ ...coords })
+    }
   }
 
   const onItemPress = (city) => {
     setModalVisible(false)
+    const lat = parseCoord(city?.latitude)
+    const lng = parseCoord(city?.longitude)
+    if (lat === null || lng === null) return
+
     navigation.navigate('AddNewAddress', {
-      latitude: +city.latitude,
-      longitude: +city.longitude,
-      prevScreen: props?.route?.params?.prevScreen ? props?.route?.params?.prevScreen : null
+      latitude: lat,
+      longitude: lng,
+      prevScreen: prevScreen || null
     })
   }
 
   return (
     <>
+      <StatusBar
+        barStyle={themeContext?.ThemeValue === 'Dark' ? 'light-content' : 'dark-content'}
+      />
       <View style={styles().flex}>
         <View style={styles().mapView}>
           <MapView
@@ -135,7 +173,7 @@ export default function SelectLocation(props) {
             provider={PROVIDER_GOOGLE}
             showsTraffic={false}
             maxZoomLevel={15}
-            customMapStyle={ themeContext.ThemeValue === 'Dark'  ? darkMapStyle  : customMapStyle }
+            customMapStyle={themeContext?.ThemeValue === 'Dark' ? darkMapStyle : customMapStyle}
             onRegionChangeComplete={onRegionChangeComplete}
           />
           <View style={styles().mainContainer}>
@@ -162,6 +200,7 @@ export default function SelectLocation(props) {
             activeOpacity={0.7}
             style={styles(currentTheme).button}
             onPress={setCurrentLocation}
+            disabled={loading}
           >
             <View style={styles(currentTheme).icon}>
               <EvilIcons name='location' size={18} color='black' />
@@ -171,7 +210,7 @@ export default function SelectLocation(props) {
             </TextDefault>
             {loading && (
               <Spinner
-                size={'small'}
+                size='small'
                 backColor={currentTheme.color3}
                 spinnerColor={currentTheme.main}
               />

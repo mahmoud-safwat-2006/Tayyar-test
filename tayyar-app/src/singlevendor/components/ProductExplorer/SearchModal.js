@@ -187,32 +187,18 @@
 //   }
 // })
 
-import React, { memo, useState, useMemo, useContext } from 'react'
-import { View, StyleSheet, Modal, ActivityIndicator } from 'react-native'
-import { FlashList } from '@shopify/flash-list'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useNavigation } from '@react-navigation/native'
-import HorizontalProductsEmptyView from '../HorizontalProductsEmptyView'
-import { useTranslation } from 'react-i18next'
-import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
-import { theme } from '../../../utils/themeColors'
+import React, { memo } from 'react'
+import { Modal } from 'react-native'
 
-import SearchHeader from './SearchHeader'
-import ProductCard from '../ProductCard'
-import useHomeProducts from '../../screens/Home/useHomeProducts'
 import ProductsList from './ProductsList'
-
-const PAGE_LIMIT = 10
 
 const SearchModal = ({
   visible,
   onClose,
   items = [],
   isPaginated = false,
-  categoryId = null,
+  categoryId = null
 }) => {
- 
-
   return (
     <Modal visible={visible} animationType='slide' presentationStyle='fullScreen' onRequestClose={onClose}>
      <ProductsList onClose={onClose} items={items} isPaginated={isPaginated} categoryId={categoryId} />
@@ -221,10 +207,3 @@ const SearchModal = ({
 }
 
 export default memo(SearchModal)
-
-const styles = (currentTheme) => StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: currentTheme?.themeBackground || '#FFF'
-  }
-})

@@ -37,36 +37,40 @@ export const getStoreIdKey = (mode: StoreServerMode) =>
   `tayyar-store-${modeSuffix(mode)}-id`;
 
 export const migrateLegacyStoreSession = async (): Promise<void> => {
-  const hasMigrated = await AsyncStorage.getItem(STORE_STORAGE_MIGRATION_KEY);
-  if (hasMigrated === "true") return;
+  try {
+    const hasMigrated = await AsyncStorage.getItem(STORE_STORAGE_MIGRATION_KEY);
+    if (hasMigrated === "true") return;
 
-  const multiTokenKey = getStoreTokenKey(STORE_SERVER_MODES.MULTI);
-  const multiStoreIdKey = getStoreIdKey(STORE_SERVER_MODES.MULTI);
+    const multiTokenKey = getStoreTokenKey(STORE_SERVER_MODES.MULTI);
+    const multiStoreIdKey = getStoreIdKey(STORE_SERVER_MODES.MULTI);
 
-  const [legacyToken, scopedToken, legacySecureStoreId, scopedStoreId] =
-    await Promise.all([
-      SecureStore.getItemAsync(STORE_TOKEN),
-      SecureStore.getItemAsync(multiTokenKey),
-      SecureStore.getItemAsync(STORE_ID),
-      SecureStore.getItemAsync(multiStoreIdKey),
+    const [legacyToken, scopedToken, legacySecureStoreId, scopedStoreId] =
+      await Promise.all([
+        SecureStore.getItemAsync(STORE_TOKEN).catch(() => null),
+        SecureStore.getItemAsync(multiTokenKey).catch(() => null),
+        SecureStore.getItemAsync(STORE_ID).catch(() => null),
+        SecureStore.getItemAsync(multiStoreIdKey).catch(() => null),
+      ]);
+
+    const legacyAsyncStoreId = legacySecureStoreId
+      ? null
+      : await AsyncStorage.getItem(STORE_ID).catch(() => null);
+    const legacyStoreId = legacySecureStoreId ?? legacyAsyncStoreId;
+
+    if (legacyToken && !scopedToken) {
+      await SecureStore.setItemAsync(multiTokenKey, legacyToken);
+    }
+    if (legacyStoreId && !scopedStoreId) {
+      await SecureStore.setItemAsync(multiStoreIdKey, legacyStoreId);
+    }
+
+    await Promise.allSettled([
+      SecureStore.deleteItemAsync(STORE_TOKEN),
+      SecureStore.deleteItemAsync(STORE_ID),
+      AsyncStorage.removeItem(STORE_ID),
+      AsyncStorage.setItem(STORE_STORAGE_MIGRATION_KEY, "true"),
     ]);
-
-  const legacyAsyncStoreId = legacySecureStoreId
-    ? null
-    : await AsyncStorage.getItem(STORE_ID);
-  const legacyStoreId = legacySecureStoreId ?? legacyAsyncStoreId;
-
-  if (legacyToken && !scopedToken) {
-    await SecureStore.setItemAsync(multiTokenKey, legacyToken);
+  } catch {
+    // Allow startup to proceed even if legacy migration fails.
   }
-  if (legacyStoreId && !scopedStoreId) {
-    await SecureStore.setItemAsync(multiStoreIdKey, legacyStoreId);
-  }
-
-  await Promise.all([
-    SecureStore.deleteItemAsync(STORE_TOKEN),
-    SecureStore.deleteItemAsync(STORE_ID),
-    AsyncStorage.removeItem(STORE_ID),
-    AsyncStorage.setItem(STORE_STORAGE_MIGRATION_KEY, "true"),
-  ]);
 };

@@ -1,39 +1,26 @@
-import { useQuery } from '@apollo/client'
-import { useFocusEffect, useNavigation } from '@react-navigation/native'
-import gql from 'graphql-tag'
-import React, { useContext, useEffect, useLayoutEffect } from 'react'
-import {
-  FlatList,
-  Platform,
-  StatusBar,
-  TouchableOpacity,
-  View
-} from 'react-native'
+import React, { useCallback, useContext, useEffect, useLayoutEffect } from 'react'
+import { FlatList, Platform, StatusBar, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import { useQuery } from '@apollo/client'
+import gql from 'graphql-tag'
+import { HeaderBackButton } from '@react-navigation/elements'
+import { MaterialIcons } from '@expo/vector-icons'
+import { useTranslation } from 'react-i18next'
 import { FavouriteRestaurant } from '../../apollo/queries'
-import EmptyCart from '../../assets/SVG/imageComponents/EmptyCart'
-import Item from '../../components/Main/Item/Item'
 import Spinner from '../../components/Spinner/Spinner'
-import TextDefault from '../../components/Text/TextDefault/TextDefault'
-import TextError from '../../components/Text/TextError/TextError'
 import { LocationContext } from '../../context/Location'
 import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { scale } from '../../utils/scaling'
 import { theme } from '../../utils/themeColors'
-import screenOptions from './screenOptions'
 import styles from './styles'
 import Analytics from '../../utils/analytics'
-import { HeaderBackButton } from '@react-navigation/elements'
-import { MaterialIcons } from '@expo/vector-icons'
-import { useTranslation } from 'react-i18next'
 import navigationService from '../../routes/navigationService'
 import ErrorView from '../../components/ErrorView/ErrorView'
 import EmptyView from '../../components/EmptyView/EmptyView'
 import NewRestaurantCard from '../../components/Main/RestaurantCard/NewRestaurantCard'
-import { isOpen, sortRestaurantsByOpenStatus } from '../../utils/customFunctions'
-
+import { isOpen } from '../../utils/customFunctions'
 import useNetworkStatus from '../../utils/useNetworkStatus'
-
 
 const RESTAURANTS = gql`
   ${FavouriteRestaurant}
@@ -41,57 +28,63 @@ const RESTAURANTS = gql`
 
 function Favourite() {
   const analytics = Analytics()
-
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const isRTL = i18n.dir() === 'rtl'
   const navigation = useNavigation()
   const themeContext = useContext(ThemeContext)
-  const currentTheme = theme[themeContext.ThemeValue]
+  const currentTheme = theme[themeContext?.ThemeValue]
   const { location } = useContext(LocationContext)
+  const { isConnected: connect } = useNetworkStatus()
+
   const { data, refetch, networkStatus, loading, error } = useQuery(
     RESTAURANTS,
     {
       variables: {
-        longitude: location.longitude || null,
-        latitude: location.latitude || null
+        longitude: location?.longitude ?? null,
+        latitude: location?.latitude ?? null
       },
       fetchPolicy: 'network-only',
-      errorPolicy: "all"
+      errorPolicy: 'all'
     }
   )
-  useEffect(() => {
-    if(data && data.userFavourite) {
-  console.log(JSON.stringify(data, null, 2), 'FavouriteRestaurantsData')
-    }
-  },[data])
- 
-  useEffect(() => {
-    async function Track() {
-      await analytics.track(analytics.events.NAVIGATE_TO_FAVOURITES)
-    }
-    Track()
-  }, [])
-  useFocusEffect(() => {
-    if (Platform.OS === 'android') {
-      StatusBar.setBackgroundColor(currentTheme.menuBar)
-    }
-    StatusBar.setBarStyle(
-      themeContext.ThemeValue === 'Dark' ? 'light-content' : 'dark-content'
-    )
-  })
 
   useEffect(() => {
-    if(error){
+    async function track() {
+      try {
+        if (analytics?.events?.NAVIGATE_TO_FAVOURITES) {
+          await analytics.track(analytics.events.NAVIGATE_TO_FAVOURITES)
+        }
+      } catch (e) {
+        // Ignore analytics failures
+      }
+    }
+    track()
+  }, [analytics])
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'android') {
+        StatusBar.setBackgroundColor(currentTheme.menuBar)
+      }
+      StatusBar.setBarStyle(
+        themeContext?.ThemeValue === 'Dark' ? 'light-content' : 'dark-content'
+      )
+    }, [currentTheme.menuBar, themeContext?.ThemeValue])
+  )
+
+  useEffect(() => {
+    if (__DEV__ && error) {
       console.error('Error fetching favourite restaurants:', error)
     }
-  }, [error]) 
+  }, [error])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     navigation.setOptions({
       title: t('titleFavourite'),
       headerTitleAlign: 'center',
       headerRight: null,
       headerTitleStyle: {
-        color:currentTheme.newFontcolor,
+        color: currentTheme.newFontcolor,
         fontWeight: 'bold'
       },
       headerTitleContainerStyle: {
@@ -105,14 +98,16 @@ function Favourite() {
         backgroundColor: currentTheme.newheaderBG,
         elevation: 0
       },
-      headerTitleAlign: 'center',
-      headerRight: null,
       headerLeft: () => (
         <HeaderBackButton
-          truncatedLabel=""
+          truncatedLabel=''
           backImage={() => (
             <View>
-              <MaterialIcons name="arrow-back" size={25} color={currentTheme.newFontcolor} />
+              <MaterialIcons
+                name={isRTL ? 'arrow-forward' : 'arrow-back'}
+                size={25}
+                color={currentTheme.newFontcolor}
+              />
             </View>
           )}
           onPress={() => {
@@ -121,60 +116,66 @@ function Favourite() {
         />
       )
     })
-  }, [navigation])
+  }, [
+    navigation,
+    t,
+    isRTL,
+    currentTheme.newFontcolor,
+    currentTheme.newheaderBG
+  ])
 
-    
-    const { isConnected:connect,setIsConnected :setConnect} = useNetworkStatus();
-    if (!connect) return <ErrorView refetchFunctions={[refetch]} />
+  if (connect === false) return <ErrorView refetchFunctions={[refetch]} />
 
-  const emptyView = () => {
-    return (
-      <EmptyView
-        title={'titleEmptyFav'}
-        description={'emptyFavDesc'}
-        buttonText={'emptyFavBtn'}
-      />
-    )
-  }
+  const emptyView = () => (
+    <EmptyView
+      title='titleEmptyFav'
+      description='emptyFavDesc'
+      buttonText='emptyFavBtn'
+    />
+  )
 
-  if (loading)
+  if (loading) {
     return (
       <Spinner
         backColor={currentTheme.themeBackground}
         spinnerColor={currentTheme.main}
       />
     )
-  if (error) return <ErrorView />
+  }
 
-const favouriteRestaurants = data?.userFavourite?.filter(item => item !== null) || []
-console.log('Favourite Restaurants:', favouriteRestaurants)
+  const favouriteRestaurants =
+    data?.userFavourite?.filter((item) => item !== null) || []
+
+  if (error && favouriteRestaurants.length === 0) {
+    return <ErrorView refetchFunctions={[refetch]} />
+  }
+
   return (
     <SafeAreaView edges={['bottom']} style={styles(currentTheme).flex}>
       <FlatList
         data={favouriteRestaurants}
-        keyExtractor={(item, index) => item._id}
+        keyExtractor={(item, index) => item?._id || String(index)}
         showsVerticalScrollIndicator={false}
         refreshing={networkStatus === 4}
         onRefresh={() => networkStatus === 7 && refetch()}
-        // style={[styles().flex, styles(currentTheme).container]}
         contentContainerStyle={styles(currentTheme).contentContainer}
-        ListEmptyComponent={emptyView()}
+        ListEmptyComponent={emptyView}
         ListHeaderComponent={null}
         renderItem={({ item }) => {
-  if (!item) return null // skip nulls
+          if (!item) return null
 
-  return (
-    <NewRestaurantCard
-      {...item}
-      reviewAverage={item.reviewAverage}
-      reviewCount={item.reviewCount}
-      isCategories
-      fullWidth
-      isOpen={true}
-      isAvailable={item.isAvailable || true}
-    />
-  )
-}}
+          return (
+            <NewRestaurantCard
+              {...item}
+              reviewAverage={item.reviewAverage}
+              reviewCount={item.reviewCount}
+              isCategories
+              fullWidth
+              isOpen={item?.openingTimes ? isOpen(item) : true}
+              isAvailable={item?.isAvailable ?? true}
+            />
+          )
+        }}
       />
     </SafeAreaView>
   )

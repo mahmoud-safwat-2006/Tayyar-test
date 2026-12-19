@@ -12,7 +12,7 @@ const EMPTY_ORDERS = []
 const useActiveOrders = ({
   page = 1,
   limit = 20,
-  skipQuery = false,
+  skipQuery = false
 } = {}) => {
   const setActiveOrders = useOrderHistoryStore((state) => state.setActiveOrders)
 
@@ -21,11 +21,11 @@ const useActiveOrders = ({
     {
       variables: {
         page,
-        limit,
+        limit
       },
       skip: skipQuery,
       notifyOnNetworkStatusChange: true,
-      fetchPolicy: 'network-only',
+      fetchPolicy: 'network-only'
     }
   )
 
@@ -55,8 +55,8 @@ const useActiveOrders = ({
       hasMore,
       nextPage,
       isEndReached,
-      canShowMore: !isEndReached,
-    },
+      canShowMore: !isEndReached
+    }
   }
 }
 

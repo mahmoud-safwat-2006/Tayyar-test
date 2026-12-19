@@ -1,11 +1,15 @@
 import * as Location from "expo-location";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-
-// Interfaces§
-import { getSecureItem, removeSecureItem, setSecureItem } from "@/lib/services/secure-storage";
-import { IAuthContext, IAuthProviderProps } from "@/lib/utils/interfaces";
 import { useRouter } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+// Context & Services
 import { useRiderMode } from "@/lib/context/global/rider-mode.context";
+import {
+  getSecureItem,
+  removeSecureItem,
+  setSecureItem,
+} from "@/lib/services/secure-storage";
+import { IAuthContext, IAuthProviderProps } from "@/lib/utils/interfaces";
 import {
   hasCompleteRiderSession,
   subscribeToSessionInvalidation,
@@ -23,9 +27,10 @@ export const AuthProvider: React.FC<IAuthProviderProps> = ({
   const router = useRouter();
   const { riderIdKey, tokenKey } = useRiderMode();
 
-  // State
+  // State & Refs
   const [token, setToken] = useState<string>("");
   const [isAuthReady, setIsAuthReady] = useState(false);
+  const logoutInFlightRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -34,13 +39,17 @@ export const AuthProvider: React.FC<IAuthProviderProps> = ({
       try {
         setIsAuthReady(false);
         setToken("");
+
         const [storedToken, storedRiderId] = await Promise.all([
           getSecureItem(tokenKey),
           getSecureItem(riderIdKey),
         ]);
 
+        if (!isMounted) return;
+
         if (
-          isMounted &&
+          storedToken &&
+          storedRiderId &&
           hasCompleteRiderSession(storedToken, storedRiderId)
         ) {
           setToken(storedToken);
@@ -52,7 +61,17 @@ export const AuthProvider: React.FC<IAuthProviderProps> = ({
             removeSecureItem(tokenKey),
             removeSecureItem(riderIdKey),
           ]);
-          if (isMounted) router.replace("/login");
+          if (isMounted) {
+            try {
+              router.replace("/login");
+            } catch {
+              // Ignore navigation errors during unmount/boot
+            }
+          }
+        }
+      } catch (error) {
+        if (__DEV__) {
+          console.warn("Failed to hydrate rider authentication state:", error);
         }
       } finally {
         if (isMounted) {
@@ -61,7 +80,7 @@ export const AuthProvider: React.FC<IAuthProviderProps> = ({
       }
     };
 
-    hydrateAuth();
+    void hydrateAuth();
 
     return () => {
       isMounted = false;
@@ -69,46 +88,78 @@ export const AuthProvider: React.FC<IAuthProviderProps> = ({
   }, [riderIdKey, router, tokenKey]);
 
   const setTokenAsync = useCallback(
-    async (token: string) => {
-      await setSecureItem(tokenKey, token);
-      await client.clearStore();
-      setToken(token);
+    async (nextToken: string) => {
+      const trimmedToken = nextToken?.trim();
+      if (!trimmedToken) {
+        throw new Error("Cannot persist an empty authentication token.");
+      }
+
+      await setSecureItem(tokenKey, trimmedToken);
+      try {
+        await client.clearStore();
+      } catch (cacheError) {
+        if (__DEV__) {
+          console.warn("Error clearing Apollo cache during login:", cacheError);
+        }
+      }
+      setToken(trimmedToken);
     },
     [client, tokenKey],
   );
 
   const logout = useCallback(async () => {
-    setToken("");
-
-    try {
-      await Promise.all([removeSecureItem(tokenKey), removeSecureItem(riderIdKey)]);
-
-      try {
-        await client.clearStore();
-      } catch (cacheError) {
-        if (__DEV__) {
-          console.log("Error clearing Apollo cache during logout:", cacheError);
-        }
-      }
-
-      try {
-        const hasLocationUpdates =
-          await Location.hasStartedLocationUpdatesAsync("RIDER_LOCATION");
-        if (hasLocationUpdates) {
-          await Location.stopLocationUpdatesAsync("RIDER_LOCATION");
-        }
-      } catch (locationError) {
-        if (__DEV__) {
-          console.log("Error stopping location updates:", locationError);
-        }
-      }
-    } catch (e) {
-      if (__DEV__) {
-        console.log("Logout Error: ", e);
-      }
-    } finally {
-      router.replace("/login");
+    if (logoutInFlightRef.current) {
+      return logoutInFlightRef.current;
     }
+
+    const runLogout = async () => {
+      setToken("");
+
+      try {
+        await Promise.all([
+          removeSecureItem(tokenKey),
+          removeSecureItem(riderIdKey),
+        ]);
+
+        try {
+          await client.clearStore();
+        } catch (cacheError) {
+          if (__DEV__) {
+            console.warn(
+              "Error clearing Apollo cache during logout:",
+              cacheError,
+            );
+          }
+        }
+
+        try {
+          const hasLocationUpdates =
+            await Location.hasStartedLocationUpdatesAsync("RIDER_LOCATION");
+          if (hasLocationUpdates) {
+            await Location.stopLocationUpdatesAsync("RIDER_LOCATION");
+          }
+        } catch (locationError) {
+          if (__DEV__) {
+            console.warn("Error stopping location updates:", locationError);
+          }
+        }
+      } catch (error) {
+        if (__DEV__) {
+          console.warn("Logout error:", error);
+        }
+      } finally {
+        logoutInFlightRef.current = null;
+        try {
+          router.replace("/login");
+        } catch {
+          // Ignore navigation errors if router is unmounted
+        }
+      }
+    };
+
+    const promise = runLogout();
+    logoutInFlightRef.current = promise;
+    return promise;
   }, [client, riderIdKey, router, tokenKey]);
 
   useEffect(

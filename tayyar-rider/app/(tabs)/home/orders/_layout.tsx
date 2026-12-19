@@ -1,24 +1,18 @@
-// Expo
 import { Tabs } from "expo-router";
-
-// Core
+import { useTranslation } from "react-i18next";
 import { Platform, Pressable, Text, View } from "react-native";
 
-// Hooks
 import { useApptheme } from "@/lib/context/global/theme.context";
-import { useTranslation } from "react-i18next";
 
-export default function Layout() {
-  // Hooks
+export default function OrdersTabsLayout() {
   const { t } = useTranslation();
   const { appTheme } = useApptheme();
+
   return (
     <Tabs
-      // initialRouteName="processing"
       screenOptions={{
         tabBarIcon: () => null,
         tabBarActiveTintColor: appTheme.primary,
-
         headerShown: false,
         tabBarIconStyle: {
           display: "none",
@@ -28,17 +22,19 @@ export default function Layout() {
             className="w-full"
             style={{
               alignItems: "center",
-              borderBottomWidth: focused ? 2 : 0, // Bottom border when selected
-              borderBottomColor: focused ? appTheme.primary : "transparent", // Black border for active tab
-              paddingBottom: 8, // Space between text and border
-
+              borderBottomWidth: focused ? 2 : 0,
+              borderBottomColor: focused ? appTheme.primary : "transparent",
+              paddingBottom: 8,
               backgroundColor: appTheme.themeBackground,
             }}
           >
             <Text
+              numberOfLines={1}
               style={{
-                color: focused ? appTheme.fontMainColor : "#6B7280",
-                fontWeight: 500,
+                color: focused
+                  ? appTheme.fontMainColor
+                  : appTheme.secondaryTextColor,
+                fontWeight: "500",
                 fontSize: 14,
                 fontFamily: "Inter",
               }}
@@ -47,47 +43,35 @@ export default function Layout() {
             </Text>
           </View>
         ),
-
-        tabBarButton: (props) => {
-          return (
-            <Pressable
-              {...props}
-              android_ripple={{ color: "transparent" }} // Remove ripple on Android
-              style={({ pressed }) => [
-                props.style,
-                { opacity: pressed ? 1 : 1 }, // Remove opacity change on iOS
-              ]}
-            />
-          );
-        },
+        tabBarButton: ({ ref: _ref, style, ...restProps }) => (
+          <Pressable
+            {...restProps}
+            android_ripple={{ color: "transparent" }}
+            style={style}
+          />
+        ),
         tabBarPosition: "bottom",
         tabBarItemStyle: {
           height: 40,
-          // backgroundColor: "transparent",
           backgroundColor: appTheme.themeBackground,
         },
-
         tabBarStyle: Platform.select({
           ios: {
             position: "absolute",
             top: 0,
             height: 30,
-            shadowColor: "white",
             shadowOpacity: 0,
             backgroundColor: appTheme.themeBackground,
             paddingTop: 20,
-            color: appTheme.fontMainColor,
           },
           android: {
             position: "absolute",
             top: 0,
             height: 50,
-            shadowColor: "white",
             shadowOpacity: 0,
             paddingTop: 20,
             backgroundColor: appTheme.themeBackground,
             elevation: 0,
-            color: appTheme.fontMainColor,
           },
         }),
       }}

@@ -47,15 +47,18 @@ export default function EarningDetailsMain({
     data: riderEarningsData,
     refetch: fetchRiderEarnings,
   } = useQuery(RIDER_EARNINGS_GRAPH, {
+    skip: !userId,
     onError: (err) => {
-      console.log(err);
+      if (__DEV__) {
+        console.warn("Earnings fetch error:", err);
+      }
       showMessage({
         message:
-          err.graphQLErrors[0].message ||
+          err.graphQLErrors?.[0]?.message ||
           err.networkError?.message ||
-          "Failed to fetch earnings",
+          t("Failed to fetch earnings"),
         type: "danger",
-        duration: 1000,
+        duration: 2000,
       });
     },
     variables: {
@@ -66,48 +69,51 @@ export default function EarningDetailsMain({
     { riderId: string; startDate?: string; endDate?: string }
   >;
 
+  const handleResetDateFilter = () =>
+    fetchRiderEarnings({
+      riderId: userId ?? "",
+      startDate: undefined,
+      endDate: undefined,
+    });
+
   // Handlers
   async function handleDateFilterSubmit() {
     try {
       setIsFiltering(true);
-      // Validation
+
       if (!dateFilter.startDate && !dateFilter.endDate) {
-        setIsFiltering(false);
         return showMessage({
           message: t("Please select a date range"),
           type: "danger",
-          duration: 1000,
+          duration: 2000,
         });
-      } else if (!dateFilter.startDate) {
-        setIsFiltering(false);
+      }
+      if (!dateFilter.startDate) {
         return showMessage({
           message: t("Please select a start date"),
           type: "danger",
-          duration: 1000,
+          duration: 2000,
         });
-      } else if (!dateFilter.endDate) {
-        setIsFiltering(false);
+      }
+      if (!dateFilter.endDate) {
         return showMessage({
           message: t("Please select an end date"),
           type: "danger",
-          duration: 1000,
+          duration: 2000,
         });
-      } else if (
-        new Date(dateFilter.startDate) > new Date(dateFilter.endDate)
-      ) {
-        setIsFiltering(false);
+      }
+      if (dateFilter.startDate > dateFilter.endDate) {
         return showMessage({
           message: t("Start date cannot be after end date"),
           type: "danger",
-          duration: 1000,
+          duration: 2000,
         });
       }
       if (!userId) {
-        setIsFiltering(false);
         return showMessage({
           message: t("Please log in to view your earnings"),
           type: "danger",
-          duration: 1000,
+          duration: 2000,
         });
       }
 
@@ -118,21 +124,29 @@ export default function EarningDetailsMain({
         endDate: dateFilter.endDate,
       });
 
-      setIsFiltering(false);
       setIsDateFilterVisible(false);
     } catch (error) {
-      console.log("an error occurred while filtering eanrings", { error });
-      return setIsFiltering(false);
+      if (__DEV__) {
+        console.warn("Error filtering earnings:", error);
+      }
+      showMessage({
+        message: t("Failed to fetch earnings"),
+        type: "danger",
+        duration: 2000,
+      });
     } finally {
       setIsFiltering(false);
     }
   }
+
   // If loading
-  if (isRiderEarningsLoading || isFiltering)
+  if (isRiderEarningsLoading || isFiltering) {
     return <EarningsSummaryMainLoading />;
+  }
+
   return (
     <GestureHandlerRootView
-      style={{ backgroundColor: appTheme.screenBackground, height: "100%" }}
+      style={{ flex: 1, backgroundColor: appTheme.screenBackground }}
     >
       <EarningDetailsDateFilter
         dateFilter={dateFilter}
@@ -141,7 +155,7 @@ export default function EarningDetailsMain({
         isFiltering={isRiderEarningsLoading || isFiltering}
         isDateFilterVisible={isDateFilterVisible}
         setIsDateFilterVisible={setIsDateFilterVisible}
-        refetchDeafult={fetchRiderEarnings}
+        refetchDeafult={handleResetDateFilter}
       />
       <EarningDetailsHeader />
       <EarningsDetailStacks

@@ -15,13 +15,13 @@ const styles = (currentTheme) =>
     },
     scrollContent: {
       paddingBottom: verticalScale(16),
-      flex: 1,
+      flex: 1
     },
     content: {
       justifyContent: 'center',
       flex: 1,
       paddingHorizontal: scale(16),
-      paddingTop: verticalScale(32),
+      paddingTop: verticalScale(32)
     },
     questionText: {
       fontSize: scale(20),
@@ -46,7 +46,7 @@ const styles = (currentTheme) =>
       fontSize: scale(14),
       textAlign: 'center',
       marginBottom: verticalScale(32),
-      color: currentTheme?.CharcoalBlack 
+      color: currentTheme?.CharcoalBlack
     },
     inputContainer: {
       borderWidth: 1,
@@ -79,7 +79,7 @@ const styles = (currentTheme) =>
       justifyContent: 'center'
     },
     submitButtonDisabled: {
-      backgroundColor: currentTheme?.colorBgTertiary ,
+      backgroundColor: currentTheme?.colorBgTertiary,
       borderWidth: 1,
       borderColor: currentTheme?.borderColor || '#E5E5E5'
     },

@@ -3,17 +3,17 @@
 <plist version="1.0">
 <dict>
 	<key>API_KEY</key>
-	<string>AIzaSyAoovt_EUn-oxhju9gQ8ERJTFjicdnqleM</string>
+	<string>AIzaSyBGaLz2l6jmBd-9yel_-82N1dXFpocvBx8</string>
 	<key>GCM_SENDER_ID</key>
-	<string>505610605704</string>
+	<string>634186058290</string>
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.tayyar</string>
+	<string>com.tayyar.eg.customer</string>
 	<key>PROJECT_ID</key>
-	<string>tayyar-b7cd2</string>
+	<string>tayyar-eg-app</string>
 	<key>STORAGE_BUCKET</key>
-	<string>tayyar-b7cd2.firebasestorage.app</string>
+	<string>tayyar-eg-app.firebasestorage.app</string>
 	<key>IS_ADS_ENABLED</key>
 	<false></false>
 	<key>IS_ANALYTICS_ENABLED</key>
@@ -25,6 +25,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:505610605704:ios:b0d29dde2aa1f22fe6bb3d</string>
+	<string>1:634186058290:ios:c18534653a4520a6beca2b</string>
 </dict>
 </plist>

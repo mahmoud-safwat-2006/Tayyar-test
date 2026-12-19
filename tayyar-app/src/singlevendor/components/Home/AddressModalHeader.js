@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity } from 'react-native'
+import { View, TouchableOpacity } from 'react-native'
 import React, { useContext, useMemo } from 'react'
 import styles from './Styles'
 import ThemeContext from '../../../ui/ThemeContext/ThemeContext'

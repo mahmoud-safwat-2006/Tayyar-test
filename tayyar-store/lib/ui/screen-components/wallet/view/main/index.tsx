@@ -16,12 +16,15 @@ import {
 import WithdrawModal from "../form";
 import RecentTransaction from "../recent-transactions";
 
-// Hooks
+// Contexts & Hooks
+import { ConfigurationContext } from "@/lib/context/global/configuration.context";
 import { useUserContext } from "@/lib/context/global/user.context";
+import { useApptheme } from "@/lib/context/theme.context";
 import { useLazyQueryQL } from "@/lib/hooks/useLazyQueryQL";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useMutation } from "@apollo/client";
-import { useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 // GraphQL
 import { CREATE_WITHDRAW_REQUEST } from "@/lib/apollo/mutations/withdraw-request.mutation";
@@ -40,21 +43,23 @@ import { router } from "expo-router";
 import { Alert, FlatList, Text, View } from "react-native";
 
 // Skeletons
-import { useApptheme } from "@/lib/context/theme.context";
 import { WalletScreenMainLoading } from "@/lib/ui/skeletons";
-import { useTranslation } from "react-i18next";
 import { showMessage } from "react-native-flash-message";
 
 export default function WalletMain() {
   // Hooks
   const { appTheme } = useApptheme();
-  const { t } = useTranslation();
+  const { i18n, t } = useTranslation();
   const { userId } = useUserContext();
+  const configuration = useContext(ConfigurationContext);
   const tabBarHeight = useBottomTabBarHeight();
+  const isRTL = i18n.dir() === "rtl" || i18n.language?.startsWith("ar");
+  const currencySymbol = configuration?.currencySymbol || t("EGP");
 
   // States
   const [isBottomModalOpen, setIsBottomModalOpen] = useState(false);
   const [amountErrMsg, setAmountErrMsg] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
 
   // Queries
   const { fetch: fetchStoreEarnings, loading: isStoreEarningsLoading } =
@@ -72,11 +77,12 @@ export default function WalletMain() {
     {
       fetchPolicy: "cache-and-network",
     },
-    {}
+    {},
   ) as ILazyQueryResult<
     IStoreTransactionHistoryResponse | undefined,
     Record<string, never>
   >;
+
   const {
     data: storeProfileData,
     fetch: fetchStoreProfile,
@@ -86,7 +92,7 @@ export default function WalletMain() {
     { fetchPolicy: "cache-and-network" },
     {
       id: userId,
-    }
+    },
   ) as ILazyQueryResult<IStoreByIdResponse | undefined, { id: string }>;
 
   const {
@@ -96,7 +102,7 @@ export default function WalletMain() {
   } = useLazyQueryQL(
     STORE_CURRENT_WITHDRAW_REQUEST,
     { fetchPolicy: "cache-and-network" },
-    { storeId: userId }
+    { storeId: userId },
   ) as ILazyQueryResult<
     IStoreCurrentWithdrawRequestResponse | undefined,
     {
@@ -104,13 +110,14 @@ export default function WalletMain() {
     }
   >;
 
-  // Mutaions
+  // Mutations
   const [createWithDrawRequest, { loading: createWithDrawRequestLoading }] =
     useMutation(CREATE_WITHDRAW_REQUEST, {
       onCompleted: () => {
         setIsBottomModalOpen(false);
         showMessage({
           message: t("Successfully created the withdraw request"),
+          type: "success",
         });
         router.push({
           pathname: "/(protected)/(tabs)/wallet/(routes)/success",
@@ -118,40 +125,41 @@ export default function WalletMain() {
       },
       onError: (error) => {
         setIsBottomModalOpen(false);
-        Alert.alert(t("Warning"), error.message, [
+        const errorMessage =
+          error.graphQLErrors?.[0]?.message ||
+          error.message ||
+          t("Something went wrong");
+
+        Alert.alert(t("Warning"), errorMessage, [
           {
             onPress: () => setIsBottomModalOpen(false),
             text: t("Okay"),
           },
         ]);
-        return showMessage({
-          message:
-            error.message ||
-            error.graphQLErrors[0].message ||
-            JSON.stringify(error) ||
-            t("Something went wrong"),
+        showMessage({
+          message: errorMessage,
+          type: "danger",
         });
       },
       refetchQueries: [
         {
           query: STORE_BY_ID,
           variables: { id: userId },
-          fetchPolicy: "network-only",
         },
         {
           query: STORE_CURRENT_WITHDRAW_REQUEST,
           variables: { storeId: userId },
-          fetchPolicy: "network-only",
         },
         {
           query: STORE_PROFILE,
-          variables: { userId: userId },
-          fetchPolicy: "network-only",
+          variables: { restaurantId: userId },
         },
         {
           query: STORE_EARNINGS,
-          variables: { id: userId },
-          fetchPolicy: "network-only",
+          variables: { userType: "STORE", userId },
+        },
+        {
+          query: STORE_TRANSACTIONS_HISTORY,
         },
       ],
     });
@@ -161,64 +169,141 @@ export default function WalletMain() {
     if (createWithDrawRequestLoading || !userId) return;
 
     const currentAmount =
-      storeProfileData?.restaurant?.currentWalletAmount || 0;
-    if (withdrawAmount > (currentAmount || 0)) {
-      return setAmountErrMsg(
-        `${t("Please enter a valid amount")}. ${t("You have")} $${currentAmount} ${"available"}.`
-      );
-    } else if (withdrawAmount < 10) {
-      return setAmountErrMsg(
-        t("The withdraw amount must be atleast 10 or greater")
-      );
-    } else if (typeof withdrawAmount !== "number") {
-      return setAmountErrMsg(t("Please enter a valid number"));
+      storeProfileData?.restaurant?.currentWalletAmount ?? 0;
+
+    if (
+      typeof withdrawAmount !== "number" ||
+      !Number.isFinite(withdrawAmount) ||
+      withdrawAmount <= 0
+    ) {
+      setAmountErrMsg(t("Please enter a valid number"));
+      return;
     }
+
+    if (withdrawAmount < 10) {
+      setAmountErrMsg(t("The withdraw amount must be at least 10 or greater"));
+      return;
+    }
+
+    if (withdrawAmount > currentAmount) {
+      setAmountErrMsg(
+        `${t("Please enter a valid amount, You have EGP")} ${currentAmount.toFixed(2)} ${t("available")}`,
+      );
+      return;
+    }
+
+    setAmountErrMsg("");
     try {
       await createWithDrawRequest({
         variables: {
           requestAmount: withdrawAmount,
-          userId: userId,
+          userId,
         },
       });
     } catch {
-      return;
+      // Handled via mutation onError callback.
     }
   }
-  // Loading state
-  const isLoading =
-    createWithDrawRequestLoading ||
-    isStoreEarningsLoading ||
-    isStoreProfileLoading ||
-    isStoreTransactionLoading ||
-    isStoreCurrentWithdrawRequestLoading;
 
-  // UseEffects
+  const loadWalletData = useCallback(() => {
+    if (!userId) return;
+    fetchStoreProfile({ id: userId });
+    fetchStoreEarnings({ userType: "STORE", userId });
+    fetchStoreTransactions({});
+    fetchStoreCurrentWithdrawRequest({ storeId: userId });
+  }, [
+    fetchStoreCurrentWithdrawRequest,
+    fetchStoreEarnings,
+    fetchStoreProfile,
+    fetchStoreTransactions,
+    userId,
+  ]);
+
   useEffect(() => {
-    if (userId) {
-      fetchStoreProfile({
-        id: userId,
-      });
-      fetchStoreEarnings({
-        userType: "STORE",
-        userId: userId,
-      });
-      fetchStoreTransactions({});
-      fetchStoreCurrentWithdrawRequest({
-        storeId: userId,
-      });
-    }
-  }, [userId]);
+    loadWalletData();
+  }, [loadWalletData]);
 
-  const renderTransactionsHeader = () => (
-    <Text
-      className="font-bold text-lg p-5"
-      style={{
-        color: appTheme.fontMainColor,
-        backgroundColor: appTheme.themeBackground,
-      }}
-    >
-      {t("Recent Transactions")}
-    </Text>
+  const onRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadWalletData();
+    setTimeout(() => setRefreshing(false), 600);
+  }, [loadWalletData]);
+
+  const isLoading =
+    !refreshing &&
+    (createWithDrawRequestLoading ||
+      isStoreEarningsLoading ||
+      isStoreProfileLoading ||
+      isStoreTransactionLoading ||
+      isStoreCurrentWithdrawRequestLoading);
+
+  const transactions = storeTransactionData?.transactionHistory?.data ?? [];
+  const pendingRequest =
+    storeCurrentWithdrawRequestData?.storeCurrentWithdrawRequest;
+
+  const renderHeader = () => (
+    <View style={{ backgroundColor: appTheme.themeBackground }}>
+      {storeProfileData?.restaurant ? (
+        <View className="w-full items-center pt-6 pb-4 px-4 gap-2">
+          <Text
+            className="text-[18px] font-[600]"
+            style={{ color: appTheme.fontSecondColor }}
+          >
+            {t("Current Balance")}
+          </Text>
+          <Text
+            className="font-semibold text-[32px]"
+            style={{
+              color: appTheme.fontMainColor,
+              fontVariant: ["tabular-nums"],
+            }}
+          >
+            {`${currencySymbol} ${(storeProfileData.restaurant.currentWalletAmount ?? 0).toFixed(2)}`}
+          </Text>
+
+          <CustomContinueButton
+            title={t("Withdraw Now")}
+            onPress={() => setIsBottomModalOpen((prev) => !prev)}
+          />
+        </View>
+      ) : (
+        <NoRecordFound msg={t("Your wallet is currently empty")} />
+      )}
+
+      {pendingRequest && (
+        <View className="w-full mb-2">
+          <Text
+            className="font-bold text-lg px-5 py-3"
+            style={{
+              backgroundColor: appTheme.themeBackground,
+              color: appTheme.fontMainColor,
+              textAlign: isRTL ? "right" : "left",
+            }}
+          >
+            {t("Pending Request")}
+          </Text>
+          <RecentTransaction
+            transaction={{
+              amountTransferred: pendingRequest.requestAmount || 0,
+              status: pendingRequest.status,
+              createdAt: pendingRequest.createdAt,
+            }}
+            isLast={false}
+          />
+        </View>
+      )}
+
+      <Text
+        className="font-bold text-lg p-5"
+        style={{
+          color: appTheme.fontMainColor,
+          backgroundColor: appTheme.themeBackground,
+          textAlign: isRTL ? "right" : "left",
+        }}
+      >
+        {t("Recent Transactions")}
+      </Text>
+    </View>
   );
 
   const renderTransactionItem = ({
@@ -227,109 +312,44 @@ export default function WalletMain() {
   }: {
     item: IStoreTransaction;
     index: number;
-  }) => {
-    const transactions = storeTransactionData?.transactionHistory?.data;
-    if (!transactions) return <NoRecordFound />;
-
-    return (
-      <RecentTransaction transaction={item} isLast={transactions.length - 1 === index} />
-    );
-  };
+  }) => (
+    <RecentTransaction
+      transaction={item}
+      isLast={transactions.length - 1 === index}
+    />
+  );
 
   if (isLoading) return <WalletScreenMainLoading />;
-  else
-    return (
-      <View
-        className="flex flex-col justify-between items-center -top-8  w-full h-[110%] "
-        // style={{ backgroundColor: appTheme.themeBackground }}
-      >
-        {storeProfileData?.restaurant ? (
-          <View
-            className="flex-1 w-full flex flex-column gap-2 items-center top-0"
-            // style={{ backgroundColor: appTheme.themeBackground }}
-          >
-            <Text
-              className="text-[18px] font-[600] mt-12"
-              style={{
-                color: appTheme.fontSecondColor,
-              }}
-            >
-              {t("Current Balance")}
-            </Text>
-            <Text
-              className="font-semibold text-[32px]"
-              style={{ color: appTheme.fontMainColor }}
-            >
-              $
-              {String(
-                storeProfileData?.restaurant?.currentWalletAmount?.toFixed(2) ??
-                  "0.00"
-              )}
-            </Text>
 
-            <CustomContinueButton
-              title={t("Withdraw Now")}
-              onPress={() => setIsBottomModalOpen((prev) => !prev)}
-            />
-          </View>
-        ) : (
-          <NoRecordFound msg={t("Your wallet is currently empty")} />
-        )}
-        {storeCurrentWithdrawRequestData?.storeCurrentWithdrawRequest && (
-          <View className="w-full h-40 -top-8">
-            <Text
-              className="font-bold text-lg p-5 mt-2"
-              style={{
-                backgroundColor: appTheme.themeBackground,
-                color: appTheme.fontMainColor,
-              }}
-            >
-              {t("Pending Request")}
-            </Text>
-            <RecentTransaction
-              transaction={{
-                amountTransferred:
-                  storeCurrentWithdrawRequestData?.storeCurrentWithdrawRequest
-                    ?.requestAmount || 0,
-                status:
-                  storeCurrentWithdrawRequestData?.storeCurrentWithdrawRequest
-                    ?.status,
-                createdAt:
-                  storeCurrentWithdrawRequestData?.storeCurrentWithdrawRequest
-                    ?.createdAt,
-              }}
-              key={
-                storeCurrentWithdrawRequestData?.storeCurrentWithdrawRequest
-                  ?.createdAt
-              }
-              isLast={false}
-            />
-          </View>
-        )}
+  return (
+    <View
+      className="flex-1 w-full"
+      style={{ backgroundColor: appTheme.themeBackground }}
+    >
+      <FlatList
+        className="w-full flex-1"
+        ListHeaderComponent={renderHeader}
+        data={transactions}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        contentContainerStyle={{ paddingBottom: tabBarHeight + 24 }}
+        ListEmptyComponent={<NoRecordFound />}
+        keyExtractor={(item, index) =>
+          `${item.createdAt}-${item.status}-${index}`
+        }
+        renderItem={renderTransactionItem}
+        showsVerticalScrollIndicator={false}
+      />
 
-        {storeTransactionData && (
-          <FlatList
-            className="w-full h-full flex-1 basis-32 -mt-12"
-            ListHeaderComponent={renderTransactionsHeader}
-            data={storeTransactionData?.transactionHistory?.data}
-            contentContainerStyle={{ paddingBottom: tabBarHeight + 24 }}
-            ListEmptyComponent={<NoRecordFound />}
-            keyExtractor={(item, index) =>
-              `${item.createdAt}-${item.status}-${index}`
-            }
-            renderItem={({ item, index }) => renderTransactionItem({ item, index })}
-          />
-        )}
-
-        <WithdrawModal
-          isBottomModalOpen={isBottomModalOpen}
-          setIsBottomModalOpen={setIsBottomModalOpen}
-          amountErrMsg={amountErrMsg}
-          setAmountErrMsg={setAmountErrMsg}
-          currentTotal={storeProfileData?.restaurant?.currentWalletAmount ?? 0}
-          handleFormSubmission={handleFormSubmission}
-          withdrawRequestLoading={createWithDrawRequestLoading}
-        />
-      </View>
-    );
+      <WithdrawModal
+        isBottomModalOpen={isBottomModalOpen}
+        setIsBottomModalOpen={setIsBottomModalOpen}
+        amountErrMsg={amountErrMsg}
+        setAmountErrMsg={setAmountErrMsg}
+        currentTotal={storeProfileData?.restaurant?.currentWalletAmount ?? 0}
+        handleFormSubmission={handleFormSubmission}
+        withdrawRequestLoading={createWithDrawRequestLoading}
+      />
+    </View>
+  );
 }

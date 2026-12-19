@@ -1,4 +1,5 @@
 import { useState, useContext } from 'react'
+import { Alert } from 'react-native'
 import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../utils/themeColors'
 import { emailRegex, passRegex, nameRegex } from '../../utils/regex'
@@ -9,7 +10,6 @@ import gql from 'graphql-tag'
 import { useMutation } from '@apollo/client'
 import { phoneExist } from '../../apollo/mutations'
 import { FlashMessage } from '../../ui/FlashMessage/FlashMessage'
-import { Alert } from 'react-native'
 import { useCountryFromIP } from '../../utils/useCountryFromIP'
 import { useAppMode } from '../../mode/AppModeContext'
 import { APP_MODES } from '../../mode/constants'
@@ -26,7 +26,7 @@ const useRegister = () => {
   const route = useRoute()
   const [firstname, setFirstname] = useState('')
   const [lastname, setLastname] = useState('')
-  const [email, setEmail] = useState(route.params?.email || '')
+  const [email, setEmail] = useState(route?.params?.email || '')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(true)
@@ -41,30 +41,61 @@ const useRegister = () => {
     setCountry,
     currentCountry: countryCode,
     setCurrentCountry: setCountryCode,
-    ipAddress,
-    isLoading: isCountryLoading,
-    error: countryError,
-    refetch
+    isLoading: isCountryLoading
   } = useCountryFromIP()
 
   const phoneExistDocument =
     mode === APP_MODES.SINGLE ? PHONE_EXIST_SINGLE_VENDOR : PHONE
 
-  const [phoneExist, { loading }] = useMutation(phoneExistDocument, {
+  const [checkPhoneExist, { loading }] = useMutation(phoneExistDocument, {
     onCompleted,
     onError
   })
 
-  const onCountrySelect = (country) => {
-    setCountryCode(country.cca2)
-    setCountry(country)
+  const onCountrySelect = (selectedCountry) => {
+    if (!selectedCountry) return
+    setCountryCode(selectedCountry.cca2)
+    setCountry(selectedCountry)
+    setPhoneError(null)
+  }
+
+  const handleSetEmail = (value) => {
+    setEmail(value)
+    if (emailError) setEmailError(null)
+  }
+
+  const handleSetFirstname = (value) => {
+    setFirstname(value)
+    if (firstnameError) setFirstnameError(null)
+  }
+
+  const handleSetLastname = (value) => {
+    setLastname(value)
+    if (lastnameError) setLastnameError(null)
+  }
+
+  const handleSetPassword = (value) => {
+    setPassword(value)
+    if (passwordError) setPasswordError(null)
   }
 
   const themeContext = useContext(ThemeContext)
-  const currentTheme = { isRTL: i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue] }
+  const currentTheme = {
+    isRTL: i18n.dir() === 'rtl',
+    ...(theme[themeContext?.ThemeValue] || theme.Pink)
+  }
+
+  function getActiveRegion() {
+    return country?.cca2 || countryCode || 'EG'
+  }
 
   function validateCredentials() {
     let result = true
+    const trimmedEmail = (email || '').trim()
+    const trimmedFirstname = (firstname || '').trim()
+    const trimmedLastname = (lastname || '').trim()
+    const trimmedPhone = (phone || '').trim()
+    const region = getActiveRegion()
 
     setEmailError(null)
     setPasswordError(null)
@@ -72,10 +103,10 @@ const useRegister = () => {
     setFirstnameError(null)
     setLastnameError(null)
 
-    if (!email) {
+    if (!trimmedEmail) {
       setEmailError(t('emailErr1'))
       result = false
-    } else if (!emailRegex.test(email.trim())) {
+    } else if (!emailRegex.test(trimmedEmail)) {
       setEmailError(t('emailErr2'))
       result = false
     }
@@ -83,53 +114,66 @@ const useRegister = () => {
     if (!password) {
       setPasswordError(t('passErr1'))
       result = false
-    } else if (passRegex.test(password) !== true) {
+    } else if (!passRegex.test(password)) {
       setPasswordError(t('passErr2'))
       result = false
     }
 
-    if (!phone) {
+    if (!trimmedPhone) {
       setPhoneError(t('mobileErr1'))
       result = false
-    } else if (!isValidPhoneNumber(phone, country?.cca2)) {
-      const example = getPhoneExample(country?.cca2)
+    } else if (!isValidPhoneNumber(trimmedPhone, region)) {
+      const example = getPhoneExample(region)
       setPhoneError(example ? t('mobileErrFormat', { example }) : t('mobileErr2'))
       result = false
     }
 
-    if (!firstname) {
+    if (!trimmedFirstname) {
       setFirstnameError(t('firstnameErr1'))
       result = false
-    } else if (!nameRegex.test(firstname)) {
+    } else if (!nameRegex.test(trimmedFirstname)) {
       setFirstnameError(t('firstnameErr2'))
       result = false
     }
 
-    if (!lastname) {
+    if (!trimmedLastname) {
       setLastnameError(t('lastnameErr1'))
       result = false
-    } else if (!nameRegex.test(lastname)) {
+    } else if (!nameRegex.test(trimmedLastname)) {
       setLastnameError(t('lastnameErr2'))
       result = false
     }
+
     return result
   }
 
   function registerAction() {
-    if (validateCredentials()) {
-      phoneExist({
-        variables: { phone: toE164(phone, country?.cca2) }
-      })
+    if (loading) return
+    if (!validateCredentials()) return
+
+    const formattedPhone = toE164((phone || '').trim(), getActiveRegion())
+    if (!formattedPhone) {
+      setPhoneError(t('mobileErr2'))
+      return
     }
+
+    checkPhoneExist({
+      variables: { phone: formattedPhone }
+    })
   }
 
-  function onCompleted({ phoneExist }) {
-    if (__DEV__) console.log('phoneExist', phoneExist)
-    if (phoneExist) {
-      // FlashMessage({
-      //   message: t('phoneNumberExist')
-      // })
+  function onCompleted(data) {
+    const phoneAlreadyExists = Boolean(data?.phoneExist)
+    if (__DEV__) console.log('phoneExist', phoneAlreadyExists)
 
+    const userPayload = {
+      phone: toE164((phone || '').trim(), getActiveRegion()),
+      email: (email || '').toLowerCase().trim(),
+      password,
+      name: `${firstname.trim()} ${lastname.trim()}`.trim()
+    }
+
+    if (phoneAlreadyExists) {
       Alert.alert(
         '',
         t('AlreadyExsistsAlert'),
@@ -143,12 +187,7 @@ const useRegister = () => {
             text: t('Confirm'),
             onPress: () => {
               navigation.navigate('EmailOtp', {
-                user: {
-                  phone: toE164(phone, country?.cca2),
-                  email: email.toLowerCase().trim(),
-                  password: password,
-                  name: firstname + ' ' + lastname
-                },
+                user: userPayload,
                 isPhoneExists: true
               })
             }
@@ -158,60 +197,34 @@ const useRegister = () => {
       )
     } else {
       navigation.navigate('EmailOtp', {
-        user: {
-          phone: toE164(phone, country?.cca2),
-          email: email.toLowerCase().trim(),
-          password: password,
-          name: firstname + ' ' + lastname
-        }
+        user: userPayload
       })
     }
   }
 
   function onError(error) {
-    try {
-      // if (error.graphQLErrors[0]?.extensions?.exception.messageCode === 'NETWORK_ERROR') {
-      //   Alert.alert(
-      //     '',
-      //     t('restaurantClosed'),
-      //     [
-      //       {
-      //         text: t('close'),
-      //         onPress: () => {},
-      //         style: 'cancel'
-      //       },
-      //       {
-      //         text: t('Confirm'),
-      //         onPress: () => {}
-      //       }
-      //     ],
-      //     { cancelable: true }
-      //   )
-      // } else {
-      FlashMessage({
-        message: error.graphQLErrors[0].message
-      })
-      // }
-    } catch (e) {
-      FlashMessage({
-        message: t('phoneCheckingError')
-      })
-    }
+    const message =
+      error?.graphQLErrors?.[0]?.message ||
+      error?.networkError?.result?.errors?.[0]?.message ||
+      error?.networkError?.message ||
+      t('phoneCheckingError')
+
+    FlashMessage({ message })
   }
 
   return {
     email,
-    setEmail,
+    setEmail: handleSetEmail,
     emailError,
-    isEmailLocked: !!route.params?.email,
+    isEmailLocked: Boolean(route?.params?.email),
     firstname,
-    setFirstname,
+    setFirstname: handleSetFirstname,
     firstnameError,
     lastname,
-    setLastname,
+    setLastname: handleSetLastname,
     lastnameError,
     password,
-    setPassword,
+    setPassword: handleSetPassword,
     passwordError,
     phone,
     setPhone,
@@ -225,7 +238,8 @@ const useRegister = () => {
     themeContext,
     currentTheme,
     setPhoneError,
-    isCountryLoading
+    isCountryLoading,
+    loading
   }
 }
 

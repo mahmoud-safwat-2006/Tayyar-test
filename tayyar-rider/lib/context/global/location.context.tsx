@@ -4,38 +4,37 @@ import {
   useApolloClient,
 } from "@apollo/client";
 import * as Location from "expo-location";
-import { AppState } from "react-native";
 import React, {
   useCallback,
-  useState,
-  useEffect,
   useContext,
-  useRef,
+  useEffect,
   useMemo,
+  useRef,
+  useState,
 } from "react";
+import { AppState } from "react-native";
 
+import getEnvVars from "@/environment";
 import {
   UPDATE_LOCATION,
   UPDATE_LOCATION_MULTI_VENDOR,
 } from "@/lib/apollo/mutations/rider.mutation";
-import getEnvVars from "@/environment";
-import { getSecureItem } from "@/lib/services/secure-storage";
-import PublicAccessTokenService from "@/lib/services/public-access-token.service";
+import { AuthContext } from "@/lib/context/global/auth.context";
+import { useRiderMode } from "@/lib/context/global/rider-mode.context";
+import { useUserContext } from "@/lib/context/global/user.context";
+import { RIDER_SERVER_MODES } from "@/lib/mode/rider-mode";
 import {
   startBackgroundLocation,
   stopBackgroundLocation,
 } from "@/lib/services/background-location";
-import { AuthContext } from "@/lib/context/global/auth.context";
-import { useUserContext } from "@/lib/context/global/user.context";
-import { IOrder } from "@/lib/utils/interfaces/order.interface";
-import { useRiderMode } from "@/lib/context/global/rider-mode.context";
-import { RIDER_SERVER_MODES } from "@/lib/mode/rider-mode";
-
+import PublicAccessTokenService from "@/lib/services/public-access-token.service";
+import { getSecureItem } from "@/lib/services/secure-storage";
 import {
   ICoodinates,
   ILocationContextProps,
   ILocationProviderProps,
 } from "@/lib/utils/interfaces";
+import { IOrder } from "@/lib/utils/interfaces/order.interface";
 
 const LocationContext = React.createContext<ILocationContextProps>(
   {} as ILocationContextProps,
@@ -51,11 +50,21 @@ const ACTIVE_TRACKING_OPTIONS: Location.LocationOptions = {
 
 type LastLocationFix = ICoodinates & { recordedAt: number };
 
-const distanceMeters = (from: ICoodinates, to: ICoodinates) => {
+const distanceMeters = (from: ICoodinates, to: ICoodinates): number => {
   const fromLatitude = Number(from.latitude);
   const fromLongitude = Number(from.longitude);
   const toLatitude = Number(to.latitude);
   const toLongitude = Number(to.longitude);
+
+  if (
+    !Number.isFinite(fromLatitude) ||
+    !Number.isFinite(fromLongitude) ||
+    !Number.isFinite(toLatitude) ||
+    !Number.isFinite(toLongitude)
+  ) {
+    return Infinity;
+  }
+
   const radians = (value: number) => (value * Math.PI) / 180;
   const latitudeDelta = radians(toLatitude - fromLatitude);
   const longitudeDelta = radians(toLongitude - fromLongitude);
@@ -107,38 +116,54 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
   const isActivelyDelivering = activeDeliveryIds.length > 0;
 
   const refreshBackgroundLocationPermission = useCallback(async () => {
-    const { status } = await Location.getBackgroundPermissionsAsync();
-    const granted = status === "granted";
-    setBackgroundLocationPermission(granted);
-    if (granted) {
-      setBackgroundDisclosureVisible(false);
-      setDismissedDeliveryKey(null);
-    } else if (
-      isActivelyDelivering &&
-      dismissedDeliveryKey !== activeDeliveryKey
-    ) {
-      setBackgroundDisclosureVisible(true);
+    try {
+      const { status } = await Location.getBackgroundPermissionsAsync();
+      const granted = status === "granted";
+      setBackgroundLocationPermission(granted);
+      if (granted) {
+        setBackgroundDisclosureVisible(false);
+        setDismissedDeliveryKey(null);
+      } else if (
+        isActivelyDelivering &&
+        dismissedDeliveryKey !== activeDeliveryKey
+      ) {
+        setBackgroundDisclosureVisible(true);
+      }
+      return granted;
+    } catch (error) {
+      if (__DEV__) {
+        console.warn("Failed to check background location permission:", error);
+      }
+      return false;
     }
-    return granted;
   }, [activeDeliveryKey, dismissedDeliveryKey, isActivelyDelivering]);
 
   const requestBackgroundLocationPermission = useCallback(async () => {
-    const foreground = await Location.getForegroundPermissionsAsync();
-    if (foreground.status !== "granted") {
-      setLocationPermission(false);
+    try {
+      const foreground = await Location.getForegroundPermissionsAsync();
+      if (foreground.status !== "granted") {
+        setLocationPermission(false);
+        setBackgroundDisclosureVisible(false);
+        setDismissedDeliveryKey(activeDeliveryKey);
+        return false;
+      }
+
+      const { status } = await Location.requestBackgroundPermissionsAsync();
+      const granted = status === "granted";
+      setBackgroundLocationPermission(granted);
+      setBackgroundDisclosureVisible(false);
+      if (!granted) {
+        setDismissedDeliveryKey(activeDeliveryKey);
+      }
+      return granted;
+    } catch (error) {
+      if (__DEV__) {
+        console.warn("Failed to request background location permission:", error);
+      }
       setBackgroundDisclosureVisible(false);
       setDismissedDeliveryKey(activeDeliveryKey);
       return false;
     }
-
-    const { status } = await Location.requestBackgroundPermissionsAsync();
-    const granted = status === "granted";
-    setBackgroundLocationPermission(granted);
-    setBackgroundDisclosureVisible(false);
-    if (!granted) {
-      setDismissedDeliveryKey(activeDeliveryKey);
-    }
-    return granted;
   }, [activeDeliveryKey]);
 
   const dismissBackgroundLocationDisclosure = useCallback(() => {
@@ -146,13 +171,13 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
     setBackgroundDisclosureVisible(false);
   }, [activeDeliveryKey]);
 
-  const getLocationPermission = async () => {
+  const syncForegroundLocation = useCallback(async (isCancelled?: () => boolean) => {
     try {
       const { status } = await Location.getForegroundPermissionsAsync();
+      if (isCancelled?.()) return;
+
       // Bail out before getCurrentPositionAsync when permission isn't granted —
-      // calling it without permission throws on iOS (the error was swallowed and
-      // the location was never set). The LocationPermissionComp modal handles the
-      // actual request; this only reads the current status.
+      // calling it without permission throws on iOS.
       if (status !== "granted") {
         setLocationPermission(false);
         return;
@@ -162,7 +187,7 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
       const currentLocation = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
-      if (currentLocation) {
+      if (!isCancelled?.() && currentLocation) {
         setLocation({
           latitude: currentLocation.coords.latitude.toString(),
           longitude: currentLocation.coords.longitude.toString(),
@@ -170,10 +195,10 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
       }
     } catch (error) {
       if (__DEV__) {
-        console.log("Error getting location: ", error);
+        console.warn("Error getting location:", error);
       }
     }
-  };
+  }, []);
 
   const trackRiderLocation = useCallback(
     async (options: Location.LocationOptions, isCancelled: () => boolean) => {
@@ -183,6 +208,8 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
         const listener = await Location.watchPositionAsync(
           options,
           async (nextLocation) => {
+            if (isCancelled()) return;
+
             const nextCoordinates = {
               latitude: nextLocation.coords.latitude.toString(),
               longitude: nextLocation.coords.longitude.toString(),
@@ -199,8 +226,9 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
               previous &&
               (nextLocation.timestamp - previous.recordedAt < 8000 ||
                 distanceMeters(previous, nextCoordinates) < 20)
-            )
+            ) {
               return;
+            }
 
             previousLocationRef.current = {
               ...nextCoordinates,
@@ -208,8 +236,8 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
             };
 
             try {
-              const token = await getSecureItem(tokenKey);
-              if (!token) return;
+              const storedToken = await getSecureItem(tokenKey);
+              if (!storedToken || isCancelled()) return;
 
               await client.mutate({
                 mutation: isMultiVendor
@@ -226,7 +254,9 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
                 },
               });
             } catch (mutationError) {
-              console.log("Error updating location: ", mutationError);
+              if (__DEV__) {
+                console.warn("Error updating location:", mutationError);
+              }
             }
           },
         );
@@ -240,16 +270,43 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
 
         locationListener.current = listener;
       } catch (error) {
-        console.log("Error getting location: ", error);
-        setLocationPermission(false);
+        if (__DEV__) {
+          console.warn("Error starting location watcher:", error);
+        }
+        try {
+          const { status } = await Location.getForegroundPermissionsAsync();
+          if (status !== "granted") {
+            setLocationPermission(false);
+          }
+        } catch {
+          // Ignore permission status check errors
+        }
       }
     },
     [client, isMultiVendor, locationPermission, tokenKey],
   );
-  // Use Effect
+
+  // Sync foreground permission and initial position on mount
   useEffect(() => {
-    getLocationPermission();
-  }, []);
+    let cancelled = false;
+    void syncForegroundLocation(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [syncForegroundLocation]);
+
+  // Fetch initial coordinates when permission is granted later via modal
+  useEffect(() => {
+    if (!locationPermission || (location.latitude && location.longitude)) {
+      return;
+    }
+
+    let cancelled = false;
+    void syncForegroundLocation(() => cancelled);
+    return () => {
+      cancelled = true;
+    };
+  }, [location.latitude, location.longitude, locationPermission, syncForegroundLocation]);
 
   useEffect(() => {
     if (!locationPermission || !token || !isActivelyDelivering) {
@@ -261,14 +318,20 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
     }
 
     let cancelled = false;
-    void Location.getBackgroundPermissionsAsync().then(({ status }) => {
-      if (cancelled) return;
-      const granted = status === "granted";
-      setBackgroundLocationPermission(granted);
-      setBackgroundDisclosureVisible(
-        !granted && dismissedDeliveryKey !== activeDeliveryKey,
-      );
-    });
+    void Location.getBackgroundPermissionsAsync()
+      .then(({ status }) => {
+        if (cancelled) return;
+        const granted = status === "granted";
+        setBackgroundLocationPermission(granted);
+        setBackgroundDisclosureVisible(
+          !granted && dismissedDeliveryKey !== activeDeliveryKey,
+        );
+      })
+      .catch((error) => {
+        if (__DEV__) {
+          console.warn("Failed to read background permission:", error);
+        }
+      });
 
     return () => {
       cancelled = true;
@@ -283,12 +346,19 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active" && isActivelyDelivering) {
-        void refreshBackgroundLocationPermission();
+      if (nextState === "active") {
+        void syncForegroundLocation();
+        if (isActivelyDelivering) {
+          void refreshBackgroundLocationPermission();
+        }
       }
     });
     return () => subscription.remove();
-  }, [isActivelyDelivering, refreshBackgroundLocationPermission]);
+  }, [
+    isActivelyDelivering,
+    refreshBackgroundLocationPermission,
+    syncForegroundLocation,
+  ]);
 
   useEffect(() => {
     // Location sharing is active only while this rider owns an assigned or
@@ -299,24 +369,26 @@ export const LocationProvider = ({ children }: ILocationProviderProps) => {
     }
 
     let cancelled = false;
-    trackRiderLocation(ACTIVE_TRACKING_OPTIONS, () => cancelled);
+    void trackRiderLocation(ACTIVE_TRACKING_OPTIONS, () => cancelled);
 
     if (backgroundLocationPermission) {
       const environment = getEnvVars(mode);
       void PublicAccessTokenService.getToken(
         client as ApolloClient<NormalizedCacheObject>,
       )
-        .then((publicToken) =>
-          startBackgroundLocation({
+        .then((publicToken) => {
+          if (cancelled) return;
+          return startBackgroundLocation({
             graphqlUrl: environment.GRAPHQL_URL,
             tokenKey,
             publicToken,
             nonce: PublicAccessTokenService.getNonce(),
-          }),
-        )
+          });
+        })
         .catch((error) => {
-          if (__DEV__)
-            console.log("Unable to start background tracking", error);
+          if (__DEV__) {
+            console.warn("Unable to start background tracking:", error);
+          }
         });
     } else {
       void stopBackgroundLocation();

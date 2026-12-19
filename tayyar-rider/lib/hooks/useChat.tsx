@@ -1,14 +1,10 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useMutation, useQuery } from "@apollo/client";
-import { useLocalSearchParams } from "expo-router";
-import { useContext, useEffect, useState } from "react";
-import { Alert } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { useLocalSearchParams } from "expo-router";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Alert } from "react-native";
 
-// Context
-import UserContext from "../context/global/user.context";
-
-// API
 import {
   SEND_CHAT_MESSAGE,
   SINGLE_VENDOR_SEND_CHAT_MESSAGE,
@@ -19,111 +15,158 @@ import {
   SINGLE_VENDOR_SUBSCRIPTION_NEW_MESSAGE,
   SUBSCRIPTION_NEW_MESSAGE,
 } from "@/lib/apollo/subscriptions";
+import { useChatNotifications } from "@/lib/context/global/chat-notification.context";
 import { useRiderMode } from "@/lib/context/global/rider-mode.context";
 import { RIDER_SERVER_MODES } from "@/lib/mode/rider-mode";
-import { useChatNotifications } from "@/lib/context/global/chat-notification.context";
+import { parseTimestamp } from "@/lib/utils/methods/date-time";
+import UserContext from "../context/global/user.context";
 
-// Interface
+export interface IChatUser {
+  _id: string;
+  name: string;
+}
+
+export interface IChatMessage {
+  _id: string;
+  text: string;
+  image?: string;
+  createdAt: Date;
+  user: IChatUser;
+}
+
+interface IRawChatMessage {
+  id?: string | null;
+  _id?: string | null;
+  message?: string | null;
+  text?: string | null;
+  image?: string | null;
+  createdAt?: string | number | Date | null;
+  user?: {
+    id?: string | null;
+    _id?: string | null;
+    name?: string | null;
+  } | null;
+}
+
+interface ChatQueryData {
+  chat?: IRawChatMessage[];
+}
+
+interface SendChatMutationResult {
+  sendChatMessage?: {
+    success?: boolean;
+    message?: string | null;
+  } | null;
+}
+
+interface NewMessageSubscriptionData {
+  subscriptionNewMessage?: IRawChatMessage | null;
+}
 
 export const useChatScreen = () => {
-  const { id: orderId } = useLocalSearchParams<{ id: string }>();
+  const { t } = useTranslation();
+  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const orderId = Array.isArray(params.id) ? params.id[0] : params.id;
 
   const { dataProfile } = useContext(UserContext);
   const { mode } = useRiderMode();
   const { markChatRead } = useChatNotifications();
   const isSingleVendor = mode === RIDER_SERVER_MODES.SINGLE;
+  const supportsImageMessages = !isSingleVendor;
 
-  // States
-  const [messages, setMessages] = useState<any[]>([]);
+  const [messages, setMessages] = useState<IChatMessage[]>([]);
   const [inputMessage, setInputMessage] = useState("");
-  const [image, setImage] = useState<any[]>([]);
-
-  const normalizeMessages = (incomingMessages: any[] = []) => {
-    const uniqueMessages = new Map<string, any>();
-
-    incomingMessages.forEach((message: any, index: number) => {
-      const normalizedMessage = {
-        _id: String(
-          message?.id ??
-            message?._id ??
-            `${message?.createdAt ?? Date.now()}-${index}`,
-        ),
-        text: message?.message ?? message?.text ?? "",
-        image: message?.image || undefined,
-        createdAt: new Date(message?.createdAt ?? Date.now()),
-        user: {
-          _id: String(message?.user?.id ?? message?.user?._id ?? ""),
-          name: message?.user?.name ?? "",
-        },
-      };
-
-      uniqueMessages.set(normalizedMessage._id, normalizedMessage);
-    });
-
-    return Array.from(uniqueMessages.values()).sort(
-      (a: any, b: any) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    );
-  };
-
-  // API
-  const { subscribeToMore: subscribeToMessages, data: chatData } = useQuery(
-    isSingleVendor ? SINGLE_VENDOR_CHAT : CHAT,
-    {
-      variables: { order: orderId },
-      fetchPolicy: "network-only",
-      //, onError,
-    },
-  );
-  const [send] = useMutation(
-    isSingleVendor ? SINGLE_VENDOR_SEND_CHAT_MESSAGE : SEND_CHAT_MESSAGE,
-    {
-      onCompleted /* , onError */,
-    },
-  );
-  const [uploadImage] = useMutation(UPLOAD_IMAGE_TO_S3);
+  const [image, setImage] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
 
-  function onCompleted({
-    sendChatMessage: messageResult,
-  }: {
-    sendChatMessage: { success: boolean; message: string };
-  }) {
-    if (!messageResult?.success) {
-      Alert.alert("Error", messageResult.message);
+  const normalizeMessages = useCallback(
+    (incomingMessages: Array<IRawChatMessage | IChatMessage> = []): IChatMessage[] => {
+      const uniqueMessages = new Map<string, IChatMessage>();
+
+      incomingMessages.forEach((rawMessage, index) => {
+        if (!rawMessage) return;
+        const raw = rawMessage as IRawChatMessage;
+        const parsedDate = parseTimestamp(raw.createdAt) ?? new Date();
+        const normalizedMessage: IChatMessage = {
+          _id: String(
+            raw.id ??
+              raw._id ??
+              `${parsedDate.getTime()}-${index}`
+          ),
+          text: raw.message ?? raw.text ?? "",
+          image: raw.image || undefined,
+          createdAt: parsedDate,
+          user: {
+            _id: String(raw.user?.id ?? raw.user?._id ?? ""),
+            name: raw.user?.name ?? "",
+          },
+        };
+
+        uniqueMessages.set(normalizedMessage._id, normalizedMessage);
+      });
+
+      return Array.from(uniqueMessages.values()).sort(
+        (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+      );
+    },
+    []
+  );
+
+  const { subscribeToMore: subscribeToMessages, data: chatData } =
+    useQuery<ChatQueryData>(isSingleVendor ? SINGLE_VENDOR_CHAT : CHAT, {
+      variables: { order: orderId },
+      skip: !orderId,
+      fetchPolicy: "network-only",
+    });
+
+  const [send] = useMutation<SendChatMutationResult>(
+    isSingleVendor ? SINGLE_VENDOR_SEND_CHAT_MESSAGE : SEND_CHAT_MESSAGE,
+    {
+      onCompleted: (data) => {
+        const messageResult = data?.sendChatMessage;
+        if (messageResult && messageResult.success === false) {
+          Alert.alert(
+            t("Error"),
+            messageResult.message || t("Something went wrong")
+          );
+        }
+      },
+      onError: (error) => {
+        Alert.alert(t("Error"), error?.message || t("Something went wrong"));
+      },
     }
-  }
-  /* function onError() {
-    Alert.alert("Error", error.message);
-  } */
+  );
 
-  //Handler
+  const [uploadImage] = useMutation<{
+    uploadImageToS3?: { imageUrl?: string | null } | null;
+  }>(UPLOAD_IMAGE_TO_S3);
+
   const onSend = () => {
-    const trimmed = inputMessage?.trim();
-    if (!trimmed) return;
+    const trimmed = inputMessage.trim();
+    if (!trimmed || !orderId || !dataProfile?._id) return;
 
-    // Optimistically show the rider's own message immediately.
-    const newMessage = {
-      _id: Date.now().toString(),
+    const newMessage: IChatMessage = {
+      _id: `local-${Date.now()}`,
       text: trimmed,
       createdAt: new Date(),
       user: {
-        _id: dataProfile?._id ?? "",
-        name: dataProfile?.name ?? "",
+        _id: dataProfile._id,
+        name: dataProfile.name ?? "",
       },
     };
-    setMessages((previousMessages: any[]) =>
-      normalizeMessages([newMessage, ...previousMessages]),
+
+    setMessages((previousMessages) =>
+      normalizeMessages([newMessage, ...previousMessages])
     );
 
-    send({
+    void send({
       variables: {
         orderId: String(orderId),
         messageInput: {
           message: trimmed,
           user: {
-            id: String(dataProfile?._id),
-            name: String(dataProfile?.name),
+            id: String(dataProfile._id),
+            name: String(dataProfile.name ?? ""),
           },
         },
       },
@@ -132,106 +175,125 @@ export const useChatScreen = () => {
     setImage([]);
   };
 
-  // Optimistically add an image-only message, then persist it.
   const sendImageMessage = (imageUrl: string) => {
-    const newMessage = {
-      _id: Date.now().toString(),
+    if (!orderId || !dataProfile?._id) return;
+
+    const newMessage: IChatMessage = {
+      _id: `local-${Date.now()}`,
       text: "",
       image: imageUrl,
       createdAt: new Date(),
       user: {
-        _id: dataProfile?._id ?? "",
-        name: dataProfile?.name ?? "",
+        _id: dataProfile._id,
+        name: dataProfile.name ?? "",
       },
     };
-    setMessages((previousMessages: any[]) =>
-      normalizeMessages([newMessage, ...previousMessages]),
+
+    setMessages((previousMessages) =>
+      normalizeMessages([newMessage, ...previousMessages])
     );
 
-    send({
+    void send({
       variables: {
         orderId: String(orderId),
         messageInput: {
           message: "",
           image: imageUrl,
           user: {
-            id: String(dataProfile?._id),
-            name: String(dataProfile?.name),
+            id: String(dataProfile._id),
+            name: String(dataProfile.name ?? ""),
           },
         },
       },
     });
   };
 
-  // Pick from gallery -> upload to S3 -> send the returned URL.
   const pickImage = async () => {
+    if (!supportsImageMessages || uploading) return;
+
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== "granted") {
       Alert.alert(
-        "Permission Required",
-        "Please allow photo library access to attach images.",
+        t("Permission Required"),
+        t("Please allow photo library access to attach images.")
       );
       return;
     }
+
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"],
       quality: 0.6,
       base64: true,
     });
+
     if (result.canceled) return;
     const asset = result.assets?.[0];
     if (!asset?.base64) return;
+
+    const mimeType = asset.mimeType || "image/jpeg";
+
     try {
       setUploading(true);
       const { data } = await uploadImage({
-        variables: { image: `data:image/jpeg;base64,${asset.base64}` },
+        variables: { image: `data:${mimeType};base64,${asset.base64}` },
       });
       const imageUrl = data?.uploadImageToS3?.imageUrl;
-      if (!imageUrl) throw new Error("Image upload failed");
+      if (!imageUrl) {
+        throw new Error(t("Image upload failed"));
+      }
       sendImageMessage(imageUrl);
-    } catch (error: any) {
-      Alert.alert("Error", error?.message ?? "Image upload failed");
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error && error.message
+          ? error.message
+          : t("Image upload failed");
+      Alert.alert(t("Error"), errorMessage);
     } finally {
       setUploading(false);
     }
   };
 
-  // Use Effect
   useEffect(() => {
-    if (orderId) markChatRead(String(orderId));
+    if (orderId) {
+      markChatRead(String(orderId));
+    }
   }, [markChatRead, orderId]);
 
   useEffect(() => {
-    const unsubscribe = subscribeToMessages({
+    if (!orderId) return;
+
+    const unsubscribe = subscribeToMessages<NewMessageSubscriptionData>({
       document: isSingleVendor
         ? SINGLE_VENDOR_SUBSCRIPTION_NEW_MESSAGE
         : SUBSCRIPTION_NEW_MESSAGE,
       variables: { order: orderId },
       updateQuery: (prev, { subscriptionData }) => {
-        if (!subscriptionData.data) return prev;
+        const incoming = subscriptionData?.data?.subscriptionNewMessage;
+        if (!incoming) return prev;
         return {
-          chat: [
-            subscriptionData.data.subscriptionNewMessage,
-            ...(prev?.chat ?? []),
-          ],
+          chat: [incoming, ...(prev?.chat ?? [])],
         };
       },
     });
+
     return unsubscribe;
   }, [isSingleVendor, orderId, subscribeToMessages]);
 
   useEffect(() => {
     if (chatData) {
-      setMessages(normalizeMessages(chatData?.chat ?? []));
+      setMessages(normalizeMessages(chatData.chat ?? []));
+      if (orderId) {
+        markChatRead(String(orderId));
+      }
     }
-  }, [chatData]);
+  }, [chatData, markChatRead, normalizeMessages, orderId]);
 
   return {
     messages,
     onSend,
     pickImage,
     uploading,
-    supportsImageMessages: !isSingleVendor,
+    supportsImageMessages,
     image,
     setImage,
     inputMessage,

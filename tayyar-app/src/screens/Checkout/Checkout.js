@@ -1,4 +1,3 @@
-/* eslint-disable indent */
 import React, { useState, useEffect, useContext, useRef, useCallback, useMemo } from 'react'
 import { View, ScrollView, TouchableOpacity, StatusBar, Platform, Alert, TextInput, Dimensions } from 'react-native'
 import { useMutation, useQuery } from '@apollo/client'
@@ -24,7 +23,7 @@ import { useRestaurant } from '../../ui/hooks'
 import { LocationContext } from '../../context/Location'
 import { useFocusEffect, StackActions } from '@react-navigation/native'
 import { textStyles } from '../../utils/textStyles'
-import { calculateAmount, calculateDistance } from '../../utils/customFunctions'
+import { calculateAmount, calculateDistance, isOpen } from '../../utils/customFunctions'
 import analytics from '../../utils/analytics'
 import navigationService from '../../routes/navigationService'
 import { useTranslation } from 'react-i18next'
@@ -38,7 +37,6 @@ import { FulfillmentMode } from '../../components/Checkout/FulfillmentMode'
 import { Instructions } from '../../components/Checkout/Instructions'
 import PickUp from '../../components/Pickup'
 import { PaymentModeOption } from '../../components/Checkout/PaymentOption'
-import { isOpen } from '../../utils/customFunctions'
 import { WrongAddressModal } from '../../components/Checkout/WrongAddressModal'
 import { calculateOrderPricing } from '../../utils/orderPricing'
 import { populateCart } from '../../utils/populateCart'
@@ -82,8 +80,23 @@ function Checkout(props) {
   const Analytics = analytics()
 
   const configuration = useContext(ConfigurationContext)
+  const currencySymbol = configuration?.currencySymbol || 'ج.م'
+  const currencyCode = configuration?.currency || 'EGP'
   const { reFetchOrders } = useContext(OrdersContext)
-  const { isLoggedIn, profile, clearCart, restaurant: cartRestaurant, cart, cartCount, updateCart, isPickup, setIsPickup, instructions, coupon, setCoupon } = useContext(UserContext)
+  const {
+    isLoggedIn,
+    profile,
+    clearCart,
+    restaurant: cartRestaurant,
+    cart,
+    cartCount,
+    updateCart,
+    isPickup,
+    setIsPickup,
+    instructions,
+    coupon,
+    setCoupon
+  } = useContext(UserContext)
 
   const themeContext = useContext(ThemeContext)
   const { location } = useContext(LocationContext)
@@ -91,26 +104,27 @@ function Checkout(props) {
   const { tokens } = useMultivendorTheme()
   const currentTheme = {
     isRTL: i18n.dir() === 'rtl',
-    ...theme[themeContext.ThemeValue],
+    ...(theme[themeContext?.ThemeValue] || theme.Pink),
     ...tokens
   }
   const voucherModalRef = useRef(null)
   const tipModalRef = useRef(null)
   const checkoutMapRef = useRef(null)
+  const calenderModalRef = useRef(null)
+
   const [loadingData, setLoadingData] = useState(true)
-  const [minimumOrder, setMinimumOrder] = useState('')
+  const [minimumOrder, setMinimumOrder] = useState(0)
   const [orderDate, setOrderDate] = useState(new Date())
-  const [isModalOpen, setIsModalOpen] = useState(false)
   const [deliveryCharges, setDeliveryCharges] = useState(0)
   const [voucherCode, setVoucherCode] = useState('')
   const [tip, setTip] = useState(null)
   const [tipAmount, setTipAmount] = useState('')
-  const calenderModalRef = useRef(null)
   const [paymentMode, setPaymentMode] = useState('COD')
 
   const { loading, data } = useRestaurant(cartRestaurant)
   const [loadingOrder, setLoadingOrder] = useState(false)
   useModeSensitiveOperation(loadingOrder)
+
   const restaurantCoordinates = data?.restaurant?.location?.coordinates
   const latOrigin = Number(restaurantCoordinates?.[1])
   const lonOrigin = Number(restaurantCoordinates?.[0])
@@ -123,6 +137,7 @@ function Checkout(props) {
     Number.isFinite(lonOrigin) &&
     Math.abs(latOrigin) <= 90 &&
     Math.abs(lonOrigin) <= 180
+
   const initialRegion = hasRestaurantCoordinates
     ? {
         latitude: latOrigin,
@@ -131,6 +146,7 @@ function Checkout(props) {
         longitudeDelta: 0.5
       }
     : null
+
   const customerLatitude = Number(location?.latitude)
   const customerLongitude = Number(location?.longitude)
   const hasCustomerCoordinates =
@@ -162,15 +178,9 @@ function Checkout(props) {
   useEffect(() => {
     fitCheckoutMap()
   }, [fitCheckoutMap])
+
   const [isModalVisible, setisModalVisible] = useState(false)
-  const [orderConfirmedTime, setOrderConfirmedTime] = useState(null)
-  // When demo mode is enabled the order should go through with whatever
-  // location is active, without forcing the user into the address flow.
-  // The `isDemoDefaultLocation` flag only lives on the location built by
-  // LocationProvider, so it is lost the moment the user picks any other
-  // location (current location, map tap, etc.). Gate on demo mode + valid
-  // coordinates instead so place order works in all demo-mode cases.
-  const isDemoDeliveryLocation = !!(
+  const isDemoDeliveryLocation = Boolean(
     configuration?.enableCustomerDemoMode &&
     location?.latitude &&
     location?.longitude
@@ -179,26 +189,20 @@ function Checkout(props) {
   const restaurant = data?.restaurant
 
   const onModalOpen = (modalRef) => {
-    const modal = modalRef.current
-    if (modal) {
-      modal.open()
-    }
+    modalRef.current?.open()
   }
 
   const onModalClose = (modalRef) => {
-    const modal = modalRef.current
-    if (modal) {
-      modal.close()
-    }
+    modalRef.current?.close()
   }
 
-  const handleCartNavigation = async () => {
+  const handleCartNavigation = async() => {
     setisModalVisible(false)
-    props?.navigation.navigate('CartAddress')
+    props?.navigation?.navigate('CartAddress')
   }
 
-  function onCouponCompleted(data) {
-    const couponData = data?.coupon?.coupon
+  function onCouponCompleted(couponResponse) {
+    const couponData = couponResponse?.coupon?.coupon
     if (couponData) {
       if (couponData.enabled) {
         setCoupon(couponData)
@@ -207,20 +211,17 @@ function Checkout(props) {
         })
         setVoucherCode('')
         onModalClose(voucherModalRef)
-        setLoadingOrder(false)
       } else {
         FlashMessage({
           message: t('coupanFailed')
         })
-        setLoadingOrder(false)
       }
     } else {
-      // If no coupon data, show the message from the response
       FlashMessage({
-        message: data?.coupon?.message || t('invalidCoupan')
+        message: couponResponse?.coupon?.message || t('invalidCoupan')
       })
-      setLoadingOrder(false)
     }
+    setLoadingOrder(false)
   }
 
   function onCouponError() {
@@ -241,7 +242,7 @@ function Checkout(props) {
     notifyOnNetworkStatusChange: true
   })
 
-  const [mutateOrder, { loading: mutateOrderLoading }] = useMutation(PLACEORDER, {
+  const [mutateOrder] = useMutation(PLACEORDER, {
     onCompleted,
     onError
   })
@@ -254,25 +255,31 @@ function Checkout(props) {
     iconFamily: 'material-community'
   }
 
-  const paymentMethod = props?.route.params && props?.route.params.paymentMethod ? props?.route.params.paymentMethod : COD_PAYMENT
+  const paymentMethod = props?.route?.params?.paymentMethod || COD_PAYMENT
 
-  const [selectedTip, setSelectedTip] = useState()
-  const pricing = useMemo(() => calculateOrderPricing({
-    cart,
-    discountPercent: coupon?.discount,
-    taxPercent: restaurant?.tax,
-    delivery: isPickup ? 0 : deliveryCharges,
-    tip: isPickup ? 0 : tip || selectedTip
-  }), [cart, coupon?.discount, deliveryCharges, isPickup, restaurant?.tax, selectedTip, tip])
+  const [selectedTip, setSelectedTip] = useState(null)
+  const pricing = useMemo(
+    () =>
+      calculateOrderPricing({
+        cart,
+        discountPercent: coupon?.discount,
+        taxPercent: restaurant?.tax,
+        delivery: isPickup ? 0 : deliveryCharges,
+        tip: isPickup ? 0 : tip || selectedTip
+      }),
+    [cart, coupon?.discount, deliveryCharges, isPickup, restaurant?.tax, selectedTip, tip]
+  )
   const inset = useSafeAreaInsets()
 
   function onTipping() {
-    if (isNaN(tipAmount)) FlashMessage({ message: t('invalidAmount') })
-    else if (Number(tipAmount) <= 0) {
+    const numericTip = Number(String(tipAmount || '').trim())
+    if (!String(tipAmount || '').trim() || !Number.isFinite(numericTip)) {
+      FlashMessage({ message: t('invalidAmount') })
+    } else if (numericTip <= 0) {
       FlashMessage({ message: t('amountMustBe') })
     } else {
-      setTip(tipAmount)
-      setTipAmount(null)
+      setTip(numericTip)
+      setTipAmount('')
       onModalClose(tipModalRef)
     }
   }
@@ -281,46 +288,48 @@ function Checkout(props) {
     if (tip) {
       setSelectedTip(null)
     }
-    // uncomment it if you want to select the tip by default
-    // else if (dataTip && !selectedTip) {
-    //   setSelectedTip(dataTip.tips.tipVariations[1])
-    // }
-  }, [tip, data])
+  }, [tip])
 
   useEffect(() => {
-    let isSubscribed = true
-    ;(async () => {
-      if (data && !!data?.restaurant) {
-        const latOrigin = Number(data?.restaurant.location.coordinates[1])
-        const lonOrigin = Number(data?.restaurant.location.coordinates[0])
-        const latDest = Number(location.latitude)
-        const longDest = Number(location.longitude)
-        const distance = calculateDistance(latOrigin, lonOrigin, latDest, longDest)
-
-        let costType = configuration.costType
-        let amount = calculateAmount(costType, configuration.deliveryRate, distance)
-
-        if (isSubscribed) {
-          setDeliveryCharges(amount > 0 ? amount : configuration.deliveryRate)
-        }
-      }
-    })()
-    return () => {
-      isSubscribed = false
+    const defaultRate = Number(configuration?.deliveryRate) || 0
+    if (
+      hasRestaurantCoordinates &&
+      location?.latitude != null &&
+      location?.longitude != null &&
+      Number.isFinite(customerLatitude) &&
+      Number.isFinite(customerLongitude)
+    ) {
+      const distance = calculateDistance(latOrigin, lonOrigin, customerLatitude, customerLongitude)
+      const costType = configuration?.costType
+      const amount = calculateAmount(costType, defaultRate, distance)
+      const resolved = Number.isFinite(amount) && amount > 0 ? amount : defaultRate
+      setDeliveryCharges(resolved)
+    } else {
+      setDeliveryCharges(defaultRate)
     }
-  }, [data, location])
+  }, [
+    hasRestaurantCoordinates,
+    latOrigin,
+    lonOrigin,
+    customerLatitude,
+    customerLongitude,
+    location?.latitude,
+    location?.longitude,
+    configuration?.costType,
+    configuration?.deliveryRate
+  ])
 
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS === 'android') {
         StatusBar.setBackgroundColor(currentTheme.menuBar)
       }
-      StatusBar.setBarStyle(themeContext.ThemeValue === 'Dark' ? 'light-content' : 'dark-content')
-    }, [currentTheme.menuBar, themeContext.ThemeValue])
+      StatusBar.setBarStyle(themeContext?.ThemeValue === 'Dark' ? 'light-content' : 'dark-content')
+    }, [currentTheme.menuBar, themeContext?.ThemeValue])
   )
 
   useEffect(() => {
-    props?.navigation.setOptions({
+    props?.navigation?.setOptions({
       headerTitle: t('titleCheckout'),
       headerRight: null,
       headerTitleAlign: 'center',
@@ -329,7 +338,6 @@ function Checkout(props) {
         ...textStyles.H4,
         ...textStyles.Bolder
       },
-
       headerStyle: {
         backgroundColor: currentTheme.colors.canvas
       },
@@ -350,35 +358,18 @@ function Checkout(props) {
     })
   }, [props?.navigation, currentTheme, t])
 
-  useEffect(() => {
-    if (!data) return
-    didFocus()
-  }, [data])
-  useEffect(() => {
-    async function Track() {
-      await Analytics.track(Analytics.events.NAVIGATE_TO_CART)
-    }
-    Track()
-  }, [])
-  useEffect(() => {
-    if (cart && cartCount > 0) {
-      if (data && data?.restaurant && (!data?.restaurant?.isAvailable || !isOpen(data?.restaurant))) {
-        showAvailablityMessage()
-      }
-    }
-  }, [data])
-
-  const { isConnected: connect, setIsConnected: setConnect } = useNetworkStatus()
-  if (!connect) return <ErrorView refetchFunctions={[]} />
-  const showAvailablityMessage = () => {
+  const showAvailablityMessage = useCallback(() => {
     Alert.alert(
       '',
-      `${data?.restaurant.name} closed at the moment`,
+      t('restaurantClosedMessage', {
+        name: data?.restaurant?.name || '',
+        defaultValue: `${data?.restaurant?.name || ''} closed at the moment`
+      }),
       [
         {
-          text: 'Go back to restaurants',
+          text: t('goBackToRestaurants', { defaultValue: 'Go back to restaurants' }),
           onPress: () => {
-            props?.navigation.navigate({
+            props?.navigation?.navigate({
               name: 'Main',
               merge: true
             })
@@ -386,91 +377,139 @@ function Checkout(props) {
           style: 'cancel'
         },
         {
-          text: 'close',
+          text: t('close', { defaultValue: 'Close' }),
           onPress: () => {},
           style: 'cancel'
         }
       ],
       { cancelable: true }
     )
-  }
+  }, [data?.restaurant?.name, props?.navigation, t])
 
-  function onCompleted(data) {
-    const placedOrder = data?.placeOrder
-    void recordOrderOrigin(placedOrder, APP_MODES.MULTI)
-    setOrderConfirmedTime(new Date())
-    reFetchOrders()
-    Analytics.track(Analytics.events.ORDER_PLACED, {
-      userId: data?.placeOrder.user._id,
-      orderId: data?.placeOrder.orderId,
-      name: data?.placeOrder.user.name,
-      email: data?.placeOrder.user.email,
-      restaurantName: data?.placeOrder.restaurant.name,
-      restaurantAddress: data?.placeOrder.restaurant.address,
-      orderPaymentMethod: data?.placeOrder.paymentMethod,
-      orderItems: data?.placeOrder.items,
-      orderAmount: data?.placeOrder.orderAmount,
-      orderPaidAmount: data?.placeOrder.paidAmount,
-      tipping: data?.placeOrder.tipping,
-      orderStatus: data?.placeOrder.orderStatus,
-      orderDate: data?.placeOrder.orderDate
-    })
+  useEffect(() => {
+    if (!data) return
+    didFocus()
+  }, [data])
+
+  useEffect(() => {
+    async function Track() {
+      try {
+        await Analytics.track(Analytics.events.NAVIGATE_TO_CART)
+      } catch (err) {
+        if (__DEV__) console.warn('[Checkout] analytics track failed:', err)
+      }
+    }
+    Track()
+  }, [Analytics])
+
+  useEffect(() => {
+    if (cart && cartCount > 0) {
+      if (data?.restaurant && (!data.restaurant.isAvailable || !isOpen(data.restaurant))) {
+        showAvailablityMessage()
+      }
+    }
+  }, [data])
+
+  const { isConnected: connect } = useNetworkStatus()
+  if (connect === false) return <ErrorView refetchFunctions={[]} />
+
+  function onCompleted(orderResponse) {
+    const placedOrder = orderResponse?.placeOrder
+    if (!placedOrder) {
+      setLoadingOrder(false)
+      FlashMessage({ message: t('somethingWentWrong') })
+      return
+    }
+
+    Promise.resolve(recordOrderOrigin(placedOrder, APP_MODES.MULTI)).catch(() => {})
+    reFetchOrders?.()
+
+    try {
+      Analytics.track(Analytics.events.ORDER_PLACED, {
+        userId: placedOrder.user?._id,
+        orderId: placedOrder.orderId,
+        name: placedOrder.user?.name,
+        email: placedOrder.user?.email,
+        restaurantName: placedOrder.restaurant?.name,
+        restaurantAddress: placedOrder.restaurant?.address,
+        orderPaymentMethod: placedOrder.paymentMethod,
+        orderItems: placedOrder.items,
+        orderAmount: placedOrder.orderAmount,
+        orderPaidAmount: placedOrder.paidAmount,
+        tipping: placedOrder.tipping,
+        orderStatus: placedOrder.orderStatus,
+        orderDate: placedOrder.orderDate
+      })
+    } catch (analyticsError) {
+      if (__DEV__) console.warn('[Checkout] ORDER_PLACED analytics failed:', analyticsError)
+    }
+
     if (paymentMode === 'COD') {
-      if (placedOrder?._id && !placedOrder?.isPickedUp) {
+      if (placedOrder._id && !placedOrder.isPickedUp) {
         LiveActivityService.initiateForOrder({
           orderId: placedOrder._id.toString(),
-          displayOrderId: placedOrder.orderId.toString()
+          displayOrderId: String(placedOrder.orderId ?? '')
         }).catch((error) => {
-          console.warn('Live Activity could not be started', error?.message)
+          if (__DEV__) console.warn('Live Activity could not be started', error?.message)
         })
       }
-      // Pop the Cart/CartAddress/Checkout screens off the stack (Main is
-      // already mounted underneath, so this doesn't remount it) and push
-      // OrderDetail with its normal animated transition instead of using
-      // navigation.reset, which swaps the whole stack instantly with no
-      // animation and produced a blank/black flash before this screen painted.
-      props.navigation.dispatch(StackActions.popToTop())
-      props.navigation.navigate('OrderDetail', {
-        _id: data?.placeOrder?._id,
-        order: data?.placeOrder
+      props?.navigation?.dispatch?.(StackActions.popToTop())
+      props?.navigation?.navigate('OrderDetail', {
+        _id: placedOrder._id,
+        order: placedOrder
       })
       clearCart()
     } else if (paymentMode === 'PAYPAL') {
-      props?.navigation.replace('Paypal', {
-        _id: data?.placeOrder.orderId,
-        currency: configuration.currency
+      props?.navigation?.replace('Paypal', {
+        _id: placedOrder.orderId,
+        currency: currencyCode
       })
     } else if (paymentMode === 'STRIPE') {
-      props?.navigation.replace('StripeCheckout', {
-        _id: data?.placeOrder.orderId,
-        amount: data?.placeOrder.orderAmount,
-        email: data?.placeOrder.user.email,
-        currency: configuration.currency
+      props?.navigation?.replace('StripeCheckout', {
+        _id: placedOrder.orderId,
+        amount: placedOrder.orderAmount,
+        email: placedOrder.user?.email,
+        currency: currencyCode
       })
     }
   }
+
   function onError(error) {
     setLoadingOrder(false)
     if (error?.graphQLErrors?.length) {
-      if (error.graphQLErrors[0].message === "Sorry! we can't deliver to your address." || error.graphQLErrors[0].message === 'Delivery zone not found') {
+      const gqlMessage = error.graphQLErrors[0]?.message
+      if (
+        gqlMessage === "Sorry! we can't deliver to your address." ||
+        gqlMessage === 'Delivery zone not found'
+      ) {
         setisModalVisible(true)
+      } else {
+        FlashMessage({
+          message: gqlMessage || t('somethingWentWrong')
+        })
+      }
+    } else if (error?.networkError) {
+      if (error.networkError.statusCode === 502) {
+        FlashMessage({
+          message: t('serverUnavailable', {
+            defaultValue: 'Server is currently unavailable. Please try again later.'
+          })
+        })
+      } else if (error.networkError.statusCode === 504) {
+        FlashMessage({
+          message: t('requestTimedOut', {
+            defaultValue: 'Request timed out. Please try again.'
+          })
+        })
+      } else {
+        FlashMessage({
+          message: error.networkError.message || error.message || t('somethingWentWrong')
+        })
       }
     } else {
       FlashMessage({
-        message: error.message
+        message: error?.message || t('somethingWentWrong')
       })
-    }
-    if (error?.networkError) {
-      if (error?.networkError.statusCode === 502) {
-        FlashMessage({
-          message: 'Server is currently unavailable. Please try again later.'
-        })
-      }
-      if (error?.networkError.statusCode === 504) {
-        FlashMessage({
-          message: 'Request timed out. Please try again.'
-        })
-      }
     }
   }
 
@@ -494,24 +533,26 @@ function Checkout(props) {
   function validateOrder() {
     if (!data?.restaurant?.isAvailable || !isOpen(data?.restaurant)) {
       showAvailablityMessage()
-      return
+      return false
     }
-    if (!cart.length) {
+    if (!cart?.length) {
       FlashMessage({
         message: t('validateItems')
       })
       return false
     }
-    if (calculatePrice(deliveryCharges, true) < minimumOrder) {
+    if (Number(calculatePrice(deliveryCharges, true)) < Number(minimumOrder || 0)) {
       FlashMessage({
-        message: `The minimum amount of (${configuration.currencySymbol} ${minimumOrder}) for your order has not been reached.`
-        // message: `(${t(minAmount)}) (${configuration.currencySymbol
-        //   } ${minimumOrder}) (${t(forYourOrder)})`
+        message: t('minAmountMessage', {
+          currency: currencySymbol,
+          amount: minimumOrder,
+          defaultValue: `The minimum amount of (${currencySymbol} ${minimumOrder}) for your order has not been reached.`
+        })
       })
       return false
     }
     if (!isPickup && !location?._id && !isDemoDeliveryLocation) {
-      props?.navigation.navigate('CartAddress')
+      props?.navigation?.navigate('CartAddress')
       return false
     }
     if (!paymentMode) {
@@ -521,14 +562,14 @@ function Checkout(props) {
       return false
     }
     if (!profile?.phone?.length) {
-      props?.navigation.navigate('PhoneNumber', { name: profile?.name, screen: 'Checkout' })
+      props?.navigation?.navigate('PhoneNumber', { name: profile?.name, screen: 'Checkout' })
       return false
     }
     if (profile?.phone?.length > 0 && !profile?.phoneIsVerified) {
       FlashMessage({
         message: t('numberVerificationAlert')
       })
-      props?.navigation.navigate('PhoneNumber', { name: profile?.name, screen: 'Checkout' })
+      props?.navigation?.navigate('PhoneNumber', { name: profile?.name, screen: 'Checkout' })
       return false
     }
     return true
@@ -545,24 +586,23 @@ function Checkout(props) {
   }
 
   function transformOrder(cartData) {
-    return cartData?.map((food) => {
-      return {
-        food: food?._id,
-        quantity: food?.quantity,
-        variation: food?.variation._id,
-        addons: food?.addons
-          ? food?.addons.map(({ _id, options }) => ({
-              _id,
-              options: options.map(({ _id }) => _id)
-            }))
-          : [],
-        specialInstructions: food?.specialInstructions
-      }
-    })
+    return cartData?.map((food) => ({
+      food: food?._id,
+      quantity: food?.quantity,
+      variation: food?.variation?._id,
+      addons: food?.addons
+        ? food.addons.map(({ _id, options }) => ({
+          _id,
+          options: Array.isArray(options) ? options.map(({ _id: optionId }) => optionId) : []
+        }))
+        : [],
+      specialInstructions: food?.specialInstructions
+    }))
   }
+
   async function onPayment() {
     try {
-      if (checkPaymentMethod(configuration.currency)) {
+      if (checkPaymentMethod(currencyCode)) {
         const items = transformOrder(cart)
         const orderVariables = {
           restaurant: cartRestaurant,
@@ -571,41 +611,33 @@ function Checkout(props) {
           couponCode: coupon ? coupon.title : null,
           tipping: +calculateTip(),
           taxationAmount: +taxCalculation(),
-          orderDate: orderDate,
+          orderDate,
           isPickedUp: isPickup,
           deliveryCharges: isPickup ? 0 : deliveryCharges,
           instructions
         }
 
         if (isPickup) {
-          // For pickup, use the location from context
+          const pickupLng = location?.longitude ?? (hasRestaurantCoordinates ? lonOrigin : '')
+          const pickupLat = location?.latitude ?? (hasRestaurantCoordinates ? latOrigin : '')
           orderVariables.address = {
             label: 'Current Location',
             deliveryAddress: 'Pickup',
             details: 'User will pick up the order',
-            longitude: '' + location.longitude,
-            latitude: '' + location.latitude
+            longitude: String(pickupLng),
+            latitude: String(pickupLat)
           }
         } else {
-          // For delivery, use the selected address.
-          // Re-derive the demo flag from `isDemoDeliveryLocation` (demo mode +
-          // valid coords) instead of reading it off the location object. The
-          // `isDemoDefaultLocation`/`demoZoneId` fields only exist on the
-          // location built by LocationProvider and are lost the moment the user
-          // re-selects an address from the header sheet — which made a second
-          // order fail with "can't deliver to your address" until the app was
-          // killed. Falling back to the configured demo zone keeps the bypass
-          // consistent in real time.
           orderVariables.address = {
-            label: location.label,
-            deliveryAddress: location.deliveryAddress,
-            details: location.details,
-            longitude: '' + location.longitude,
-            latitude: '' + location.latitude,
+            label: location?.label,
+            deliveryAddress: location?.deliveryAddress,
+            details: location?.details,
+            longitude: String(location?.longitude ?? ''),
+            latitude: String(location?.latitude ?? ''),
             isDemoDefaultLocation:
-              isDemoDeliveryLocation || !!location.isDemoDefaultLocation,
+              isDemoDeliveryLocation || Boolean(location?.isDemoDefaultLocation),
             demoZoneId:
-              location.demoZoneId || configuration?.customerDemoZoneId || null
+              location?.demoZoneId || configuration?.customerDemoZoneId || null
           }
         }
 
@@ -619,21 +651,23 @@ function Checkout(props) {
         setLoadingOrder(false)
       }
     } catch (error) {
-      console.error('Error placing order:', error)
+      if (__DEV__) console.warn('Error placing order:', error)
+      setLoadingOrder(false)
     }
   }
 
   async function didFocus() {
-    const { restaurant } = data
-    setMinimumOrder(restaurant.minimumOrder)
-    if (props?.navigation.isFocused()) {
+    const restaurantData = data?.restaurant
+    if (!restaurantData) return
+    setMinimumOrder(Number(restaurantData.minimumOrder) || 0)
+    if (props?.navigation?.isFocused()) {
       setLoadingData(false)
     }
     try {
-      if (cartCount && cart) {
-        const transformCart = populateCart(restaurant, cart)
+      if (cartCount && cart?.length) {
+        const transformCart = populateCart(restaurantData, cart)
 
-        if (props?.navigation.isFocused()) {
+        if (props?.navigation?.isFocused()) {
           const updatedItems = transformCart.map((item) => item.cartItem)
           if (updatedItems.length === 0) await clearCart()
           await updateCart(updatedItems)
@@ -643,12 +677,10 @@ function Checkout(props) {
             })
           }
         }
-      } else {
-        return
       }
     } catch (e) {
       FlashMessage({
-        message: e.message
+        message: e?.message || t('somethingWentWrong')
       })
     }
   }
@@ -683,15 +715,16 @@ function Checkout(props) {
       </View>
     )
   }
+
   let deliveryTime = Math.floor((orderDate - Date.now()) / 1000 / 60)
-  if (deliveryTime < 1) deliveryTime += restaurant?.deliveryTime
+  if (deliveryTime < 1) deliveryTime += Number(restaurant?.deliveryTime) || 0
   const shouldShowInitialLoader = !restaurant && (loading || loadingData)
   if (shouldShowInitialLoader) return loadginScreen()
 
   return (
     <>
       <View style={styles(currentTheme).mainContainer}>
-        {!!cart.length && (
+        {Boolean(cart?.length) && (
           <>
             <ScrollView
               showsVerticalScrollIndicator={false}
@@ -700,7 +733,8 @@ function Checkout(props) {
             >
               <View>
                 <View style={styles(currentTheme).mapCard}>
-                  {initialRegion ? (
+                  {initialRegion
+                    ? (
                     <View style={styles(currentTheme).mapView}>
                       <MapView
                         ref={checkoutMapRef}
@@ -735,7 +769,7 @@ function Checkout(props) {
                           </Marker>
                         )}
                       </MapView>
-                      {!!restaurant?.name && (
+                      {Boolean(restaurant?.name) && (
                         <View style={styles(currentTheme).mapLabel}>
                           <MaterialCommunityIcons
                             name='storefront-outline'
@@ -753,20 +787,21 @@ function Checkout(props) {
                         </View>
                       )}
                     </View>
-                  ) : (
+                      )
+                    : (
                     <View style={[styles(currentTheme).mapView, styles(currentTheme).mapUnavailable]}>
                       <MaterialCommunityIcons name='map-marker-off-outline' size={scale(28)} color={currentTheme.secondaryText} />
                       <TextDefault H5 bold center textColor={currentTheme.secondaryText}>
                         {t('mapPreviewUnavailable')}
                       </TextDefault>
                     </View>
-                  )}
+                      )}
                 </View>
                 <FulfillmentMode theme={currentTheme} setIsPickup={setIsPickup} isPickup={isPickup} t={t} />
                 <View style={styles(currentTheme).detailsSection}>
                   {!isPickup && (
                     <View style={styles(currentTheme).addressRow}>
-                      <Location locationIcon={currentTheme.newIconColor} locationLabel={currentTheme.newFontcolor} location={currentTheme.newFontcolor} navigation={props?.navigation} addresses={profile?.addresses} forwardIcon={true} screenName={'checkout'} />
+                      <Location locationIcon={currentTheme.newIconColor} locationLabel={currentTheme.newFontcolor} location={currentTheme.newFontcolor} navigation={props?.navigation} addresses={profile?.addresses} forwardIcon screenName='checkout' />
                     </View>
                   )}
 
@@ -784,14 +819,8 @@ function Checkout(props) {
                     </View>
                     <View style={styles(currentTheme).labelContainer}>
                       <View style={{ marginHorizontal: scale(5) }}>
-                        {/* <TextDefault textColor={currentTheme.newFontcolor} numberOfLines={1} H5 bolder isRTL>                         
-                          {t(isPickup ? 'pickUp' : 'delivery')} ({deliveryTime} {t('mins')})
-                        </TextDefault> */}
-                        {/* <TextDefault textColor={currentTheme.newFontcolor} numberOfLines={1} H5 bolder isRTL>
-                          {orderConfirmedTime ? `${t(isPickup ? 'pickUp' : 'delivery')} (${deliveryTime} ${t('mins')})` : `${t(isPickup ? 'pickUp' : 'delivery')} (${restaurant?.deliveryTime} ${t('mins')})`}
-                        </TextDefault> */}
                         <TextDefault textColor={currentTheme.newFontcolor} numberOfLines={1} H5 bolder isRTL>
-                          {t(isPickup ? 'pickUp' : 'delivery')} {deliveryTime} {''}
+                          {t(isPickup ? 'pickUp' : 'delivery')} {deliveryTime}{' '}
                           {t('mins')}
                         </TextDefault>
                       </View>
@@ -804,62 +833,58 @@ function Checkout(props) {
                   </TouchableOpacity>
                 </View>
                 <View style={styles(currentTheme).sectionInset}>
-                  <Instructions theme={currentTheme} title={'Instruction for the restaurant'} message={instructions} />
+                  <Instructions
+                    theme={currentTheme}
+                    title={t('orderInstructionsTitle', { defaultValue: 'Instruction for the restaurant' })}
+                    message={instructions}
+                  />
                 </View>
 
                 {isLoggedIn && profile && (
-                  <>
-                    <View style={styles(currentTheme).paymentSec}>
-                      <TextDefault numberOfLines={1} H5 bolder textColor={currentTheme.colors.textPrimary} isRTL>
-                        {t('titlePayment')}
-                      </TextDefault>
-                      <View>
+                  <View style={styles(currentTheme).paymentSec}>
+                    <TextDefault numberOfLines={1} H5 bolder textColor={currentTheme.colors.textPrimary} isRTL>
+                      {t('titlePayment')}
+                    </TextDefault>
+                    <View>
+                      <PaymentModeOption
+                        title={t('cod')}
+                        icon='cash'
+                        iconFamily='material-community'
+                        selected={paymentMode === 'COD'}
+                        theme={currentTheme}
+                        onSelect={() => {
+                          setPaymentMode('COD')
+                        }}
+                      />
+                      {restaurant?.stripeDetailsSubmitted && (
                         <PaymentModeOption
-                          title={t('cod')}
-                          icon={'cash'}
-                          iconFamily='material-community'
-                          selected={paymentMode === 'COD'}
+                          title={t('Stripe')}
+                          icon='credit-card'
+                          selected={paymentMode === 'STRIPE'}
                           theme={currentTheme}
                           onSelect={() => {
-                            setPaymentMode('COD')
+                            setPaymentMode('STRIPE')
                           }}
                         />
-                        {/* <PaymentModeOption
-                          title={t('paypal')}
-                          icon={'credit-card'}
-                          selected={paymentMode === 'PAYPAL'}
-                          theme={currentTheme}
-                          onSelect={() => {
-                            setPaymentMode('PAYPAL')
-                          }}
-                        /> */}
-                        {restaurant?.stripeDetailsSubmitted && (
-                          <PaymentModeOption
-                            title={t('Stripe')}
-                            icon={'credit-card'}
-                            selected={paymentMode === 'STRIPE'}
-                            theme={currentTheme}
-                            onSelect={() => {
-                              setPaymentMode('STRIPE')
-                            }}
-                          />
-                        )}
-                      </View>
+                      )}
                     </View>
-                  </>
+                  </View>
                 )}
+
                 <View style={styles(currentTheme).voucherSec}>
-                  {!coupon ? (
+                  {!coupon
+                    ? (
                     <TouchableOpacity activeOpacity={0.7} style={styles(currentTheme).voucherSecInner} onPress={() => onModalOpen(voucherModalRef)}>
                       <MaterialCommunityIcons name='ticket-confirmation-outline' size={24} color={currentTheme.colors.accent} />
                       <TextDefault H4 bolder textColor={currentTheme.colors.accent} center>
                         {t('applyVoucher')}
                       </TextDefault>
                     </TouchableOpacity>
-                  ) : (
+                      )
+                    : (
                     <>
                       <TextDefault numberOfLines={1} H5 bolder textColor={currentTheme.fontNewColor}>
-                        Voucher
+                        {t('voucher', { defaultValue: 'Voucher' })}
                       </TextDefault>
                       <View
                         style={{
@@ -880,10 +905,10 @@ function Checkout(props) {
                           <AntDesign name='tags' size={24} color={currentTheme.main} />
                           <View>
                             <TextDefault numberOfLines={1} tnormal bold textColor={currentTheme.fontFourthColor}>
-                              {coupon ? coupon.title : null} applied
+                              {coupon.title} {t('applied', { defaultValue: 'applied' })}
                             </TextDefault>
                             <TextDefault small bold textColor={currentTheme.fontFourthColor}>
-                              -{configuration.currencySymbol}
+                              -{currencySymbol}
                               {parseFloat(calculatePrice(0, false) - calculatePrice(0, true)).toFixed(2)}
                             </TextDefault>
                           </View>
@@ -891,14 +916,15 @@ function Checkout(props) {
                         <View style={styles(currentTheme).changeBtn}>
                           <TouchableOpacity activeOpacity={0.7} onPress={() => setCoupon(null)}>
                             <TextDefault small bold textColor={currentTheme.darkBgFont} center>
-                              {coupon ? t('remove') : null}
+                              {t('remove')}
                             </TextDefault>
                           </TouchableOpacity>
                         </View>
                       </View>
                     </>
-                  )}
+                      )}
                 </View>
+
                 {!isPickup && (
                   <View style={styles(currentTheme).tipSec}>
                     <View style={[styles(currentTheme).tipRow]}>
@@ -909,7 +935,7 @@ function Checkout(props) {
                         {t('optional')}
                       </TextDefault>
                     </View>
-                    {dataTip && (
+                    {Array.isArray(dataTip?.tips?.tipVariations) && dataTip.tips.tipVariations.length > 0 && (
                       <View style={styles(currentTheme).buttonInline}>
                         {dataTip.tips.tipVariations.map((label, index) => (
                           <TouchableOpacity
@@ -917,13 +943,13 @@ function Checkout(props) {
                             key={index}
                             style={[selectedTip === label ? styles(currentTheme).activeLabel : styles(currentTheme).labelButton]}
                             onPress={() => {
-                              props?.navigation.setParams({ tipAmount: null })
+                              props?.navigation?.setParams({ tipAmount: null })
                               setTip(null)
                               setSelectedTip((prevState) => (prevState === label ? null : label))
                             }}
                           >
                             <TextDefault textColor={selectedTip === label ? currentTheme.colors.accent : currentTheme.colors.textPrimary} normal bolder center>
-                              {configuration.currencySymbol} {label}
+                              {currencySymbol} {label}
                             </TextDefault>
                           </TouchableOpacity>
                         ))}
@@ -946,22 +972,20 @@ function Checkout(props) {
                       {t('subTotal')}
                     </TextDefault>
                     <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
-                      {configuration.currencySymbol}
+                      {currencySymbol}
                       {calculatePrice(0, false)}
                     </TextDefault>
                   </View>
                   {!isPickup && (
-                    <>
-                      <View style={styles(currentTheme).billsec}>
-                        <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
-                          {t('deliveryFee')}
-                        </TextDefault>
-                        <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
-                          {configuration.currencySymbol}
-                          {deliveryCharges.toFixed(2)}
-                        </TextDefault>
-                      </View>
-                    </>
+                    <View style={styles(currentTheme).billsec}>
+                      <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
+                        {t('deliveryFee')}
+                      </TextDefault>
+                      <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
+                        {currencySymbol}
+                        {deliveryCharges.toFixed(2)}
+                      </TextDefault>
+                    </View>
                   )}
 
                   <View style={styles(currentTheme).billsec}>
@@ -969,23 +993,21 @@ function Checkout(props) {
                       {t('taxFee')}
                     </TextDefault>
                     <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
-                      {configuration.currencySymbol}
+                      {currencySymbol}
                       {taxCalculation()}
                     </TextDefault>
                   </View>
 
                   {!isPickup && (
-                    <>
-                      <View style={styles(currentTheme).billsec}>
-                        <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
-                          {t('tip')}
-                        </TextDefault>
-                        <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
-                          {configuration.currencySymbol}
-                          {parseFloat(calculateTip()).toFixed(2)}
-                        </TextDefault>
-                      </View>
-                    </>
+                    <View style={styles(currentTheme).billsec}>
+                      <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
+                        {t('tip')}
+                      </TextDefault>
+                      <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
+                        {currencySymbol}
+                        {parseFloat(calculateTip()).toFixed(2)}
+                      </TextDefault>
+                    </View>
                   )}
 
                   {coupon && (
@@ -995,7 +1017,7 @@ function Checkout(props) {
                           {t('voucherDiscount')}
                         </TextDefault>
                         <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
-                          -{configuration.currencySymbol}
+                          -{currencySymbol}
                           {parseFloat(calculatePrice(0, false) - calculatePrice(0, true)).toFixed(2)}
                         </TextDefault>
                       </View>
@@ -1007,7 +1029,7 @@ function Checkout(props) {
                       {t('total')}
                     </TextDefault>
                     <TextDefault numberOfLines={1} textColor={currentTheme.fontFourthColor} normal bold>
-                      {configuration.currencySymbol}
+                      {currencySymbol}
                       {calculateTotal()}
                     </TextDefault>
                   </View>
@@ -1023,36 +1045,37 @@ function Checkout(props) {
                 </View>
               </View>
             </ScrollView>
-            {!isModalOpen && (
-              <View
-                style={[
-                  styles(currentTheme).buttonContainer,
-                  {
-                    marginBottom: -inset.bottom,
-                    paddingBottom: inset.bottom + scale(8)
+            <View
+              style={[
+                styles(currentTheme).buttonContainer,
+                {
+                  marginBottom: -inset.bottom,
+                  paddingBottom: inset.bottom + scale(8)
+                }
+              ]}
+            >
+              <TouchableOpacity
+                disabled={loadingOrder}
+                activeOpacity={0.7}
+                onPress={() => {
+                  if (validateOrder()) {
+                    setLoadingOrder(true)
+                    onPayment()
                   }
-                ]}
+                }}
+                style={[styles(currentTheme).button, { opacity: loadingOrder ? 0.5 : 1 }]}
               >
-                <TouchableOpacity
-                  disabled={loadingOrder}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    if (validateOrder()) {
-                      setLoadingOrder(true)
-                      onPayment()
-                    }
-                  }}
-                  style={[styles(currentTheme).button, { opacity: loadingOrder ? 0.5 : 1 }]}
-                >
-                  {!loadingOrder && (
-                    <TextDefault textColor={currentTheme.colors.textOnAccent} style={styles().checkoutBtn} bold H4>
-                      {t('placeOrder')}
-                    </TextDefault>
-                  )}
-                  {loadingOrder && <Spinner backColor={'transparent'} />}
-                </TouchableOpacity>
-              </View>
-            )}
+                {!loadingOrder
+                  ? (
+                  <TextDefault textColor={currentTheme.colors.textOnAccent} style={styles().checkoutBtn} bold H4>
+                    {t('placeOrder')}
+                  </TextDefault>
+                    )
+                  : (
+                  <Spinner backColor='transparent' />
+                    )}
+              </TouchableOpacity>
+            </View>
           </>
         )}
 
@@ -1091,15 +1114,28 @@ function Checkout(props) {
               <TextDefault uppercase bold textColor={currentTheme.gray500} isRTL>
                 {t('enterAmount')}
               </TextDefault>
-              <TextInput keyboardType='numeric' placeholder={'e.g. 25'} placeholderTextColor={currentTheme.inputPlaceHolder} value={tipAmount} onChangeText={(text) => setTipAmount(text)} style={styles(currentTheme).modalInput} />
+              <TextInput
+                keyboardType='numeric'
+                placeholder='e.g. 25'
+                placeholderTextColor={currentTheme.inputPlaceHolder}
+                value={tipAmount}
+                onChangeText={(text) => setTipAmount(text)}
+                style={styles(currentTheme).modalInput}
+              />
             </View>
-            <TouchableOpacity disabled={!tipAmount} activeOpacity={0.7} onPress={onTipping} style={[styles(currentTheme).button, { height: scale(40) }]}>
+            <TouchableOpacity
+              disabled={!String(tipAmount || '').trim()}
+              activeOpacity={0.7}
+              onPress={onTipping}
+              style={[styles(currentTheme).button, { height: scale(40) }]}
+            >
               <TextDefault textColor={currentTheme.black} style={styles().checkoutBtn} bold H4>
                 {t('apply')}
               </TextDefault>
             </TouchableOpacity>
           </View>
         </Modalize>
+
         {/* Voucher Modal */}
         <Modalize
           ref={voucherModalRef}
@@ -1131,22 +1167,38 @@ function Checkout(props) {
               <TextDefault uppercase bold textColor={currentTheme.gray500} isRTL>
                 {t('enterCode')}
               </TextDefault>
-              <TextInput label={t('inputCode')} placeholder={t('inputCode')} placeholderTextColor={currentTheme.inputPlaceHolder} value={voucherCode} onChangeText={(text) => setVoucherCode(text)} style={styles(currentTheme).modalInput} />
+              <TextInput
+                label={t('inputCode')}
+                placeholder={t('inputCode')}
+                placeholderTextColor={currentTheme.inputPlaceHolder}
+                value={voucherCode}
+                onChangeText={(text) => setVoucherCode(text)}
+                style={styles(currentTheme).modalInput}
+              />
             </View>
             <TouchableOpacity
-              disabled={!voucherCode || couponLoading}
+              disabled={!voucherCode.trim() || couponLoading}
               activeOpacity={0.7}
               onPress={() => {
-                mutateCoupon({ variables: { coupon: voucherCode, restaurantId: data?.restaurant?._id } })
+                mutateCoupon({
+                  variables: { coupon: voucherCode.trim(), restaurantId: data?.restaurant?._id }
+                })
               }}
-              style={[styles(currentTheme).button, !voucherCode && styles(currentTheme).buttonDisabled, { height: scale(40) }, { opacity: couponLoading ? 0.5 : 1 }]}
+              style={[
+                styles(currentTheme).button,
+                !voucherCode.trim() && styles(currentTheme).buttonDisabled,
+                { height: scale(40), opacity: couponLoading ? 0.5 : 1 }
+              ]}
             >
-              {!couponLoading && (
+              {!couponLoading
+                ? (
                 <TextDefault textColor={currentTheme.black} style={styles().checkoutBtn} bold H4>
                   {t('apply')}
                 </TextDefault>
-              )}
-              {couponLoading && <Spinner backColor={'transparent'} />}
+                  )
+                : (
+                <Spinner backColor='transparent' />
+                  )}
             </TouchableOpacity>
           </View>
         </Modalize>
@@ -1173,10 +1225,17 @@ function Checkout(props) {
           spring: { speed: 20, bounciness: 10 }
         }}
       >
-        <PickUp minimumTime={restaurant?.deliveryTime} setOrderDate={setOrderDate} isPickedUp={isPickup} setIsPickedUp={setIsPickup} orderDate={orderDate} pickupTextColor={currentTheme.newFontcolor} />
+        <PickUp
+          minimumTime={restaurant?.deliveryTime}
+          setOrderDate={setOrderDate}
+          isPickedUp={isPickup}
+          setIsPickedUp={setIsPickup}
+          orderDate={orderDate}
+          pickupTextColor={currentTheme.newFontcolor}
+        />
         <TouchableOpacity
           onPress={() => {
-            calenderModalRef.current.close()
+            calenderModalRef.current?.close()
           }}
           style={styles(currentTheme).pickupButton}
         >
@@ -1185,7 +1244,12 @@ function Checkout(props) {
           </TextDefault>
         </TouchableOpacity>
       </Modalize>
-      <WrongAddressModal theme={currentTheme} modalVisible={isModalVisible} setModalVisible={() => setisModalVisible(!isModalVisible)} handleNavigation={handleCartNavigation} />
+      <WrongAddressModal
+        theme={currentTheme}
+        modalVisible={isModalVisible}
+        setModalVisible={() => setisModalVisible(!isModalVisible)}
+        handleNavigation={handleCartNavigation}
+      />
     </>
   )
 }

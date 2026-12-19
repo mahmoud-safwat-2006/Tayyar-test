@@ -1,18 +1,18 @@
-import { useState, useContext, useEffect, useRef } from 'react'
-import { sendOtpToEmail, createUser, VERIFY_OTP } from '../../../apollo/mutations'
+import { useState, useContext, useEffect, useRef, useCallback } from 'react'
+import { useMutation } from '@apollo/client'
 import gql from 'graphql-tag'
 import Constants from 'expo-constants'
-import { useMutation } from '@apollo/client'
+import { useNavigation, useRoute } from '@react-navigation/native'
+import * as Device from 'expo-device'
+import * as Notifications from 'expo-notifications'
+import { useTranslation } from 'react-i18next'
+import { sendOtpToEmail, createUser, VERIFY_OTP } from '../../../apollo/mutations'
 import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../../utils/themeColors'
 import { FlashMessage } from '../../../ui/FlashMessage/FlashMessage'
 import UserContext from '../../../context/User'
-import { useNavigation, useRoute } from '@react-navigation/native'
 import AuthContext from '../../../context/Auth'
-import * as Device from 'expo-device'
-import * as Notifications from 'expo-notifications'
 import analytics from '../../../utils/analytics'
-import { useTranslation } from 'react-i18next'
 import ConfigurationContext from '../../../context/Configuration'
 import useEnvVars from '../../../../environment'
 
@@ -22,6 +22,7 @@ const SEND_OTP_TO_EMAIL = gql`
 const CREATEUSER = gql`
   ${createUser}
 `
+
 const useEmailOtp = (isPhoneExists) => {
   const { TEST_OTP } = useEnvVars()
   const Analytics = analytics()
@@ -31,76 +32,80 @@ const useEmailOtp = (isPhoneExists) => {
   const { t } = useTranslation()
   const navigation = useNavigation()
   const configuration = useContext(ConfigurationContext)
-  const isEmailVerificationSkipped =
-    !!configuration?.skipEmailVerification
-  const isMobileVerificationSkipped =
-    !!configuration?.skipMobileVerification
+  const isEmailVerificationSkipped = Boolean(
+    configuration?.skipEmailVerification
+  )
+  const isMobileVerificationSkipped = Boolean(
+    configuration?.skipMobileVerification
+  )
   const { setTokenAsync } = useContext(AuthContext)
   const route = useRoute()
   const [otp, setOtp] = useState('')
   const [otpError, setOtpError] = useState(false)
   const [seconds, setSeconds] = useState(5)
-  const [user] = useState(route.params?.user)
+  const [user] = useState(route?.params?.user)
   const { profile } = useContext(UserContext)
   const themeContext = useContext(ThemeContext)
-  const currentTheme = theme[themeContext.ThemeValue]
+  const currentTheme = theme[themeContext?.ThemeValue]
 
-  function onError(error) {
-    if (error.networkError) {
-      // networkError.result is null on raw connectivity failures — guard the
-      // chain and fall back to a friendly message instead of crashing (QUAL-004).
-      FlashMessage({
-        message:
-          error.networkError?.result?.errors?.[0]?.message ?? t('networkError')
-      })
-    } else if (error.graphQLErrors) {
-      FlashMessage({
-        message: error.graphQLErrors[0].message
-      })
-    }
+  function extractErrorMessage(error) {
+    return (
+      error?.graphQLErrors?.[0]?.message ||
+      error?.networkError?.result?.errors?.[0]?.message ||
+      error?.message ||
+      t('networkError')
+    )
   }
 
-  function onCompleted(data) {
+  function onError(error) {
+    FlashMessage({
+      message: extractErrorMessage(error)
+    })
+  }
+
+  function onCompleted() {
     FlashMessage({
       message: t('otpSentToEmail')
     })
   }
 
   function onCreateUserError(error) {
-    if (error.networkError) {
-      FlashMessage({
-        message:
-          error.networkError?.result?.errors?.[0]?.message ?? t('networkError')
-      })
-    } else if (error.graphQLErrors) {
-      FlashMessage({
-        message: error.graphQLErrors[0].message
-      })
-    }
+    FlashMessage({
+      message: extractErrorMessage(error)
+    })
   }
 
   async function onCreateUserCompleted(data) {
     try {
+      const createdUser = data?.createUser
       FlashMessage({
         message: t('accountCreated')
       })
-      await Analytics.identify(
-        {
-          userId: data.createUser.userId
-        },
-        data.createUser.userId
-      )
-      await Analytics.track(Analytics.events.USER_CREATED_ACCOUNT, {
-        userId: data.createUser.userId,
-        name: data.createUser.name,
-        email: data.createUser.email,
-        type: 'email'
-      })
-      if (__DEV__) {
-        console.log('onCreateUserCompleted data:', data, configuration?.skipMobileVerification, data?.createUser?.token)
+
+      if (isMobileVerificationSkipped && createdUser?.token) {
+        await setTokenAsync(createdUser.token)
       }
-      if (isMobileVerificationSkipped && data?.createUser?.token) {
-        await setTokenAsync(data.createUser.token)
+
+      try {
+        await Analytics.identify(
+          {
+            userId: createdUser?.userId
+          },
+          createdUser?.userId
+        )
+        await Analytics.track(Analytics.events.USER_CREATED_ACCOUNT, {
+          userId: createdUser?.userId,
+          name: createdUser?.name,
+          email: createdUser?.email,
+          type: 'email'
+        })
+      } catch (analyticsError) {
+        if (__DEV__) {
+          console.warn('Analytics failed after user creation:', analyticsError)
+        }
+      }
+
+      if (isMobileVerificationSkipped && createdUser?.token) {
         navigation.reset({
           index: 0,
           routes: [
@@ -114,13 +119,16 @@ const useEmailOtp = (isPhoneExists) => {
         })
         return
       }
+
       navigation.navigate('PhoneOtp', {
-        name: data?.createUser?.name,
-        phone: data?.createUser?.phone,
-        token: data?.createUser?.token
+        name: createdUser?.name,
+        phone: createdUser?.phone,
+        token: createdUser?.token
       })
     } catch (e) {
-      console.log(e)
+      if (__DEV__) {
+        console.warn('onCreateUserCompleted error:', e)
+      }
     }
   }
 
@@ -137,20 +145,30 @@ const useEmailOtp = (isPhoneExists) => {
     onError: onCreateUserError
   })
 
-  async function mutateRegister() {
+  const mutateRegister = useCallback(async() => {
     try {
+      if (!user?.email) {
+        FlashMessage({ message: t('somethingWentWrong') })
+        return
+      }
+
       let notificationToken = null
       if (Device.isDevice) {
         try {
           const { status } = await Notifications.requestPermissionsAsync()
-        if (status === 'granted') {
-          notificationToken = (await Notifications.getExpoPushTokenAsync({ projectId: Constants.expoConfig.extra.eas.projectId })).data
-        }
+          const projectId = Constants.expoConfig?.extra?.eas?.projectId
+          if (status === 'granted' && projectId) {
+            notificationToken = (
+              await Notifications.getExpoPushTokenAsync({ projectId })
+            ).data
+          }
         } catch (error) {
-          console.log('Error catched in notificationToken:', error)
+          if (__DEV__) {
+            console.log('Error catched in notificationToken:', error)
+          }
         }
       }
-      if (__DEV__) console.log('mutation variables: create user', isPhoneExists)
+
       await mutateUser({
         variables: {
           phone: user?.phone ?? '',
@@ -158,35 +176,51 @@ const useEmailOtp = (isPhoneExists) => {
           password: user.password,
           name: user.name,
           picture: '',
-          notificationToken: notificationToken,
+          notificationToken,
           emailIsVerified: true,
           isPhoneExists: isPhoneExists || false
         }
       })
     } catch (error) {
-      console.log('Error catched in mutateRegister:', error)
+      if (__DEV__) {
+        console.log('Error catched in mutateRegister:', error)
+      }
       FlashMessage({ message: t('somethingWentWrong') })
     }
-  }
+  }, [isPhoneExists, mutateUser, t, user])
 
-  const onCodeFilled = async (otp_code) => {
-    if (isEmailVerificationSkipped) {
-      await mutateRegister()
-      return
-    }
+  const onCodeFilled = useCallback(
+    async(otpCode) => {
+      try {
+        setOtpError(false)
+        if (isEmailVerificationSkipped) {
+          await mutateRegister()
+          return
+        }
 
-    const { data } = await verifyOTP({
-      variables: { otp: otp_code, email: user.email }
-    })
+        if (!user?.email) {
+          setOtpError(true)
+          return
+        }
 
-    if (data?.verifyOtp) {
-      await mutateRegister()
-    } else {
-      setOtpError(true)
-    }
-  }
+        const { data } = await verifyOTP({
+          variables: { otp: otpCode, email: user.email }
+        })
+
+        if (data?.verifyOtp) {
+          await mutateRegister()
+        } else {
+          setOtpError(true)
+        }
+      } catch (err) {
+        setOtpError(true)
+      }
+    },
+    [isEmailVerificationSkipped, mutateRegister, user?.email, verifyOTP]
+  )
 
   const resendOtp = () => {
+    if (!user?.email) return
     sendOTPToEmail({
       variables: { email: user.email }
     })
@@ -194,9 +228,6 @@ const useEmailOtp = (isPhoneExists) => {
   }
 
   useEffect(() => {
-    // Depend on [seconds] so the interval is recreated per tick instead of on
-    // every render — otherwise the countdown resets continuously and the resend
-    // button never re-enables (PERF-003 / QUAL-005).
     const myInterval = setInterval(() => {
       if (seconds > 0) {
         setSeconds(seconds - 1)
@@ -211,23 +242,23 @@ const useEmailOtp = (isPhoneExists) => {
   }, [seconds])
 
   useEffect(() => {
-    if (!configuration) return
+    if (!configuration || !user?.email) return
     if (!isEmailVerificationSkipped) {
       sendOTPToEmail({ variables: { email: user.email } })
     }
-  }, [configuration])
+  }, [configuration, isEmailVerificationSkipped, sendOTPToEmail, user?.email])
 
   useEffect(() => {
     let timer = null
-    if (!configuration) return
+    if (!configuration) return undefined
     if (isEmailVerificationSkipped && !autoSubmittedRef.current) {
       autoSubmittedRef.current = true
-      timer = setTimeout(async () => {
+      timer = setTimeout(async() => {
         await onCodeFilled(demoOtp)
       }, 300)
     }
     return () => {
-      timer && clearTimeout(timer)
+      if (timer) clearTimeout(timer)
     }
   }, [configuration, demoOtp, onCodeFilled, isEmailVerificationSkipped])
 

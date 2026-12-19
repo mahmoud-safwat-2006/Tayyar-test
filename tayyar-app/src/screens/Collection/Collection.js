@@ -1,5 +1,5 @@
 import React, { useContext, useLayoutEffect } from 'react'
-import { View, FlatList, Animated, TouchableOpacity } from 'react-native'
+import { View, FlatList, Animated } from 'react-native'
 import TextDefault from '../../components/Text/TextDefault/TextDefault'
 import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../utils/themeColors'
@@ -57,7 +57,7 @@ const Collection = ({ navigation, route }) => {
     )
   }, [navigation, currentTheme])
 
-  const { isConnected: connect, setIsConnected: setConnect } =
+  const { isConnected: connect } =
     useNetworkStatus()
   if (!connect) return <ErrorView refetchFunctions={[]} />
 
@@ -76,13 +76,15 @@ const Collection = ({ navigation, route }) => {
 
   return (
     <View style={styles(currentTheme).container}>
-      {showHeader ? (
+      {showHeader
+        ? (
         <View style={styles(currentTheme).headingContainer}>
           <TextDefault bolder H2 isRTL style={styles(currentTheme).headingTitle}>
             {t(pageTitle)}
           </TextDefault>
         </View>
-      ) : null}
+          )
+        : null}
       <FlatList
         numColumns={2}
         data={data ?? []}
@@ -94,9 +96,9 @@ const Collection = ({ navigation, route }) => {
               onPress={() => {
                 const selectedType = collectionType === 'Store' ? 'grocery' : 'restaurant'
                 navigation.navigate('Menu', {
-                  collectionType: collectionType,
+                  collectionType,
                   collection: item?.name,
-                  selectedType: selectedType,
+                  selectedType,
                   queryType: selectedType
                 })
               }}

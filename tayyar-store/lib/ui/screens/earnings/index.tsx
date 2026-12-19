@@ -1,5 +1,5 @@
 // Core
-import { SafeAreaView } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 // Components
 import { useApptheme } from "@/lib/context/theme.context";
@@ -10,6 +10,7 @@ export default function EarningsScreen() {
   const { appTheme } = useApptheme();
   return (
     <SafeAreaView
+      edges={["left", "right"]}
       style={{ backgroundColor: appTheme.themeBackground }}
       className="h-full w-full"
     >

@@ -1,11 +1,11 @@
-import React, { useContext, useEffect } from 'react'
+import React, { useCallback, useContext, useEffect } from 'react'
 import { View, StatusBar, Platform, FlatList } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import styles from './styles'
 import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../utils/themeColors'
 import TextDefault from '../../components/Text/TextDefault/TextDefault'
-import Analytics from '../../utils/analytics'
+import analytics from '../../utils/analytics'
 import { useFocusEffect } from '@react-navigation/native'
 import { HeaderBackButton } from '@react-navigation/elements'
 import { MaterialIcons } from '@expo/vector-icons'
@@ -26,31 +26,40 @@ const FAQs = [
   { id: 7, heading: 'faq7', description: 'faq7Description' }
 ]
 
+const FaqSeparator = () => <View style={{ height: 10 }} />
+
 const Help = (props) => {
+  const Analytics = analytics()
   const { t, i18n } = useTranslation()
   const themeContext = useContext(ThemeContext)
-  const currentTheme = { isRTL: i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue] }
+  const isDarkTheme = themeContext?.ThemeValue === 'Dark'
+  const currentTheme = {
+    isRTL: i18n.dir() === 'rtl',
+    ...(theme[themeContext?.ThemeValue] || theme.Pink)
+  }
 
-  useFocusEffect(() => {
-    if (Platform.OS === 'android') {
-      StatusBar.setBackgroundColor(currentTheme.menuBar)
-    }
-    StatusBar.setBarStyle(themeContext.ThemeValue === 'Dark' ? 'light-content' : 'dark-content')
-  })
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'android') {
+        StatusBar.setBackgroundColor(currentTheme.menuBar)
+      }
+      StatusBar.setBarStyle(isDarkTheme ? 'light-content' : 'dark-content')
+    }, [currentTheme.menuBar, isDarkTheme])
+  )
 
   useEffect(() => {
     async function Track() {
       try {
-        await Analytics.track('NAVIGATE_TO_FAQS')
-      } catch (err) {
+        await Analytics.track(Analytics.events?.NAVIGATE_TO_FAQS || 'NAVIGATE_TO_FAQS')
+      } catch (_err) {
         // ignore analytics failure
       }
     }
     Track()
-  }, [])
+  }, [Analytics])
 
   useEffect(() => {
-    props?.navigation.setOptions({
+    props?.navigation?.setOptions({
       headerTitle: t('titleFAQ'),
       headerTitleAlign: 'center',
       headerRight: null,
@@ -83,19 +92,28 @@ const Help = (props) => {
         />
       )
     })
-  }, [props?.navigation, currentTheme, t])
+  }, [
+    props?.navigation,
+    currentTheme.newFontcolor,
+    currentTheme.newheaderBG,
+    currentTheme.newIconColor,
+    t
+  ])
 
   const { isConnected: connect } = useNetworkStatus()
-  if (!connect) return <ErrorView refetchFunctions={[]} />
+  if (connect === false) return <ErrorView refetchFunctions={[]} />
 
   return (
     <SafeAreaView edges={['bottom', 'right', 'left']} style={styles(currentTheme).flex}>
-      <StatusBar barStyle='light-content' backgroundColor={currentTheme.themeBackground} />
+      <StatusBar
+        barStyle={isDarkTheme ? 'light-content' : 'dark-content'}
+        backgroundColor={currentTheme.themeBackground}
+      />
       <View style={[styles(currentTheme).flex, styles(currentTheme).mainContainer]}>
         <FlatList
           data={FAQs}
           keyExtractor={(item) => `Faq-${item.id}`}
-          ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
+          ItemSeparatorComponent={FaqSeparator}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles(currentTheme).listContent}
           renderItem={({ item }) => (

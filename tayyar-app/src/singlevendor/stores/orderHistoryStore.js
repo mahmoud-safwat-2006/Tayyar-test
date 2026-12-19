@@ -54,7 +54,7 @@ const useOrderHistoryStore = create((set) => ({
   setPastOrdersCount: (count) => set({ pastOrdersCount: count }),
   setActiveOrders: (orders, options = {}) =>
     set((state) => {
-      console.log("Setting active orders with:", orders)
+      console.log('Setting active orders with:', orders)
       const safeOrders = Array.isArray(orders) ? orders : []
       const mergedOrders = mergeOrders(state.activeOrders, safeOrders, options)
       const isUnchanged = mergedOrders === state.activeOrders

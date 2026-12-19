@@ -1,18 +1,18 @@
-import React, { useContext } from 'react';
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
-import { useTranslation } from 'react-i18next';
-import ThemeContext from '../../../ui/ThemeContext/ThemeContext';
-import { theme } from '../../../utils/themeColors';
-import { scale } from '../../../utils/scaling';
-import TextDefault from '../../../components/Text/TextDefault/TextDefault';
+import React, { useContext } from 'react'
+import { View, TouchableOpacity, StyleSheet } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
+import { theme } from '../../../utils/themeColors'
+import { scale } from '../../../utils/scaling'
+import TextDefault from '../../../components/Text/TextDefault/TextDefault'
 
 const DateTabs = ({ dates, selectedDate, onSelectDate }) => {
-  const { i18n } = useTranslation();
-  const themeContext = useContext(ThemeContext);
+  const { i18n } = useTranslation()
+  const themeContext = useContext(ThemeContext)
   const currentTheme = {
     isRTL: i18n.dir() === 'rtl',
     ...theme[themeContext.ThemeValue]
-  };
+  }
 
   return (
     <View style={styles(currentTheme).container}>
@@ -39,8 +39,8 @@ const DateTabs = ({ dates, selectedDate, onSelectDate }) => {
         ))}
       </View>
     </View>
-  );
-};
+  )
+}
 
 const styles = (props = null) =>
   StyleSheet.create({
@@ -65,6 +65,6 @@ const styles = (props = null) =>
     tabSelected: {
       backgroundColor: props !== null ? props.themeBackground : '#fff'
     }
-  });
+  })
 
-export default DateTabs;
+export default DateTabs

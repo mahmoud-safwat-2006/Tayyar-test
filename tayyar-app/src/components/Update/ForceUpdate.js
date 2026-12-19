@@ -1,14 +1,13 @@
 import React, { useEffect, useState, useContext } from 'react'
 import {
   View,
-  Text,
   Modal,
   Button,
   Linking,
-  Platform,
-  StyleSheet
+  Platform
 } from 'react-native'
 import * as Application from 'expo-application'
+import Constants from 'expo-constants'
 import { gql, useQuery } from '@apollo/client'
 import { getVersions } from '../../apollo/queries'
 import { useTranslation } from 'react-i18next'
@@ -21,11 +20,27 @@ const VERSIONS = gql`
   ${getVersions}
 `
 
-const compareVersions = (version1, version2) => {
-  const v1Parts = version1.split('.').map(Number)
-  const v2Parts = version2.split('.').map(Number)
+const DEFAULT_ANDROID_PACKAGE = 'com.tayyar.eg.customer'
+const DEFAULT_IOS_STORE_URL = 'https://apps.apple.com/eg'
 
-  for (let i = 0; i < Math.max(v1Parts.length, v2Parts.length); i++) {
+const parseVersionParts = (version) => {
+  if (typeof version !== 'string' || !version.trim()) return null
+  return version
+    .trim()
+    .split('.')
+    .map((part) => {
+      const numeric = parseInt(part, 10)
+      return Number.isFinite(numeric) ? numeric : 0
+    })
+}
+
+const compareVersions = (version1, version2) => {
+  const v1Parts = parseVersionParts(version1)
+  const v2Parts = parseVersionParts(version2)
+  if (!v1Parts || !v2Parts) return 0
+
+  const length = Math.max(v1Parts.length, v2Parts.length)
+  for (let i = 0; i < length; i++) {
     const v1 = v1Parts[i] || 0
     const v2 = v2Parts[i] || 0
 
@@ -39,59 +54,58 @@ const compareVersions = (version1, version2) => {
 const ForceUpdate = () => {
   const [isUpdateModalVisible, setIsUpdateModalVisible] = useState(false)
   const [currentVersion, setCurrentVersion] = useState(null)
-  const { loading, error, data } = useQuery(VERSIONS)
+  const { data } = useQuery(VERSIONS)
   const { t } = useTranslation()
   const themeContext = useContext(ThemeContext)
-  const currentTheme = theme[themeContext.ThemeValue]
+  const currentTheme = theme[themeContext?.ThemeValue] || theme.Pink
 
   useEffect(() => {
-    const fetchCurrentVersion = async () => {
-      const appVersion = await Application.nativeApplicationVersion
-      setCurrentVersion(appVersion)
-    }
-
-    fetchCurrentVersion()
+    const appVersion =
+      Application.nativeApplicationVersion ||
+      Constants.expoConfig?.version ||
+      null
+    setCurrentVersion(appVersion)
   }, [])
 
   useEffect(() => {
-    const checkUpdate = () => {
-      if (data?.getVersions && currentVersion) {
-        const { customerAppVersion } = data.getVersions
+    const customerAppVersion = data?.getVersions?.customerAppVersion
+    if (!customerAppVersion || !currentVersion) return
 
-        // New Version
-        const new_version =
-          Platform.OS === 'ios'
-            ? customerAppVersion.ios
-            : customerAppVersion.android
+    const latestVersion =
+      Platform.OS === 'ios'
+        ? customerAppVersion.ios
+        : customerAppVersion.android
 
-        if (compareVersions(currentVersion, new_version) < 0) {
-          setIsUpdateModalVisible(true)
-        }
-      }
+    if (latestVersion && compareVersions(currentVersion, latestVersion) < 0) {
+      setIsUpdateModalVisible(true)
     }
-
-    checkUpdate()
   }, [data, currentVersion])
 
-  const handleUpdate = async () => {
+  const handleUpdate = async() => {
     try {
-      let storeUrl =
+      const androidPackage = Application.applicationId || DEFAULT_ANDROID_PACKAGE
+      const iosUrl =
+        process.env.EXPO_PUBLIC_IOS_APP_STORE_URL ||
+        Constants.expoConfig?.extra?.iosAppStoreUrl ||
+        DEFAULT_IOS_STORE_URL
+
+      const storeUrl =
         Platform.OS === 'ios'
-          ? 'https://apps.apple.com/pk/app/tayyar/id1526488093'
-          : 'https://play.google.com/store/apps/details?id=com.tayyar&pli=1'
+          ? iosUrl
+          : `https://play.google.com/store/apps/details?id=${encodeURIComponent(androidPackage)}`
 
       await Linking.openURL(storeUrl)
     } catch (err) {
-      console.error('Error opening store URL:', err)
+      if (__DEV__) console.warn('Error opening store URL:', err)
     }
   }
 
-  if (loading) return <Text>Loading...</Text>
+  if (!isUpdateModalVisible) return null
 
   return (
     <Modal
       visible={isUpdateModalVisible}
-      transparent={true}
+      transparent
       animationType='fade'
       onRequestClose={() => {}}
     >
@@ -104,7 +118,10 @@ const ForceUpdate = () => {
           >
             {t('UpdateAvailable')}
           </TextDefault>
-          <TextDefault style={styles(currentTheme).message}>
+          <TextDefault
+            textColor={currentTheme.fontSecondColor || currentTheme.fontMainColor}
+            style={styles(currentTheme).message}
+          >
             {t('UpdateAvailableText')}
           </TextDefault>
           <Button title={t('UpdateNow')} onPress={handleUpdate} />

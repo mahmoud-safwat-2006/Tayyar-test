@@ -6,7 +6,6 @@ import {
   ScrollView,
   Platform,
   TextInput,
-  Text,
   ActivityIndicator
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -14,14 +13,13 @@ import styles from './styles'
 import TextDefault from '../../components/Text/TextDefault/TextDefault'
 import { alignment } from '../../utils/alignment'
 import screenOptions from './screenOptions'
-import { FontAwesome, SimpleLineIcons } from '@expo/vector-icons'
+import { FontAwesome } from '@expo/vector-icons'
 import CountryPicker, { DARK_THEME } from 'react-native-country-picker-modal'
 import useRegister from './useRegister'
 import { useTranslation } from 'react-i18next'
 import SignUpSvg from '../../assets/SVG/imageComponents/SignUpSvg'
 import { useHeaderHeight } from '@react-navigation/elements'
 import { scale } from '../../utils/scaling'
-import { I18nManager } from 'react-native'
 import PhoneNumberInput from '../../components/PhoneNumberInput'
 
 function Register(props) {
@@ -56,8 +54,10 @@ function Register(props) {
 
   const { t } = useTranslation()
   const headerHeight = useHeaderHeight()
+  const callingCode = country?.callingCode?.[0] ?? ''
+
   useLayoutEffect(() => {
-    props?.navigation.setOptions(
+    props?.navigation?.setOptions(
       screenOptions({
         fontColor: currentTheme.newFontcolor,
         backColor: currentTheme.themeBackground,
@@ -65,8 +65,12 @@ function Register(props) {
         navigation: props?.navigation
       })
     )
-  }, [props?.navigation])
-
+  }, [
+    props?.navigation,
+    currentTheme.newFontcolor,
+    currentTheme.themeBackground,
+    currentTheme.newIconColor
+  ])
 
   return (
     <SafeAreaView
@@ -121,14 +125,19 @@ function Register(props) {
                     placeholder={t('email')}
                     style={[
                       styles(currentTheme).textField,
-                      emailError && styles(currentTheme).errorInput
+                      Boolean(emailError) && styles(currentTheme).errorInput
                     ]}
                     placeholderTextColor={currentTheme.fontSecondColor}
                     value={email}
                     onChangeText={(e) => setEmail(e)}
                     editable={!isEmailLocked}
+                    keyboardType='email-address'
+                    autoCapitalize='none'
+                    autoCorrect={false}
+                    autoComplete='email'
+                    textContentType='emailAddress'
                   />
-                  {emailError && (
+                  {Boolean(emailError) && (
                     <TextDefault
                       style={styles().error}
                       bold
@@ -144,13 +153,15 @@ function Register(props) {
                     placeholder={t('firstNamePH')}
                     style={[
                       styles(currentTheme).textField,
-                      firstnameError && styles(currentTheme).errorInput
+                      Boolean(firstnameError) && styles(currentTheme).errorInput
                     ]}
                     placeholderTextColor={currentTheme.fontSecondColor}
                     value={firstname}
                     onChangeText={(e) => setFirstname(e)}
+                    autoCapitalize='words'
+                    autoCorrect={false}
                   />
-                  {firstnameError && (
+                  {Boolean(firstnameError) && (
                     <TextDefault
                       style={styles().error}
                       bold
@@ -166,13 +177,15 @@ function Register(props) {
                     placeholder={t('lastNamePH')}
                     style={[
                       styles(currentTheme).textField,
-                      lastnameError && styles(currentTheme).errorInput
+                      Boolean(lastnameError) && styles(currentTheme).errorInput
                     ]}
                     placeholderTextColor={currentTheme.fontSecondColor}
                     value={lastname}
                     onChangeText={(e) => setLastname(e)}
+                    autoCapitalize='words'
+                    autoCorrect={false}
                   />
-                  {lastnameError && (
+                  {Boolean(lastnameError) && (
                     <TextDefault
                       style={styles().error}
                       bold
@@ -190,23 +203,26 @@ function Register(props) {
                     style={[
                       styles(currentTheme).textField,
                       styles().passwordInput,
-                      passwordError && styles(currentTheme).errorInput
+                      Boolean(passwordError) && styles(currentTheme).errorInput
                     ]}
                     placeholderTextColor={currentTheme.fontSecondColor}
                     value={password}
                     onChangeText={(e) => setPassword(e)}
+                    autoCapitalize='none'
+                    autoCorrect={false}
+                    textContentType='newPassword'
                   />
                   <View>
                     <FontAwesome
                       onPress={() => setShowPassword(!showPassword)}
-                      name={showPassword ? 'eye' : 'eye-slash'}
+                      name={showPassword ? 'eye-slash' : 'eye'}
                       size={24}
                       color={currentTheme.fontFourthColor}
                       style={styles(currentTheme).eyeBtn}
                     />
                   </View>
                 </View>
-                {passwordError && (
+                {Boolean(passwordError) && (
                   <View>
                     <TextDefault
                       style={styles().error}
@@ -226,56 +242,61 @@ function Register(props) {
                       { padding: Platform.OS === 'ios' ? scale(5) : scale(12) }
                     ]}
                   >
-
-                    {
-                      isCountryLoading ?
-
-                        <ActivityIndicator size='small' color={currentTheme.white} />
-                        :
-                        <>
-                          <CountryPicker
-                            countryCode={countryCode}
-                            onSelect={(country) => onCountrySelect(country)}
-                            theme={themeContext.ThemeValue === 'Dark' ? DARK_THEME : undefined}
-                            withAlphaFilter
-                            withFilter
-                            flatListProps={{
+                    {isCountryLoading
+                      ? (
+                      <ActivityIndicator size='small' color={currentTheme.newFontcolor} />
+                        )
+                      : (
+                      <>
+                        <CountryPicker
+                          countryCode={countryCode}
+                          onSelect={(selectedCountry) => onCountrySelect(selectedCountry)}
+                          theme={themeContext?.ThemeValue === 'Dark' ? DARK_THEME : undefined}
+                          withAlphaFilter
+                          withFilter
+                          flatListProps={{
                             ListEmptyComponent: (
                               <View style={{ paddingVertical: 20, alignItems: 'center' }}>
                                 <TextDefault H4 textColor={currentTheme.newFontcolor}>
-                                  {t('noResults') || 'No Results Found'}
+                                  {t('noResults', { defaultValue: 'No Results Found' })}
                                 </TextDefault>
                               </View>
                             )
                           }}
-                          />
-                          <TextDefault
-                            textColor={currentTheme.newFontcolor}
-                            style={{ marginTop: Platform.OS === 'android' ? 7 : 10 }}
-                            isRTL
-                          >
-                            {/* {country?.cca2} */}+{country?.callingCode[0]}
-                          </TextDefault>
-                        </>
-
-
-                    }
+                        />
+                        <TextDefault
+                          textColor={currentTheme.newFontcolor}
+                          style={{ marginTop: Platform.OS === 'android' ? 7 : 10 }}
+                        >
+                          {callingCode ? `+${callingCode}` : ''}
+                        </TextDefault>
+                      </>
+                        )}
                   </View>
                   <View
                     style={[
                       styles(currentTheme).textField,
                       styles(currentTheme).phoneNumber,
-                      phoneError && styles(currentTheme).errorInput,
+                      Boolean(phoneError) && styles(currentTheme).errorInput,
                       { padding: scale(0) }
                     ]}
                   >
                     <View style={styles().phoneFieldInner}>
-                      <PhoneNumberInput setError={setPhoneError} placeholder={t('phoneNumber')} placeholderTextColor={currentTheme.fontSecondColor} style={styles(currentTheme).phoneField} region={country?.cca2} countryCode={country?.callingCode[0]} value={phone} onChange={(e) => setPhone(e)} />
+                      <PhoneNumberInput
+                        setError={setPhoneError}
+                        placeholder={t('phoneNumber')}
+                        placeholderTextColor={currentTheme.fontSecondColor}
+                        style={styles(currentTheme).phoneField}
+                        region={country?.cca2}
+                        countryCode={callingCode}
+                        value={phone}
+                        onChange={(e) => setPhone(e)}
+                      />
                     </View>
                   </View>
                 </View>
-                {phoneError && (
-                  <View style={{ marginLeft: '30%' }}>
+                {Boolean(phoneError) && (
+                  <View style={{ marginStart: '30%' }}>
                     <TextDefault
                       style={styles(currentTheme).error}
                       bold

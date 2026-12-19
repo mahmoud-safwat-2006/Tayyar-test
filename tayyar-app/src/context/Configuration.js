@@ -33,8 +33,8 @@ const GET_SINGLE_VENDOR_CONFIGURATION = gql`
 // Module-level constant so the fallback keeps a stable reference across renders
 // instead of being recreated on every render (PERF-002).
 const FALLBACK_CONFIGURATION = {
-  currency: '',
-  currencySymbol: '',
+  currency: 'EGP',
+  currencySymbol: 'ج.م',
   deliveryRate: 10,
   costType: 'perKM',
   enableCustomerDemoMode: false,
@@ -44,11 +44,12 @@ const FALLBACK_CONFIGURATION = {
 
 const ConfigurationContext = React.createContext({})
 
-export const ConfigurationProvider = props => {
+export const ConfigurationProvider = (props) => {
   const { mode } = useAppMode()
-  const query = mode === APP_MODES.SINGLE
-    ? GET_SINGLE_VENDOR_CONFIGURATION
-    : GETCONFIGURATION
+  const query =
+    mode === APP_MODES.SINGLE
+      ? GET_SINGLE_VENDOR_CONFIGURATION
+      : GETCONFIGURATION
   const { loading, data, error } = useQuery(query)
 
   const configuration = useMemo(
@@ -56,10 +57,14 @@ export const ConfigurationProvider = props => {
       loading
         ? {
             ...FALLBACK_CONFIGURATION,
-            isConfigurationLoaded: false
+            isConfigurationLoaded: false,
+            appMode: mode
           }
         : error || !data?.configuration
-          ? { ...FALLBACK_CONFIGURATION, appMode: mode }
+          ? {
+              ...FALLBACK_CONFIGURATION,
+              appMode: mode
+            }
           : {
               ...data.configuration,
               isConfigurationLoaded: true,

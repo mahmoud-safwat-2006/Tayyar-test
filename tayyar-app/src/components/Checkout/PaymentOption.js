@@ -1,16 +1,15 @@
 import React from 'react'
 import { Pressable, View } from 'react-native'
-import { alignment } from '../../utils/alignment'
 import { scale } from '../../utils/scaling'
 import { FontAwesome, MaterialCommunityIcons } from '@expo/vector-icons'
 import TextDefault from '../Text/TextDefault/TextDefault'
 import RadioButton from '../../ui/FdRadioBtn/RadioBtn'
 
 export const PaymentModeOption = ({ theme, icon, iconFamily, title, selected, onSelect }) => {
-    const IconComponent =
+  const IconComponent =
         iconFamily === 'material-community' ? MaterialCommunityIcons : FontAwesome
 
-    return (<Pressable onPress={onSelect} style={{ flexDirection: theme?.isRTL ? 'row-reverse' : 'row', alignItems: 'center', minHeight: scale(48) }}>
+  return (<Pressable onPress={onSelect} style={{ flexDirection: theme?.isRTL ? 'row-reverse' : 'row', alignItems: 'center', minHeight: scale(48) }}>
         <View style={{ width: scale(34), alignItems: 'center' }}>
             <IconComponent
                 name={icon}
@@ -20,7 +19,7 @@ export const PaymentModeOption = ({ theme, icon, iconFamily, title, selected, on
         <View style={{ flex: 6 }}>
             <TextDefault
                 textColor={theme?.colors?.textPrimary || theme?.fontFourthColor}
-                style={{ marginHorizontal : scale(10) }}
+                style={{ marginHorizontal: scale(10) }}
                 bold
             isRTL>
                 {title}

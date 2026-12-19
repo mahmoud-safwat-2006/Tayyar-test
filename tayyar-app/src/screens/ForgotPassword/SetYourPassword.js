@@ -1,12 +1,5 @@
 import React, { useLayoutEffect } from 'react'
-import {
-  View,
-  TouchableOpacity,
-  StatusBar,
-  Image,
-  TextInput,
-  ScrollView
-} from 'react-native'
+import { View, TouchableOpacity, StatusBar, TextInput, ScrollView } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import styles from './styles'
 import Spinner from '../../components/Spinner/Spinner'
@@ -15,7 +8,6 @@ import { alignment } from '../../utils/alignment'
 import screenOptions from './screenOptions'
 import { useResetYourPassword } from './useResetYourPassword'
 import { useTranslation } from 'react-i18next'
-import { Feather } from '@expo/vector-icons'
 import SignUpSvg from '../../assets/SVG/imageComponents/SignUpSvg'
 
 function ForgotPassword(props) {
@@ -138,13 +130,15 @@ function ForgotPassword(props) {
               onPress={() => resetYourPassword()}
               activeOpacity={0.7}
               style={styles(currentTheme).btn}>
-              {loading ? (
+              {loading
+                ? (
                 <Spinner size="small" backColor="transparent" spinnerColor={currentTheme.white} />
-              ) : (
+                  )
+                : (
                 <TextDefault H4 textColor={currentTheme.black} bold>
                   {t('saveBtn')}
                 </TextDefault>
-              )}
+                  )}
             </TouchableOpacity>
           </View>
         </View>

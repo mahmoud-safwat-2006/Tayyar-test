@@ -1,17 +1,8 @@
-import { UPDATE_WORK_SCHEDULE } from "@/lib/apollo/mutations/rider.mutation";
-import { useUserContext } from "@/lib/context/global/user.context";
-import { FlashMessageComponent } from "@/lib/ui/useable-components";
-import SpinnerComponent from "@/lib/ui/useable-components/spinner";
-
-import { TimeSlot, WorkSchedule } from "@/lib/utils/interfaces";
-import { ApolloError, useMutation } from "@apollo/client";
-
-import { useApptheme } from "@/lib/context/global/theme.context";
-import { useEffect, useRef, useState } from "react";
+import { useMutation } from "@apollo/client";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   Animated,
-  Dimensions,
   FlatList,
   ScrollView,
   StyleSheet,
@@ -22,284 +13,282 @@ import {
 } from "react-native";
 import { Switch } from "react-native-switch";
 
-const { width } = Dimensions.get("window");
+import { UPDATE_WORK_SCHEDULE } from "@/lib/apollo/mutations/rider.mutation";
+import { useApptheme } from "@/lib/context/global/theme.context";
+import { useUserContext } from "@/lib/context/global/user.context";
+import { FlashMessageComponent } from "@/lib/ui/useable-components";
+import SpinnerComponent from "@/lib/ui/useable-components/spinner";
+import { TimeSlot, WorkSchedule } from "@/lib/utils/interfaces";
 
-const daysOfWeek = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+const DAYS_OF_WEEK = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"] as const;
+const DEFAULT_TIMEZONE = "Africa/Cairo";
+const DEFAULT_SLOT: TimeSlot = { startTime: "09:00", endTime: "17:00" };
 
-// Generate 24-hour time slots (every 15 minutes)
-const generateTimeSlots = () => {
-  const times = [];
-  for (let h = 0; h < 24; h++) {
-    for (let m = 0; m < 60; m += 15) {
-      const formattedTime = `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-      times.push(formattedTime);
+const TIME_OPTIONS = Array.from({ length: 96 }, (_, idx) => {
+  const h = String(Math.floor(idx / 4)).padStart(2, "0");
+  const m = String((idx % 4) * 15).padStart(2, "0");
+  return `${h}:${m}`;
+});
+
+const timeToMinutes = (time: string): number => {
+  const [hStr, mStr] = time.split(":");
+  const h = Number(hStr);
+  const m = Number(mStr);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : NaN;
+};
+
+const normalizeSchedule = (raw?: WorkSchedule[] | null): WorkSchedule[] => {
+  if (!raw?.length) {
+    return DAYS_OF_WEEK.map((day) => ({
+      day,
+      enabled: false,
+      slots: [{ ...DEFAULT_SLOT }],
+    }));
+  }
+  return raw.map((item) => ({
+    day: item.day,
+    enabled: Boolean(item.enabled),
+    slots: item.slots?.length
+      ? item.slots.map((s) => ({ startTime: s.startTime, endTime: s.endTime }))
+      : [{ ...DEFAULT_SLOT }],
+  }));
+};
+
+const hasOverlappingSlots = (schedule: WorkSchedule[]): string => {
+  for (const daySchedule of schedule) {
+    if (!daySchedule.enabled) continue;
+    const sorted = [...daySchedule.slots].sort(
+      (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime),
+    );
+    for (let i = 0; i < sorted.length; i++) {
+      const start = timeToMinutes(sorted[i].startTime);
+      const end = timeToMinutes(sorted[i].endTime);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) {
+        return daySchedule.day;
+      }
+      if (i < sorted.length - 1 && timeToMinutes(sorted[i + 1].startTime) < end) {
+        return daySchedule.day;
+      }
     }
   }
-  return times;
+  return "";
 };
-const timeOptions = generateTimeSlots();
+
+const buildNextSlot = (existingSlots: TimeSlot[]): TimeSlot | null => {
+  const maxEnd = existingSlots.reduce((latest, slot) => {
+    const mins = timeToMinutes(slot.endTime);
+    return Number.isFinite(mins) && mins > latest ? mins : latest;
+  }, 0);
+
+  if (maxEnd >= 23 * 60 + 45) return null;
+  if (maxEnd > 0) {
+    const h = String(Math.floor(maxEnd / 60)).padStart(2, "0");
+    const m = String(maxEnd % 60).padStart(2, "0");
+    return { startTime: `${h}:${m}`, endTime: "23:45" };
+  }
+  return { startTime: "09:00", endTime: "23:45" };
+};
 
 export default function ScheduleScreen() {
-  // Hooks
   const { appTheme } = useApptheme();
   const { t } = useTranslation();
-  // States
-  const [schedule, setSchedule] = useState<WorkSchedule[]>();
+  const { dataProfile, refetchProfile, loadingProfile } = useUserContext();
+
+  const [schedule, setSchedule] = useState<WorkSchedule[]>([]);
   const [dropdown, setDropdown] = useState<{
     dayIndex: number;
     slotIndex: number;
     type: "start" | "end";
   } | null>(null);
-  const [timeZone, setTimeZone] = useState("");
+  const [timeZone, setTimeZone] = useState(DEFAULT_TIMEZONE);
 
-  // Animation refs
-  const fadeAnim = useRef(new Animated.Value(0)).current; // Opacity
-  const translateYAnim = useRef(new Animated.Value(20)).current; // Slide up
-  const parallaxAnim = useRef(new Animated.Value(0)).current; // Parallax effect
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const translateYAnim = useRef(new Animated.Value(20)).current;
 
-  // Context
-  const { dataProfile, refetchProfile, loadingProfile } = useUserContext();
-
-  // API Hook
-  const [updateSchedule, { loading: isUpatingSchedule }] =
+  const [updateSchedule, { loading: isUpdatingSchedule }] =
     useMutation(UPDATE_WORK_SCHEDULE);
 
-  // Handler
   const onHandlerSubmit = async () => {
+    if (!dataProfile?._id || isUpdatingSchedule) return;
+
+    const overlappingDay = hasOverlappingSlots(schedule);
+    if (overlappingDay) {
+      FlashMessageComponent({
+        message: `${t(overlappingDay)} ${t("has overlapping slots")}`,
+      });
+      return;
+    }
+
+    const cleanedWorkSchedule = schedule.map((day) => ({
+      day: day.day,
+      enabled: day.enabled,
+      slots: day.slots.map((s) => ({ startTime: s.startTime, endTime: s.endTime })),
+    }));
+
     try {
-      const overlapping_day = hasOverlappingSlots(schedule ?? []);
-
-      if (overlapping_day) {
-        FlashMessageComponent({
-          message: `${t(overlapping_day)} ${t("has overlapping slots")}`,
-        });
-        return;
-      }
-
-      // eslint-disable-next-line unused-imports/no-unused-vars
-      const cleaned_work_schedule = schedule?.map(({ __typename, ...day }) => ({
-        ...day,
-        slots: day.slots.map((slot) => {
-          // eslint-disable-next-line unused-imports/no-unused-vars, @typescript-eslint/no-unused-vars
-          const { __typename: slot_timename, ...cleanSlot } = slot;
-          return cleanSlot;
-        }),
-      }));
-
       await updateSchedule({
         variables: {
-          riderId: dataProfile?._id,
-          workSchedule: cleaned_work_schedule,
-          timeZone,
-        },
-        onCompleted: async () => {
-          await refetchProfile();
-
-          FlashMessageComponent({
-            message: t("Work Schedule has been updated successfully"),
-          });
-        },
-        onError: (error) => {
-          FlashMessageComponent({
-            message:
-              error.graphQLErrors[0]?.message ?? t("Something went wrong"),
-          });
+          riderId: dataProfile._id,
+          workSchedule: cleanedWorkSchedule,
+          timeZone: timeZone || DEFAULT_TIMEZONE,
         },
       });
-      // eslint-disable-next-line unused-imports/no-unused-vars
-    } catch (err) {
-      const error = err as ApolloError;
-      // FlashMessageComponent({
-      //   message: error?.message || t("Something went wrong"),
-      // });
-      console.log("error work0schedule", error);
+      await refetchProfile();
+      FlashMessageComponent({
+        message: t("Work Schedule has been updated successfully"),
+      });
+    } catch (error) {
+      const gqlMessage =
+        (error as { graphQLErrors?: Array<{ message?: string }> })
+          ?.graphQLErrors?.[0]?.message ||
+        (error instanceof Error ? error.message : undefined);
+      FlashMessageComponent({ message: gqlMessage || t("Something went wrong") });
     }
   };
 
-  // Handlers
   const toggleDay = (index: number) => {
-    const updatedSchedule = [...(schedule ?? [])];
-    updatedSchedule[index].enabled = !updatedSchedule[index].enabled;
-    setSchedule(updatedSchedule);
+    setSchedule((prev) =>
+      prev.map((day, idx) => {
+        if (idx !== index) return day;
+        const nextEnabled = !day.enabled;
+        return {
+          ...day,
+          enabled: nextEnabled,
+          slots:
+            nextEnabled && day.slots.length === 0
+              ? [{ ...DEFAULT_SLOT }]
+              : day.slots,
+        };
+      }),
+    );
   };
 
-  const hasOverlappingSlots = (schedule: WorkSchedule[]): string => {
-    // Helper function to convert time string (HH:mm) to minutes
-    const timeToMinutes = (time: string) => {
-      const [hours, minutes] = time.split(":").map(Number);
-      return hours * 60 + minutes;
-    };
-
-    for (const daySchedule of schedule) {
-      if (!daySchedule.enabled) continue; // Skip disabled days
-
-      const slots = daySchedule.slots;
-
-      // Sort slots by start time to ensure proper order
-      const sortedSlots = [...slots].sort(
-        (a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime)
-      );
-
-      for (let i = 0; i < sortedSlots.length - 1; i++) {
-        const currentEnd = timeToMinutes(sortedSlots[i].endTime);
-        const nextStart = timeToMinutes(sortedSlots[i + 1].startTime);
-
-        // If the next slot starts before the current one ends, there's an overlap
-        if (nextStart < currentEnd) {
-          return daySchedule.day;
-        }
-      }
-    }
-
-    return "";
+  const closeDropdown = () => {
+    if (!dropdown) return;
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 0, duration: 150, useNativeDriver: true }),
+      Animated.timing(translateYAnim, {
+        toValue: 20,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+    ]).start(() => setDropdown(null));
   };
 
   const updateTime = (
     dayIndex: number,
     slotIndex: number,
     type: "startTime" | "endTime",
-    value: string
+    value: string,
   ) => {
-    const updatedSchedule = JSON.parse(JSON.stringify(schedule));
+    const day = schedule[dayIndex];
+    const currentSlot = day?.slots[slotIndex];
+    if (!day || !currentSlot) return;
 
-    // Get the current slot
-    const slot = updatedSchedule[dayIndex].slots[slotIndex];
+    const startMins = timeToMinutes(type === "startTime" ? value : currentSlot.startTime);
+    const endMins = timeToMinutes(type === "endTime" ? value : currentSlot.endTime);
 
-    // Helper function to convert time string (HH:mm) to minutes
-    const timeToMinutes = (time: string) => {
-      const [hours, minutes] = time.split(":").map(Number);
-      return hours * 60 + minutes;
-    };
-
-    const newTime = timeToMinutes(value);
-
-    if (type === "startTime") {
-      // Ensure new startTime is before endTime
-      if (slot.endTime && newTime >= timeToMinutes(slot.endTime)) {
-        FlashMessageComponent({
-          message: t("Start time must be earlier than end time"),
-        });
-        return;
-      }
-    } else if (type === "endTime") {
-      // Ensure new endTime is after startTime
-      if (slot.startTime && newTime <= timeToMinutes(slot.startTime)) {
-        FlashMessageComponent({
-          message: t("End time must be greater than start time"),
-        });
-        return;
-      }
-    }
-
-    // Check for overlaps with other slots in the same day
-    const isOverlapping = updatedSchedule[dayIndex].slots.some(
-      (otherSlot: TimeSlot, idx: number) => {
-        if (idx === slotIndex) return false; // Skip checking the current slot
-
-        const otherStart = timeToMinutes(otherSlot.startTime);
-        const otherEnd = timeToMinutes(otherSlot.endTime);
-
-        if (type === "startTime") {
-          return newTime < otherEnd && newTime >= otherStart;
-        } else {
-          return newTime > otherStart && newTime <= otherEnd;
-        }
-      }
-    );
-
-    if (isOverlapping) {
+    if (!Number.isFinite(startMins) || !Number.isFinite(endMins) || startMins >= endMins) {
       FlashMessageComponent({
-        message: t("Time slot overlaps with another existing slot"),
+        message: t(
+          type === "startTime"
+            ? "Start time must be earlier than end time"
+            : "End time must be greater than start time",
+        ),
       });
       return;
     }
 
-    // Update the slot value
-    updatedSchedule[dayIndex].slots[slotIndex][type] = value;
-    setSchedule(updatedSchedule);
-    closeDropdown(); // Close dropdown after selection
+    const isOverlapping = day.slots.some(
+      (otherSlot, idx) =>
+        idx !== slotIndex &&
+        startMins < timeToMinutes(otherSlot.endTime) &&
+        endMins > timeToMinutes(otherSlot.startTime),
+    );
+    if (isOverlapping) {
+      FlashMessageComponent({ message: t("Time slot overlaps with another existing slot") });
+      return;
+    }
+
+    setSchedule((prev) =>
+      prev.map((d, dIdx) =>
+        dIdx !== dayIndex
+          ? d
+          : {
+              ...d,
+              slots: d.slots.map((s, sIdx) =>
+                sIdx !== slotIndex ? s : { ...s, [type]: value },
+              ),
+            },
+      ),
+    );
+    closeDropdown();
   };
 
   const addSlot = (dayIndex: number) => {
-    const updatedSchedule = schedule ? [...schedule] : [];
-    updatedSchedule[dayIndex].slots.push({
-      startTime: "09:00",
-      endTime: "23:45",
-      __typename: "TimeSlot",
-    });
-    setSchedule(updatedSchedule);
+    const day = schedule[dayIndex];
+    if (!day) return;
+    const nextSlot = buildNextSlot(day.slots);
+    if (!nextSlot) {
+      FlashMessageComponent({ message: t("Time slot overlaps with another existing slot") });
+      return;
+    }
+    setSchedule((prev) =>
+      prev.map((item, idx) =>
+        idx !== dayIndex ? item : { ...item, slots: [...item.slots, nextSlot] },
+      ),
+    );
   };
 
   const removeSlot = (dayIndex: number, slotIndex: number) => {
-    const updatedSchedule = schedule ? [...schedule] : [];
-    updatedSchedule[dayIndex].slots.splice(slotIndex, 1);
-    setSchedule(updatedSchedule);
+    setSchedule((prev) =>
+      prev.map((day, idx) =>
+        idx !== dayIndex || day.slots.length <= 1
+          ? day
+          : { ...day, slots: day.slots.filter((_, sIdx) => sIdx !== slotIndex) },
+      ),
+    );
   };
 
-  const closeDropdown = () => {
-    if (dropdown) {
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 0,
-          duration: 150,
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateYAnim, {
-          toValue: 20,
-          duration: 150,
-          useNativeDriver: true,
-        }),
-      ]).start(() => {
-        setDropdown(null); // Hide dropdown after animation
-      });
-    }
-  };
-
-  // Handle dropdown animations
   useEffect(() => {
-    if (dropdown) {
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
-          toValue: 1,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateYAnim, {
-          toValue: 0,
-          duration: 200,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }
-  }, [dropdown]);
+    if (!dropdown) return;
+    fadeAnim.setValue(0);
+    translateYAnim.setValue(20);
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
+      Animated.timing(translateYAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [dropdown, fadeAnim, translateYAnim]);
+
+  useEffect(() => {
+    return () => {
+      fadeAnim.stopAnimation();
+      translateYAnim.stopAnimation();
+    };
+  }, [fadeAnim, translateYAnim]);
 
   useEffect(() => {
     if (!dataProfile) return;
-
-    setSchedule(
-      (dataProfile?.workSchedule?.length ?? 0) > 0
-        ? JSON.parse(JSON.stringify(dataProfile?.workSchedule))
-        : daysOfWeek.map((day) => ({
-            day,
-            enabled: false,
-            slots: [{ startTime: "09:00", endTime: "17:00" }],
-          }))
-    );
-
-    // Auto-detect user's time zone on first render
-    const detectedTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    setTimeZone(detectedTimeZone);
+    setSchedule(normalizeSchedule(dataProfile.workSchedule));
+    setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || DEFAULT_TIMEZONE);
   }, [dataProfile]);
+
+  const activeSlotValue = dropdown
+    ? schedule[dropdown.dayIndex]?.slots[dropdown.slotIndex]?.[
+        dropdown.type === "start" ? "startTime" : "endTime"
+      ]
+    : undefined;
 
   return (
     <View
       className="flex-1 items-center"
       style={{ backgroundColor: appTheme.screenBackground }}
     >
-      <View
-        className="p-2 h-[80%] w-full"
-        style={{ backgroundColor: "transparent" }}
-      >
+      <View className="flex-1 w-full p-3">
         {loadingProfile ? (
           <SpinnerComponent />
         ) : (
@@ -307,463 +296,210 @@ export default function ScheduleScreen() {
             data={schedule}
             keyExtractor={(item) => item.day}
             showsVerticalScrollIndicator={false}
-            renderItem={({ item, index }) => {
-              return (
-                <View
-                  className="border p-4 mb-3 rounded-lg"
-                  style={{
-                    backgroundColor: appTheme.themeBackground,
-                    borderColor: appTheme.borderLineColor,
-                  }}
-                >
-                  {/* Day Header with Toggle */}
-                  <View className="flex-row justify-between items-center">
-                    <Text
-                      className="text-lg font-bold"
-                      style={{ color: appTheme.fontMainColor }}
-                    >
-                      {t(item.day)}
-                    </Text>
-                    <Switch
-                      value={item.enabled}
-                      onValueChange={() => toggleDay(index)}
-                      activeText={""}
-                      inActiveText={""}
-                      circleSize={25}
-                      barHeight={25}
-                      backgroundActive={appTheme.primary}
-                      backgroundInactive={appTheme.gray}
-                      circleBorderWidth={0}
-                    />
-                  </View>
+            contentContainerStyle={styles.listContent}
+            renderItem={({ item, index }) => (
+              <View
+                className="border p-4 mb-3 rounded-lg"
+                style={{
+                  backgroundColor: appTheme.themeBackground,
+                  borderColor: appTheme.borderLineColor,
+                }}
+              >
+                <View className="flex-row justify-between items-center">
+                  <Text className="text-lg font-bold" style={{ color: appTheme.fontMainColor }}>
+                    {t(item.day)}
+                  </Text>
+                  <Switch
+                    value={item.enabled}
+                    onValueChange={() => toggleDay(index)}
+                    activeText=""
+                    inActiveText=""
+                    circleSize={25}
+                    barHeight={25}
+                    backgroundActive={appTheme.primary}
+                    backgroundInactive={appTheme.gray}
+                    circleBorderWidth={0}
+                  />
+                </View>
 
-                  {/* Time Slots */}
-                  {item.enabled && (
-                    <View className="mt-2">
-                      {item.slots.map((slot, slotIndex) => {
-                        const isStartTapped =
-                          dropdown?.dayIndex === index &&
-                          dropdown?.slotIndex === slotIndex &&
-                          dropdown?.type === "start";
-                        const isEndTapped =
-                          dropdown?.dayIndex === index &&
-                          dropdown?.slotIndex === slotIndex &&
-                          dropdown?.type === "end";
-
-                        return (
-                          <View
-                            key={slotIndex}
-                            className="flex-row items-center justify-between mt-2 gap-x-2"
-                          >
-                            {/* Start Time Button */}
-                            <TouchableOpacity
-                              onPress={() =>
-                                setDropdown({
-                                  dayIndex: index,
-                                  slotIndex,
-                                  type: "start",
-                                })
-                              }
-                              className={`w-[40%] bg-white p-2 rounded-md`}
-                              style={
-                                isStartTapped ? style.tappedSlot : style.slot
-                              }
-                            >
-                              <Text className="text-center">
-                                {slot.startTime}
-                              </Text>
-                            </TouchableOpacity>
-
-                            <Text>-</Text>
-
-                            {/* End Time Button */}
-                            <TouchableOpacity
-                              onPress={() =>
-                                setDropdown({
-                                  dayIndex: index,
-                                  slotIndex,
-                                  type: "end",
-                                })
-                              }
-                              className="w-[40%] bg-white p-2 rounded-md"
-                              style={
-                                isEndTapped ? style.tappedSlot : style.slot
-                              }
-                            >
-                              <Text className="text-center">
-                                {slot.endTime}
-                              </Text>
-                            </TouchableOpacity>
-
-                            {/* Remove Slot Button */}
-                            {item.slots.length > 1 && slotIndex !== 0 && (
+                {item.enabled && (
+                  <View className="mt-2">
+                    {item.slots.map((slot, slotIndex) => (
+                      <View
+                        key={`${item.day}-${slotIndex}`}
+                        className="flex-row items-center justify-between mt-2 gap-x-2"
+                      >
+                        {(["start", "end"] as const).map((edge, edgeIdx) => {
+                          const isTapped =
+                            dropdown?.dayIndex === index &&
+                            dropdown?.slotIndex === slotIndex &&
+                            dropdown?.type === edge;
+                          return (
+                            <Fragment key={edge}>
+                              {edgeIdx === 1 && (
+                                <Text style={{ color: appTheme.secondaryTextColor }}>-</Text>
+                              )}
                               <TouchableOpacity
-                                onPress={() => removeSlot(index, slotIndex)}
-                                className="w-8 h-8 justify-center items-center border border-red-600 rounded-full"
-                              >
-                                <Text className="text-red-600 font-bold">
-                                  −
-                                </Text>
-                              </TouchableOpacity>
-                            )}
-
-                            {/* Add Slot Button */}
-                            {slotIndex === 0 && (
-                              <TouchableOpacity
-                                onPress={() => addSlot(index)}
-                                className="w-8 h-8 justify-center items-center border rounded-full"
-                                style={{ borderColor: appTheme.primary }}
+                                onPress={() =>
+                                  setDropdown({ dayIndex: index, slotIndex, type: edge })
+                                }
+                                className="w-[40%] p-2 rounded-md"
+                                style={[
+                                  styles.slot,
+                                  {
+                                    backgroundColor: appTheme.screenBackground,
+                                    borderColor: isTapped
+                                      ? appTheme.primary
+                                      : appTheme.borderLineColor,
+                                  },
+                                ]}
                               >
                                 <Text
-                                  className="font-bold text-center"
-                                  style={{ color: appTheme.primary }}
+                                  className="text-center font-medium"
+                                  style={{ color: appTheme.fontMainColor }}
                                 >
-                                  +
+                                  {edge === "start" ? slot.startTime : slot.endTime}
                                 </Text>
                               </TouchableOpacity>
-                            )}
-                          </View>
-                        );
-                      })}
-                    </View>
-                  )}
-                </View>
-              );
-            }}
+                            </Fragment>
+                          );
+                        })}
+
+                        {item.slots.length > 1 && slotIndex !== 0 && (
+                          <TouchableOpacity
+                            onPress={() => removeSlot(index, slotIndex)}
+                            className="w-8 h-8 justify-center items-center border border-red-600 rounded-full"
+                          >
+                            <Text className="text-red-600 font-bold">−</Text>
+                          </TouchableOpacity>
+                        )}
+
+                        {slotIndex === 0 && (
+                          <TouchableOpacity
+                            onPress={() => addSlot(index)}
+                            className="w-8 h-8 justify-center items-center border rounded-full"
+                            style={{ borderColor: appTheme.primary }}
+                          >
+                            <Text className="font-bold text-center" style={{ color: appTheme.primary }}>
+                              +
+                            </Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
           />
         )}
       </View>
 
-      {!loadingProfile && <TouchableOpacity
-        className="h-12 w-full rounded-3xl py-3"
-        style={{ width: width * 0.9, backgroundColor: appTheme.primary }}
-        onPress={onHandlerSubmit}
-      >
-        {isUpatingSchedule ? (
-          <SpinnerComponent />
-        ) : (
-          <Text
-            className="text-center text-lg font-medium"
-            style={{ color: appTheme.fontMainColor }}
+      {!loadingProfile && (
+        <View className="w-full px-5 pb-6 pt-2">
+          <TouchableOpacity
+            disabled={isUpdatingSchedule}
+            className="h-12 w-full rounded-3xl justify-center items-center"
+            style={{
+              backgroundColor: appTheme.primary,
+              opacity: isUpdatingSchedule ? 0.7 : 1,
+            }}
+            onPress={() => void onHandlerSubmit()}
           >
-            {t("Update Schedule")}
-          </Text>
-        )}
-      </TouchableOpacity>}
+            {isUpdatingSchedule ? (
+              <SpinnerComponent color="#111827" />
+            ) : (
+              <Text className="text-center text-lg font-semibold text-[#111827]">
+                {t("Update Schedule")}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
 
-      {/* Dropdown & Overlay */}
       {dropdown && (
         <>
-          {/* Transparent overlay to close dropdown when tapped */}
           <TouchableWithoutFeedback onPress={closeDropdown}>
-            <View
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                backgroundColor: "transparent",
-              }}
-            />
+            <View style={styles.backdrop} />
           </TouchableWithoutFeedback>
 
-          {/* Animated Dropdown */}
           <Animated.View
-            className="mb-[6rem]"
-            style={{
-              position: "absolute",
-              bottom: -80,
-              left: 5,
-              right: 5,
-              backgroundColor: "white",
-              shadowColor: "#000",
-              shadowOpacity: 0.2,
-              shadowRadius: 5,
-              borderRadius: 8,
-              padding: 10,
-              opacity: fadeAnim,
-              transform: [
-                { translateY: translateYAnim },
-                {
-                  translateY: parallaxAnim.interpolate({
-                    inputRange: [0, 300],
-                    outputRange: [0, -30],
-                    extrapolate: "clamp",
-                  }),
-                },
-              ],
-            }}
+            style={[
+              styles.dropdownContainer,
+              {
+                backgroundColor: appTheme.themeBackground,
+                borderColor: appTheme.borderLineColor,
+                opacity: fadeAnim,
+                transform: [{ translateY: translateYAnim }],
+              },
+            ]}
           >
             <Text
-              className="font-[Inter] text-lg font-bold mb-2"
+              className="font-[Inter] text-lg font-bold mb-2 px-1"
               style={{ color: appTheme.fontMainColor }}
             >
               {t("Select Time Slot")}
             </Text>
 
-            <ScrollView
-              style={{ maxHeight: 300 }}
-              onScroll={Animated.event(
-                [{ nativeEvent: { contentOffset: { y: parallaxAnim } } }],
-                { useNativeDriver: false }
-              )}
-              scrollEventThrottle={16}
-            >
-              {timeOptions.map((time) => (
-                <TouchableOpacity
-                  key={time}
-                  onPress={() =>
-                    updateTime(
-                      dropdown.dayIndex,
-                      dropdown.slotIndex,
-                      dropdown.type === "start" ? "startTime" : "endTime",
-                      time
-                    )
-                  }
-                  className="p-2 border-b border-gray-300"
-                >
-                  <Text className="font-[Inter] text-center text-lg">
-                    {time}
-                  </Text>
-                </TouchableOpacity>
-              ))}
+            <ScrollView style={styles.dropdownScroll}>
+              {TIME_OPTIONS.map((time) => {
+                const isSelected = time === activeSlotValue;
+                return (
+                  <TouchableOpacity
+                    key={time}
+                    onPress={() =>
+                      updateTime(
+                        dropdown.dayIndex,
+                        dropdown.slotIndex,
+                        dropdown.type === "start" ? "startTime" : "endTime",
+                        time,
+                      )
+                    }
+                    className="p-2.5 border-b"
+                    style={{
+                      borderBottomColor: appTheme.borderLineColor,
+                      backgroundColor: isSelected ? appTheme.screenBackground : "transparent",
+                    }}
+                  >
+                    <Text
+                      className="font-[Inter] text-center text-lg"
+                      style={{
+                        color: isSelected ? appTheme.primary : appTheme.fontMainColor,
+                        fontWeight: isSelected ? "700" : "400",
+                      }}
+                    >
+                      {time}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
             </ScrollView>
           </Animated.View>
         </>
       )}
     </View>
   );
-  // return (
-  //   <TouchableWithoutFeedback onPress={closeDropdown}>
-  //     <View className="flex-1 items-center">
-  //     {/* <> */}
-  //       <View
-  //         className="p-2 h-[80%] w-full"
-  //         style={{ backgroundColor: appTheme.screenBackground }}
-  //       >
-  //         <FlatList
-  //           data={schedule}
-  //           keyExtractor={(item) => item.day}
-  //           renderItem={({ item, index }) => {
-  //             return (
-  //               <View
-  //                 className=" border p-4 mb-3 rounded-lg"
-  //                 style={{
-  //                   backgroundColor: appTheme.themeBackground,
-  //                   borderColor: appTheme.borderLineColor,
-  //                 }}
-  //               >
-  //                 {/* Day Header with Toggle */}
-  //                 <View className="flex-row justify-between items-center">
-  //                   <Text
-  //                     className="text-lg font-bold"
-  //                     style={{ color: appTheme.fontMainColor }}
-  //                   >
-  //                     {t(item.day)}
-  //                   </Text>
-  //                   <Switch
-  //                     value={item.enabled}
-  //                     onValueChange={() => toggleDay(index)}
-  //                     activeText={""}
-  //                     inActiveText={""}
-  //                     circleSize={25}
-  //                     barHeight={25}
-  //                     backgroundActive={appTheme.primary}
-  //                     backgroundInactive={appTheme.gray}
-  //                     circleBorderWidth={0}
-  //                   />
-  //                 </View>
-
-  //                 {/* Time Slots */}
-  //                 {item.enabled && (
-  //                   <View className="mt-2">
-  //                     {item.slots.map((slot, slotIndex) => {
-  //                       const isStartTapped =
-  //                         dropdown?.dayIndex === index &&
-  //                         dropdown?.slotIndex === slotIndex &&
-  //                         dropdown?.type === "start";
-  //                       const isEndTapped =
-  //                         dropdown?.dayIndex === index &&
-  //                         dropdown?.slotIndex === slotIndex &&
-  //                         dropdown?.type === "end";
-
-  //                       return (
-  //                         <View
-  //                           key={slotIndex}
-  //                           className="flex-row items-center justify-between mt-2 gap-x-2"
-  //                         >
-  //                           {/* Start Time Button */}
-  //                           <TouchableOpacity
-  //                             onPress={() =>
-  //                               setDropdown({
-  //                                 dayIndex: index,
-  //                                 slotIndex,
-  //                                 type: "start",
-  //                               })
-  //                             }
-  //                             className={`w-[40%] bg-white p-2 rounded-md`}
-  //                             style={
-  //                               isStartTapped ? style.tappedSlot : style.slot
-  //                             }
-  //                           >
-  //                             <Text className="text-center">
-  //                               {slot.startTime}
-  //                             </Text>
-  //                           </TouchableOpacity>
-
-  //                           <Text className="mx-">-</Text>
-
-  //                           {/* End Time Button */}
-  //                           <TouchableOpacity
-  //                             onPress={() =>
-  //                               setDropdown({
-  //                                 dayIndex: index,
-  //                                 slotIndex,
-  //                                 type: "end",
-  //                               })
-  //                             }
-  //                             className="w-[40%] bg-white p-2 rounded-md"
-  //                             style={
-  //                               isEndTapped ? style.tappedSlot : style.slot
-  //                             }
-  //                           >
-  //                             <Text className="text-center">
-  //                               {slot.endTime}
-  //                             </Text>
-  //                           </TouchableOpacity>
-
-  //                           {/* Remove Slot Button */}
-  //                           {item.slots.length > 1 && slotIndex !== 0 && (
-  //                             <TouchableOpacity
-  //                               onPress={() => removeSlot(index, slotIndex)}
-  //                               className="w-8 h-8 justify-center items-center border border-red-600 rounded-full"
-  //                             >
-  //                               <Text className="text-red-600 font-bold">
-  //                                 −
-  //                               </Text>
-  //                             </TouchableOpacity>
-  //                           )}
-
-  //                           {/* Add Slot Button */}
-  //                           {slotIndex === 0 && (
-  //                             <TouchableOpacity
-  //                               onPress={() => addSlot(index)}
-  //                               className="w-8 h-8 justify-center items-center border rounded-full"
-  //                               style={{ borderColor: appTheme.primary }}
-  //                             >
-  //                               <Text
-  //                                 className=" font-bold text-center"
-  //                                 style={{ color: appTheme.primary }}
-  //                               >
-  //                                 +
-  //                               </Text>
-  //                             </TouchableOpacity>
-  //                           )}
-  //                         </View>
-  //                       );
-  //                     })}
-  //                   </View>
-  //                 )}
-  //               </View>
-  //             );
-  //           }}
-  //         />
-  //       </View>
-  //       <TouchableOpacity
-  //         className="h-12 w-full rounded-3xl py-3"
-  //         style={{ width: width * 0.9, backgroundColor: appTheme.primary }}
-  //         onPress={onHandlerSubmit}
-  //       >
-  //         {isUpatingSchedule ? (
-  //           <SpinnerComponent />
-  //         ) : (
-  //           <Text
-  //             className="text-center  text-lg font-medium"
-  //             style={{ color: appTheme.fontMainColor }}
-  //           >
-  //             {t("Update Schedule")}
-  //           </Text>
-  //         )}
-  //       </TouchableOpacity>
-
-  //       {/* Animated Dropdown */}
-  //       {dropdown && (
-  //         <Animated.View
-  //           className="mb-[6rem]"
-  //           style={{
-  //             position: "absolute",
-  //             bottom: -80,
-  //             left: 5,
-  //             right: 5,
-  //             backgroundColor: "white",
-  //             shadowColor: "#000",
-  //             shadowOpacity: 0.2,
-  //             shadowRadius: 5,
-  //             borderRadius: 8,
-  //             padding: 10,
-  //             opacity: fadeAnim,
-
-  //             transform: [
-  //               { translateY: translateYAnim },
-  //               {
-  //                 translateY: parallaxAnim.interpolate({
-  //                   inputRange: [0, 300], // Adjust based on your dropdown height
-  //                   outputRange: [0, -30], // Parallax effect range
-  //                   extrapolate: "clamp",
-  //                 }),
-  //               },
-  //             ],
-  //           }}
-  //         >
-  //           <Text
-  //             className="font-[Inter] text-lg font-bold mb-2"
-  //             style={{ color: appTheme.fontMainColor }}
-  //           >
-  //             {t("Select Time Slot")}
-  //           </Text>
-  //           <ScrollView
-  //             style={{ maxHeight: 300 }}
-  //             onScroll={Animated.event(
-  //               [{ nativeEvent: { contentOffset: { y: parallaxAnim } } }],
-  //               { useNativeDriver: false }
-  //             )}
-  //             scrollEventThrottle={16}
-  //           >
-  //             {timeOptions.map((time) => (
-  //               <TouchableOpacity
-  //                 key={time}
-  //                 onPress={() =>
-  //                   updateTime(
-  //                     dropdown.dayIndex,
-  //                     dropdown.slotIndex,
-  //                     dropdown.type === "start" ? "startTime" : "endTime",
-  //                     time
-  //                   )
-  //                 }
-  //                 className="p-2 border-b border-gray-300"
-  //               >
-  //                 <Text className="font-[Inter] text-center text-lg">
-  //                   {time}
-  //                 </Text>
-  //               </TouchableOpacity>
-  //             ))}
-  //           </ScrollView>
-  //         </Animated.View>
-  //       )}
-  //     </View>
-  //     {/* </> */}
-  //   </TouchableWithoutFeedback>
-  // );
 }
 
-const style = StyleSheet.create({
-  slot: {
-    borderWidth: 1,
-    borderColor: "#d1d5db",
+const styles = StyleSheet.create({
+  listContent: { paddingBottom: 16 },
+  slot: { borderWidth: 1 },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0, 0, 0, 0.35)",
   },
-  tappedSlot: {
+  dropdownContainer: {
+    position: "absolute",
+    bottom: 16,
+    left: 12,
+    right: 12,
     borderWidth: 1,
-    borderColor: "#22c55e",
+    borderRadius: 12,
+    padding: 12,
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 6,
   },
+  dropdownScroll: { maxHeight: 280 },
 });

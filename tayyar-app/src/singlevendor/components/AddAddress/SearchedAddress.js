@@ -63,7 +63,7 @@ const SearchedAddress = ({
             Selected location
           </TextDefault>
           <View style={styles.locationRow}>
-            <View style={[styles.locationIcon, { backgroundColor: currentTheme.singleVendorBrandSubtle }]}> 
+            <View style={[styles.locationIcon, { backgroundColor: currentTheme.singleVendorBrandSubtle }]}>
               <Feather name='map-pin' size={20} color={accent} />
             </View>
             <TextDefault

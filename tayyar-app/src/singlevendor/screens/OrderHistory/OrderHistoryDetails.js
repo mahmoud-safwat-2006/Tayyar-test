@@ -1,12 +1,5 @@
 import React, { useContext, useRef, useState } from 'react'
-import {
-  View,
-  StyleSheet,
-  ScrollView,
-  SafeAreaView,
-  TouchableOpacity,
-  ActivityIndicator
-} from 'react-native'
+import { View, ScrollView, SafeAreaView, TouchableOpacity } from 'react-native'
 import { useNavigation, useRoute } from '@react-navigation/native'
 import { useTranslation } from 'react-i18next'
 import { Feather } from '@expo/vector-icons'
@@ -14,10 +7,9 @@ import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../../utils/themeColors'
 import TextDefault from '../../../components/Text/TextDefault/TextDefault'
 import AccountSectionHeader from '../../components/AccountSectionHeader'
-import OrderSummaryDetails from '../../components/OrderHistory/OrderSummaryDetails'
 import CartItem from '../../components/Cart/CartItem'
 import TipBottomSheet from '../../components/OrderHistory/TipBottomSheet'
-import { scale, verticalScale } from '../../../utils/scaling'
+import { scale } from '../../../utils/scaling'
 import styles from './OrderHistoryDetailStyle'
 import useOrderConfirmation from '../Checkout/useOrderConfirmation'
 import ConfigurationContext from '../../../context/Configuration'
@@ -41,37 +33,8 @@ const OrderHistoryDetails = () => {
   const tipBottomSheetRef = useRef(null)
   const currencySymbol = configuration?.currencySymbol || '€'
   const [summaryExpanded, setSummaryExpanded] = useState(false)
-  const {
-    loading,
-    error,
-    refetch,
-
-    subtotal,
-    deliveryFee,
-    serviceFee,
-    minimumOrderFee,
-    taxAmount,
-    total,
-
-    deliveryDiscount,
-    originalDeliveryCharges,
-    freeDeliveriesRemaining,
-    couponDiscountAmount,
-    couponApplied,
-    priorityDeliveryFee,
-    isPriority,
-    tipAmount,
-
-    orderStatus: initialStatus,
-    addressLabel,
-    address,
-    customerLocation,
-    orderItems,
-    initialOrder,
-    creditsUsed
-  } = useOrderConfirmation({ orderId })
-  console.log('orderId_from_order_history_details', orderId);
-  
+  const { loading, error, subtotal, deliveryFee, serviceFee, minimumOrderFee, total, deliveryDiscount, originalDeliveryCharges, freeDeliveriesRemaining, couponDiscountAmount, couponApplied, priorityDeliveryFee, isPriority, tipAmount, orderStatus: initialStatus, orderItems, initialOrder, creditsUsed } = useOrderConfirmation({ orderId })
+  console.log('orderId_from_order_history_details', orderId)
 
   // Transform order items to match CartItem structure
   const transformedItems = orderItems?.map((item) => ({
@@ -93,17 +56,12 @@ const OrderHistoryDetails = () => {
     ]
   })) || []
 
-
   const formattedStatus =
   initialStatus
     ?.toLowerCase()
-    .replace(/^\w/, c => c.toUpperCase());
+    .replace(/^\w/, c => c.toUpperCase())
 
-  const scheduledDate =  initialOrder?.orderStatus=== "PENDING" ? initialOrder?.orderDate : initialOrder?.orderStatus=== "ASSIGNED" ? initialOrder?.assignedAt : initialOrder?.orderStatus ==="DELIVERED" ? initialOrder?.deliveredAt : initialOrder?.orderStatus ==="SCHEDULED" ? initialOrder?.scheduledAt : initialOrder?.orderStatus === "CANCELLED" ? initialOrder?.cancelledAt :initialOrder?.orderStatus === "PICKED" ? initialOrder?.pickedAt :initialOrder?.orderStatus === "ACCEPTED" ? initialOrder?.acceptedAt : null
-
-  const handleIncreaseTip = () => {
-    tipBottomSheetRef.current?.open()
-  }
+  const scheduledDate = initialOrder?.orderStatus === 'PENDING' ? initialOrder?.orderDate : initialOrder?.orderStatus === 'ASSIGNED' ? initialOrder?.assignedAt : initialOrder?.orderStatus === 'DELIVERED' ? initialOrder?.deliveredAt : initialOrder?.orderStatus === 'SCHEDULED' ? initialOrder?.scheduledAt : initialOrder?.orderStatus === 'CANCELLED' ? initialOrder?.cancelledAt : initialOrder?.orderStatus === 'PICKED' ? initialOrder?.pickedAt : initialOrder?.orderStatus === 'ACCEPTED' ? initialOrder?.acceptedAt : null
 
   const handleTipSelected = (amount) => {
     // Handle tip selection
@@ -114,7 +72,7 @@ const OrderHistoryDetails = () => {
   const handleTrackProgress = () => {
     // Handle track progress action
     console.log('Track progress pressed')
-    navigation.navigate('OrderConfirmation', { orderId: orderId })
+    navigation.navigate('OrderConfirmation', { orderId })
   }
 
   const themedStyles = styles(currentTheme)
@@ -263,25 +221,27 @@ const OrderHistoryDetails = () => {
 
       {/* Order Summary */}
       <View style={themedStyles.stickyBottomContainer}>
-        {loading ? <OrderSummarySkeleton /> : (  
-        <OrderSummary 
-          priorityDeliveryFee={isPriority ? priorityDeliveryFee : 0} 
-          couponDiscountAmount={couponApplied ? couponDiscountAmount : 0} 
-          minimumOrderFee={minimumOrderFee} 
-          freeDeliveriesRemaining={freeDeliveriesRemaining} 
-          subtotal={subtotal} 
-          deliveryFee={deliveryFee} 
-          serviceFee={serviceFee} 
-          deliveryDiscount={deliveryDiscount ?? 0} 
-          originalDeliveryCharges={originalDeliveryCharges} 
-          tipAmount={tipAmount} 
-          total={total} 
-          currencySymbol={currencySymbol} 
-          expanded={summaryExpanded} 
-          onToggleExpanded={() => setSummaryExpanded(!summaryExpanded)} 
+        {loading
+          ? <OrderSummarySkeleton />
+          : (
+        <OrderSummary
+          priorityDeliveryFee={isPriority ? priorityDeliveryFee : 0}
+          couponDiscountAmount={couponApplied ? couponDiscountAmount : 0}
+          minimumOrderFee={minimumOrderFee}
+          freeDeliveriesRemaining={freeDeliveriesRemaining}
+          subtotal={subtotal}
+          deliveryFee={deliveryFee}
+          serviceFee={serviceFee}
+          deliveryDiscount={deliveryDiscount ?? 0}
+          originalDeliveryCharges={originalDeliveryCharges}
+          tipAmount={tipAmount}
+          total={total}
+          currencySymbol={currencySymbol}
+          expanded={summaryExpanded}
+          onToggleExpanded={() => setSummaryExpanded(!summaryExpanded)}
           creditsUsed={creditsUsed}
         />
-        )}
+            )}
       </View>
 
       {/* Action Buttons */}

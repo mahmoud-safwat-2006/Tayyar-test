@@ -1,7 +1,6 @@
-import { scale, verticalScale } from '../../utils/scaling'
+import { scale } from '../../utils/scaling'
 import { StyleSheet } from 'react-native'
 import { alignment } from '../../utils/alignment'
-import { theme } from '../../utils/themeColors'
 
 const styles = (props = null) =>
   StyleSheet.create({
@@ -20,12 +19,12 @@ const styles = (props = null) =>
     mainContainer: {
       backgroundColor: props != null ? props?.themeBackground : 'white',
       ...alignment.PLmedium,
-      ...alignment.PRmedium,
+      ...alignment.PRmedium
     },
     radioContainer: {
       width: '10%',
       alignItems: 'center',
-      justifyContent: 'center',
+      justifyContent: 'center'
 
     },
     horizontalLine: {
@@ -36,7 +35,7 @@ const styles = (props = null) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      marginVertical: scale(10),
+      marginVertical: scale(10)
     },
     iconContainer: {
       width: scale(25),
@@ -44,9 +43,9 @@ const styles = (props = null) =>
       alignItems: 'center'
     },
     iconStyle: {
-      display: "flex",
+      display: 'flex',
       alignItems: 'center',
-      justifyContent: 'center',
+      justifyContent: 'center'
     }
   })
 export default styles

@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "505610605704",
-    "project_id": "tayyar-b7cd2",
-    "storage_bucket": "tayyar-b7cd2.firebasestorage.app"
+    "project_number": "634186058290",
+    "project_id": "tayyar-eg-app",
+    "storage_bucket": "tayyar-eg-app.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:505610605704:android:90e0cdf17437edd5e6bb3d",
+        "mobilesdk_app_id": "1:634186058290:android:c5ba6b0188a740e2beca2b",
         "android_client_info": {
-          "package_name": "com.tayyar.multirider"
+          "package_name": "com.tayyar.eg.customer"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDh11TdrC7Ux0kOo7AkipQNrwh3kUPpEzU"
+          "current_key": "AIzaSyAj3ricphTuWkQGj28VvIOrhcXcuiXh5K4"
         }
       ],
       "services": {
@@ -26,34 +26,15 @@
     },
     {
       "client_info": {
-        "mobilesdk_app_id": "1:505610605704:android:afcc7d7f2999c6cae6bb3d",
+        "mobilesdk_app_id": "1:634186058290:android:3074ef9bfa0298b4beca2b",
         "android_client_info": {
-          "package_name": "com.tayyar"
+          "package_name": "com.tayyar.eg.rider"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyDh11TdrC7Ux0kOo7AkipQNrwh3kUPpEzU"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:505610605704:android:813774e02c36eba1e6bb3d",
-        "android_client_info": {
-          "package_name": "multivendor.tayyar.restaurant"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [
-        {
-          "current_key": "AIzaSyDh11TdrC7Ux0kOo7AkipQNrwh3kUPpEzU"
+          "current_key": "AIzaSyAj3ricphTuWkQGj28VvIOrhcXcuiXh5K4"
         }
       ],
       "services": {

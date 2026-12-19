@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect, useMemo, useContext } from 'react'
+import React, { createContext, useState, useEffect, useMemo, useContext, useRef } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import gql from 'graphql-tag'
 import { useQuery } from '@apollo/client'
@@ -13,12 +13,20 @@ import {
   removeModeItem,
   setModeItem
 } from '../mode/storage'
-// import * as Network from 'expo-network';
 
 const GET_ZONES = gql`
   ${getZones}
 `
 export const LocationContext = createContext()
+
+const safeParseJson = (value) => {
+  if (!value || typeof value !== 'string') return null
+  try {
+    return JSON.parse(value)
+  } catch {
+    return null
+  }
+}
 
 export const LocationProvider = ({ children }) => {
   const configuration = useContext(ConfigurationContext)
@@ -28,6 +36,7 @@ export const LocationProvider = ({ children }) => {
   const [cities, setCities] = useState([])
   const [permissionState, setPermissionState] = useState(null)
   const [isConnected, setIsConnected] = useState(false)
+  const wasOfflineRef = useRef(false)
   const {
     loading: zonesLoading,
     error,
@@ -52,29 +61,39 @@ export const LocationProvider = ({ children }) => {
   }
 
   useEffect(() => {
-    if (location) {
-      const saveLocation = async () => {
+    if (!location) return
+
+    const saveLocation = async() => {
+      try {
         await setModeItem(
           'location',
           JSON.stringify(sanitizeLocationForStorage(location)),
           mode
         )
+      } catch (err) {
+        console.warn('Unable to save location:', err?.message)
       }
-
-      saveLocation()
     }
+
+    saveLocation()
   }, [location, mode])
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
-      setIsConnected(state.isConnected) // Update connectivity status
+      const connected = Boolean(state?.isConnected)
+      if (!connected) {
+        wasOfflineRef.current = true
+      }
+      setIsConnected(connected)
     })
 
-    return () => unsubscribe() // Clean up the listener
+    return () => unsubscribe()
   }, [])
 
   useEffect(() => {
-    const loadInitialLocation = async () => {
+    let isMounted = true
+
+    const loadInitialLocation = async() => {
       if (!isConfigurationLoaded) return
       if (enableCustomerDemoMode && zonesLoading) return
 
@@ -93,37 +112,39 @@ export const LocationProvider = ({ children }) => {
           }
         }
 
-        const storedLocation = locationStr ? JSON.parse(locationStr) : null
+        const storedLocation = safeParseJson(locationStr)
 
         if (enableCustomerDemoMode) {
           const demoZone = data?.zones?.find((zone) => zone?._id === customerDemoZoneId)
           const demoLocation = buildDemoLocationFromZone(demoZone)
 
           if (demoLocation) {
-            setLocation(demoLocation)
+            if (isMounted) setLocation(demoLocation)
             return
           }
         }
 
         if (storedLocation?.isDemoDefaultLocation && !enableCustomerDemoMode) {
           await removeModeItem('location', mode)
-          setLocation(null)
+          if (isMounted) setLocation(null)
           return
         }
 
-        if (storedLocation) {
-          setLocation(storedLocation)
-        } else {
-          setLocation(null)
+        if (isMounted) {
+          setLocation(storedLocation || null)
         }
       } catch (err) {
-        console.log(err)
+        console.warn('Unable to load initial location:', err?.message)
       } finally {
-        setIsLocationLoaded(true)
+        if (isMounted) setIsLocationLoaded(true)
       }
     }
 
     loadInitialLocation()
+
+    return () => {
+      isMounted = false
+    }
   }, [isConfigurationLoaded, enableCustomerDemoMode, zonesLoading, data?.zones, customerDemoZoneId, mode])
 
   // show zones as cities
@@ -132,24 +153,27 @@ export const LocationProvider = ({ children }) => {
       const fetchedZones = data.zones || []
 
       // Calculate centroids for each zone
-      const centroids = fetchedZones.map((zone) => {
-        const centroid = calculateZoneCentroid(zone.location.coordinates)
-        return {
-          id: zone._id,
-          name: zone.title,
-          latitude: centroid?.latitude,
-          longitude: centroid?.longitude,
-          location: zone.location
-        }
-      })
+      const centroids = fetchedZones
+        .filter((zone) => zone?.location?.coordinates)
+        .map((zone) => {
+          const centroid = calculateZoneCentroid(zone.location.coordinates)
+          return {
+            id: zone._id,
+            name: zone.title,
+            latitude: centroid?.latitude,
+            longitude: centroid?.longitude,
+            location: zone.location
+          }
+        })
 
-      // Set this as the cities or the midpoint
       setCities(centroids)
     }
   }, [zonesLoading, error, data])
+
   useEffect(() => {
-    if (isConnected) {
-      refetch() // Refetch the data when the internet is back
+    if (isConnected && wasOfflineRef.current) {
+      wasOfflineRef.current = false
+      refetch().catch(() => {})
     }
   }, [isConnected, refetch])
 

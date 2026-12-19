@@ -4,8 +4,8 @@ export interface SessionInvalidationEvent {
 }
 
 interface GraphQLErrorLike {
-  extensions?: { code?: string };
-  message?: string;
+  extensions?: { code?: unknown };
+  message?: unknown;
 }
 
 type SessionInvalidationListener = (event: SessionInvalidationEvent) => boolean;
@@ -13,37 +13,47 @@ type SessionInvalidationListener = (event: SessionInvalidationEvent) => boolean;
 const listeners = new Set<SessionInvalidationListener>();
 
 export const hasCompleteRiderSession = (
-  token: string | null,
-  riderId: string | null,
-) => Boolean(token && riderId);
+  token: string | null | undefined,
+  riderId: string | null | undefined,
+): boolean => Boolean(token?.trim() && riderId?.trim());
 
 export const subscribeToSessionInvalidation = (
   listener: SessionInvalidationListener,
-) => {
+): (() => void) => {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 };
 
 export const publishSessionInvalidation = (
   event: SessionInvalidationEvent,
-) => {
+): number => {
   let handledCount = 0;
-  listeners.forEach((listener) => {
-    if (listener(event)) handledCount += 1;
-  });
+  for (const listener of [...listeners]) {
+    try {
+      if (listener(event)) {
+        handledCount += 1;
+      }
+    } catch (error) {
+      console.warn("Session invalidation listener failed:", error);
+    }
+  }
   return handledCount;
 };
 
 export const isInvalidRiderSessionError = (
-  error: GraphQLErrorLike,
+  error: GraphQLErrorLike | null | undefined,
   operationName = "",
-) => {
-  const code = error.extensions?.code?.toUpperCase() ?? "";
-  const message = error.message?.trim().toLowerCase() ?? "";
+): boolean => {
+  if (!error) return false;
 
-  if (["UNAUTHENTICATED", "TOKEN_EXPIRED", "INVALID_TOKEN"].includes(code)) {
-    return true;
-  }
+  const code =
+    typeof error.extensions?.code === "string"
+      ? error.extensions.code.trim().toUpperCase()
+      : "";
+  const message =
+    typeof error.message === "string" ? error.message.trim().toLowerCase() : "";
 
   // The public proof gateway uses "Unauthorized: ..." errors too. Those must
   // refresh public access rather than destroy a valid rider login.
@@ -55,6 +65,10 @@ export const isInvalidRiderSessionError = (
     message.includes("nonce")
   ) {
     return false;
+  }
+
+  if (["UNAUTHENTICATED", "TOKEN_EXPIRED", "INVALID_TOKEN"].includes(code)) {
+    return true;
   }
 
   if (

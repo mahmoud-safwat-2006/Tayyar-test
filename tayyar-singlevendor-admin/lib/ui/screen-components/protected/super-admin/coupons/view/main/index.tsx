@@ -77,9 +77,9 @@ export default function CouponsMain({
   };
 
   // Queries
-  const { data, fetch } = useLazyQueryQL(GET_COUPONS, {
+  const { data, fetch, error: queryError } = useLazyQueryQL(GET_COUPONS, {
     fetchPolicy: 'network-only',
-    debounceMs: 5000,
+    debounceMs: 0,
     onCompleted: () => setIsLoading(false),
   }) as ILazyQueryResult<IGetCouponsData | undefined, undefined>;
 
@@ -169,6 +169,10 @@ export default function CouponsMain({
       setVisible(false);
     }
   }, [data, isEditing.bool]);
+
+  useEffect(() => {
+    if (data || queryError) setIsLoading(false);
+  }, [data, queryError]);
 
   useEffect(() => {
     fetch();

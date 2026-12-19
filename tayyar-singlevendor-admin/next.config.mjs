@@ -40,6 +40,11 @@ const nextConfig = {
       { protocol: 'https', hostname: 'assets.tayyar.com' },
       { protocol: 'https', hostname: 'res.cloudinary.com' },
       { protocol: 'https', hostname: 'images.unsplash.com' },
+      { protocol: 'https', hostname: 'plus.unsplash.com' },
+      { protocol: 'https', hostname: 'images.pexels.com' },
+      { protocol: 'https', hostname: 'placehold.co' },
+      { protocol: 'http', hostname: 'localhost', port: '8001', pathname: '/**' },
+      { protocol: 'http', hostname: '127.0.0.1', port: '8001', pathname: '/**' },
       {
         protocol: 'https',
         hostname: 'tayyar-backend.s3.eu-north-1.amazonaws.com',

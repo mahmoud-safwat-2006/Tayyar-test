@@ -108,7 +108,6 @@ const Reviews = ({ navigation, route }) => {
   }, [navigation, currentTheme, t, restaurant.restaurantName])
   const sorted = reviews && reviews?.length ? sortReviews([...reviews], sortBy) : []
 
-
   const calculatePercentages = (groups, total) => {
     if (!total || total <= 0) {
       return Object.keys(groups || {}).reduce((acc, key) => {
@@ -333,7 +332,8 @@ const Reviews = ({ navigation, route }) => {
             ))}
           </View>
           <View style={styles.emptyStateContainer}>
-            {sorted.length === 0 ? (
+            {sorted.length === 0
+              ? (
               <View
                 style={[
                   styles.emptyStateCard,
@@ -379,7 +379,8 @@ const Reviews = ({ navigation, route }) => {
                   )}
                 </TextDefault>
               </View>
-            ) : null}
+                )
+              : null}
           </View>
         </View>
       </ScrollView>

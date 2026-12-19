@@ -102,4 +102,3 @@ const styles = (props = null) =>
   })
 
 export default NotificationItem
-

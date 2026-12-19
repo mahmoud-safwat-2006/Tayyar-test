@@ -1,11 +1,11 @@
-import React, { useContext, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { View, StatusBar, Platform, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import styles from '../Help/styles'
 import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../utils/themeColors'
 import TextDefault from '../../components/Text/TextDefault/TextDefault'
-import Analytics from '../../utils/analytics'
+import analytics from '../../utils/analytics'
 import { useFocusEffect } from '@react-navigation/native'
 import { HeaderBackButton } from '@react-navigation/elements'
 import { MaterialIcons } from '@expo/vector-icons'
@@ -21,10 +21,23 @@ import { GET_USER_SUPPORT_TICKETS } from '../../apollo/queries'
 import SupportTicketModal from '../../components/Help/SupportTicketModal'
 import SupportChatModal from '../../components/Help/SupportChatModal'
 
+const toTimestamp = (value) => {
+  if (value == null || value === '') return 0
+  const asNumber = Number(value)
+  if (Number.isFinite(asNumber) && asNumber > 0) return asNumber
+  const parsed = Date.parse(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
 const CustomerSupport = (props) => {
+  const Analytics = analytics()
   const { t, i18n } = useTranslation()
   const themeContext = useContext(ThemeContext)
-  const currentTheme = { isRTL: i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue] }
+  const isDarkTheme = themeContext?.ThemeValue === 'Dark'
+  const currentTheme = {
+    isRTL: i18n.dir() === 'rtl',
+    ...(theme[themeContext?.ThemeValue] || theme.Pink)
+  }
   const { isLoggedIn, profile } = useContext(UserContext)
   const [isTicketModalVisible, setIsTicketModalVisible] = useState(false)
   const [isChatModalVisible, setIsChatModalVisible] = useState(false)
@@ -54,28 +67,32 @@ const CustomerSupport = (props) => {
     }
   })
 
-  const tickets = ticketsData?.getSingleUserSupportTickets?.tickets || []
-  const sortedTickets = useMemo(
-    () =>
-      [...tickets].sort((a, b) => {
-        const dateA = new Date(Number(a.updatedAt || a.createdAt || 0)).getTime()
-        const dateB = new Date(Number(b.updatedAt || b.createdAt || 0)).getTime()
-        return dateB - dateA
-      }),
-    [tickets]
-  )
-  const activeSupportTicket = useMemo(() => sortedTickets.find((ticket) => ['open', 'inProgress'].includes(ticket?.status)), [sortedTickets])
+  const rawTickets = ticketsData?.getSingleUserSupportTickets?.tickets
+  const sortedTickets = useMemo(() => {
+    const list = Array.isArray(rawTickets) ? rawTickets : []
+    return [...list].sort((a, b) => {
+      const dateA = toTimestamp(a?.updatedAt || a?.createdAt)
+      const dateB = toTimestamp(b?.updatedAt || b?.createdAt)
+      return dateB - dateA
+    })
+  }, [rawTickets])
 
-  const formatDate = (dateString) => {
+  const activeSupportTicket = useMemo(
+    () => sortedTickets.find((ticket) => ['open', 'inProgress'].includes(ticket?.status)),
+    [sortedTickets]
+  )
+
+  const formatDate = (dateValue) => {
     try {
-      const date = new Date(Number(dateString))
-      const locale = i18n.language === 'jp' ? 'ja' : i18n.language
-      return date.toLocaleDateString(locale, {
+      const timestamp = toTimestamp(dateValue)
+      if (!timestamp) return ''
+      const locale = i18n.language || 'en'
+      return new Date(timestamp).toLocaleDateString(locale, {
         year: 'numeric',
         month: 'short',
         day: 'numeric'
       })
-    } catch (error) {
+    } catch (_error) {
       return ''
     }
   }
@@ -83,7 +100,7 @@ const CustomerSupport = (props) => {
   const openSupportComposer = () => {
     if (!isLoggedIn) {
       FlashMessage({ message: t('loginRequired', 'Please login to contact support') })
-      props?.navigation.navigate('Login')
+      props?.navigation?.navigate('Login')
       return
     }
 
@@ -112,30 +129,34 @@ const CustomerSupport = (props) => {
     setIsChatModalVisible(true)
   }
 
-  const localizeTicketTitle = (title = '') => title.replace(/^Order Issue(?=\s*-)/, t('order_issue_title'))
+  const localizeTicketTitle = (title) =>
+    String(title ?? '').replace(/^Order Issue(?=\s*-)/, t('order_issue_title'))
 
-  const localizeTicketDescription = (description = '') => description.replace(/^Order ID(?=:)/, t('order_id_label'))
+  const localizeTicketDescription = (description) =>
+    String(description ?? '').replace(/^Order ID(?=:)/, t('order_id_label'))
 
-  useFocusEffect(() => {
-    if (Platform.OS === 'android') {
-      StatusBar.setBackgroundColor(currentTheme.menuBar)
-    }
-    StatusBar.setBarStyle(themeContext.ThemeValue === 'Dark' ? 'light-content' : 'dark-content')
-  })
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'android') {
+        StatusBar.setBackgroundColor(currentTheme.menuBar)
+      }
+      StatusBar.setBarStyle(isDarkTheme ? 'light-content' : 'dark-content')
+    }, [currentTheme.menuBar, isDarkTheme])
+  )
 
   useEffect(() => {
     async function Track() {
       try {
         await Analytics.track('NAVIGATE_TO_CUSTOMER_SUPPORT')
-      } catch (err) {
+      } catch (_err) {
         // ignore analytics failure
       }
     }
     Track()
-  }, [])
+  }, [Analytics])
 
   useEffect(() => {
-    props?.navigation.setOptions({
+    props?.navigation?.setOptions({
       headerTitle: t('CustomerSupport'),
       headerTitleAlign: 'center',
       headerRight: null,
@@ -168,20 +189,29 @@ const CustomerSupport = (props) => {
         />
       )
     })
-  }, [props?.navigation, currentTheme, t])
+  }, [
+    props?.navigation,
+    currentTheme.newFontcolor,
+    currentTheme.newheaderBG,
+    currentTheme.newIconColor,
+    t
+  ])
 
   const { isConnected: connect } = useNetworkStatus()
-  if (!connect) return <ErrorView refetchFunctions={[]} />
+  if (connect === false) return <ErrorView refetchFunctions={[]} />
 
   return (
     <SafeAreaView edges={['bottom', 'right', 'left']} style={styles(currentTheme).flex}>
-      <StatusBar barStyle='light-content' backgroundColor={currentTheme.themeBackground} />
+      <StatusBar
+        barStyle={isDarkTheme ? 'light-content' : 'dark-content'}
+        backgroundColor={currentTheme.themeBackground}
+      />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles(currentTheme).mainContainer}>
         <View style={styles(currentTheme).supportCard}>
-          <TextDefault textColor={currentTheme.fontMainColor} bold H4>
+          <TextDefault textColor={currentTheme.fontMainColor} bold H4 isRTL>
             {t('still_need_help_label', 'Still need help?')}
           </TextDefault>
-          <TextDefault textColor={currentTheme.secondaryText} style={styles(currentTheme).supportSubText}>
+          <TextDefault textColor={currentTheme.secondaryText} style={styles(currentTheme).supportSubText} isRTL>
             {t('support_team_available_message', 'Send a message to our support team and continue the conversation in-app.')}
           </TextDefault>
           <TouchableOpacity activeOpacity={0.85} style={styles(currentTheme).supportButton} onPress={openSupportComposer}>
@@ -194,7 +224,7 @@ const CustomerSupport = (props) => {
 
         <View style={styles(currentTheme).ticketSection}>
           <View style={styles(currentTheme).ticketSectionHeader}>
-            <TextDefault textColor={currentTheme.fontMainColor} bold H4>
+            <TextDefault textColor={currentTheme.fontMainColor} bold H4 isRTL>
               {t('your_customer_support_tickets_label', 'Your Customer Support Tickets')}
             </TextDefault>
             {isLoggedIn && ticketsLoading ? <ActivityIndicator size='small' color={currentTheme.primary} /> : null}
@@ -220,16 +250,25 @@ const CustomerSupport = (props) => {
                       const isClosed = ticket?.status === 'closed'
                       const isInProgress = ticket?.status === 'inProgress'
                       return (
-                <TouchableOpacity key={ticket._id} activeOpacity={0.85} onPress={() => openChatForTicket(ticket)} style={styles(currentTheme).ticketCard}>
+                <TouchableOpacity
+                  key={ticket._id}
+                  activeOpacity={0.85}
+                  onPress={() => openChatForTicket(ticket)}
+                  style={styles(currentTheme).ticketCard}
+                >
                   <View style={styles(currentTheme).ticketTopRow}>
-                    <TextDefault textColor={currentTheme.fontFourthColor} bold H5 numberOfLines={1} style={styles(currentTheme).ticketTitle}>
+                    <TextDefault textColor={currentTheme.fontFourthColor} bold H5 numberOfLines={1} style={styles(currentTheme).ticketTitle} isRTL>
                       {localizeTicketTitle(ticket.title)}
                     </TextDefault>
                     <View
                       style={[
                         styles(currentTheme).statusBadge,
                         {
-                          backgroundColor: isClosed ? currentTheme.gray200 : isInProgress ? currentTheme.lightBlue : currentTheme.primary
+                          backgroundColor: isClosed
+                            ? currentTheme.gray200
+                            : isInProgress
+                              ? currentTheme.lightBlue
+                              : currentTheme.primary
                         }
                       ]}
                     >
@@ -238,14 +277,18 @@ const CustomerSupport = (props) => {
                       </TextDefault>
                     </View>
                   </View>
-                  <TextDefault textColor={currentTheme.secondaryText} small numberOfLines={2} style={styles(currentTheme).ticketDescription}>
+                  <TextDefault textColor={currentTheme.secondaryText} small numberOfLines={2} style={styles(currentTheme).ticketDescription} isRTL>
                     {localizeTicketDescription(ticket.description)}
                   </TextDefault>
                   <View style={styles(currentTheme).ticketMetaRow}>
                     <TextDefault textColor={currentTheme.gray500} smaller>
                       {t('created_label', 'Created')} {formatDate(ticket.createdAt)}
                     </TextDefault>
-                    <MaterialIcons name='chevron-right' size={22} color={currentTheme.gray500} />
+                    <MaterialIcons
+                      name={currentTheme.isRTL ? 'chevron-left' : 'chevron-right'}
+                      size={22}
+                      color={currentTheme.gray500}
+                    />
                   </View>
                 </TouchableOpacity>
                       )

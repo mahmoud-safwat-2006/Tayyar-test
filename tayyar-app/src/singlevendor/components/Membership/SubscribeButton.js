@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import TextDefault from '../../../components/Text/TextDefault/TextDefault'
 import styles from '../../screens/Membership/styles'
 
-const SubscribeButton = ({ currentTheme, onPress, isDisable, title="Subscribe" }) => {
+const SubscribeButton = ({ currentTheme, onPress, isDisable, title = 'Subscribe' }) => {
   const { t } = useTranslation()
 
   return (

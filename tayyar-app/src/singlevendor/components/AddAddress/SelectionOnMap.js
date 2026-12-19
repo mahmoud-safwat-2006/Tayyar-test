@@ -56,13 +56,15 @@ const SelectionOnMap = ({ currentTheme, themeContext, setState, addressDetail, l
       <View style={styles().mainContainer} pointerEvents='none'>
         {addressDetail && (
           <View style={[styles(currentTheme).calloutWrapper, styles(currentTheme).shadow]}>
-            {loading ? (
+            {loading
+              ? (
               <Spinner size='small' spinnerColor={currentTheme.singleVendorBrandForeground} />
-            ) : (
+                )
+              : (
               <TextDefault center bolder small numberOfLines={2}>
                 {addressDetail}
               </TextDefault>
-            )}
+                )}
             <View style={styles(currentTheme).calloutArrow} />
           </View>
         )}

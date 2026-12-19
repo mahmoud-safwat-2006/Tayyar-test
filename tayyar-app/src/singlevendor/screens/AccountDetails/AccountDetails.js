@@ -28,7 +28,7 @@ const AccountDetails = () => {
   const { t, i18n } = useTranslation()
   const { profile, refetchProfile } = useContext(UserContext)
   const { refreshing, handleRefresh, spinnerColor } = usePullToRefresh([refetchProfile])
-  
+
   const themeContext = useContext(ThemeContext)
   const currentTheme = {
     isRTL: i18n.dir() === 'rtl',
@@ -85,10 +85,10 @@ const AccountDetails = () => {
                 shadowRadius: 4,
                 elevation: 3
               }}>
-                <AntDesign 
-                  name='arrowleft' 
-                  size={20} 
-                  color={currentTheme.fontMainColor || '#000'} 
+                <AntDesign
+                  name='arrowleft'
+                  size={20}
+                  color={currentTheme.fontMainColor || '#000'}
                 />
               </View>
             </View>

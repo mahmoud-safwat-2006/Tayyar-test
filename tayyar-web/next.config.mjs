@@ -122,6 +122,7 @@ const nextConfig = {
   },
 
   images: {
+    unoptimized: !isProd,
     // WebP only: AVIF encodes much slower, delaying first-time image loads.
     formats: ["image/webp"],
     minimumCacheTTL: 86400,
@@ -138,6 +139,18 @@ const nextConfig = {
       {
         protocol: "https",
         hostname: "placehold.co",
+      },
+      {
+        protocol: "http",
+        hostname: "localhost",
+        port: "8001",
+        pathname: "/**",
+      },
+      {
+        protocol: "http",
+        hostname: "127.0.0.1",
+        port: "8001",
+        pathname: "/**",
       },
       {
         protocol: "https",

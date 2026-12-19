@@ -1,6 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { PermissionsAndroid, Platform } from "react-native";
+import ThermalPrinterModule from "react-native-thermal-printer";
 
 // Hooks
 import useOrders from "./useOrders";
@@ -9,29 +11,32 @@ import useOrders from "./useOrders";
 import { IOrder } from "../utils/interfaces/order.interface";
 
 // Methods
+import { formatReceipt } from "../utils/methods/format-receipt";
 import { selectPrinterAsync } from "../utils/methods/print";
 
 // Context
 import { ConfigurationContext } from "../context/global/configuration.context";
 import Restaurant from "../context/global/restaurant";
-import ThermalPrinterModule from "react-native-thermal-printer";
-import { formatReceipt } from "../utils/methods/format-receipt";
 import { FlashMessageComponent } from "../ui/useable-components";
+
+export type PrintableOrder = IOrder & { currencySymbol?: string };
 
 export default function usePrintOrder() {
   const configuration = useContext(ConfigurationContext);
   const { printer, setPrinter } = useContext(Restaurant.Context);
   const { loading, error, data } = useOrders();
+  const { t } = useTranslation();
+
   const ordersById = useMemo(
     () =>
       Object.fromEntries(
-        (data?.restaurantOrders ?? []).map((order: IOrder) => [order._id, order]),
+        (data?.restaurantOrders ?? []).map((order: IOrder) => [
+          order._id,
+          order,
+        ]),
       ) as Record<string, IOrder>,
     [data?.restaurantOrders],
   );
-
-  // States
-  const [status, setStatus] = useState("Idle");
 
   const requestBluetoothPermissions = async (): Promise<boolean> => {
     if (Platform.OS === "android") {
@@ -47,60 +52,53 @@ export default function usePrintOrder() {
         permissions["android.permission.ACCESS_FINE_LOCATION"] === "granted";
 
       if (!granted) {
-        FlashMessageComponent({ message: "Bluetooth permissions not granted" });
+        FlashMessageComponent({
+          message: t("Bluetooth permissions not granted"),
+        });
       }
 
       return granted;
-    } else if (Platform.OS === "ios") {
+    }
+
+    if (Platform.OS === "ios") {
       return true;
     }
 
     return false;
   };
 
-  const printReceipt = async (order: IOrder) => {
-    try {
-      const text = formatReceipt(order);
-
-      await ThermalPrinterModule.printBluetooth({
-        payload: text,
-
-        // printerName, // required
-        // cut: false,
-        // beep: false,
-      });
-      setStatus(`Printed successfully`);
-    } catch (err: any) {
-      setStatus("Print failed: " + err.message);
-    }
+  const printReceipt = async (order: PrintableOrder): Promise<void> => {
+    const text = formatReceipt(order);
+    await ThermalPrinterModule.printBluetooth({
+      payload: text,
+    });
   };
 
-  const printOrder = async (id: string) => {
+  const printOrder = async (id: string): Promise<boolean> => {
     try {
       if (Platform.OS === "ios") {
         FlashMessageComponent({
-          message: "No printer available. iOS not supported",
+          message: t("No printer available. iOS not supported"),
         });
-
         return false;
       }
 
       if (!loading && !error) {
-        const status = await requestBluetoothPermissions();
-        if (!status) {
+        const hasBluetoothPermission = await requestBluetoothPermissions();
+        if (!hasBluetoothPermission) {
           FlashMessageComponent({
-            message: "Please grant Bluetooth permission.",
+            message: t("Please grant Bluetooth permission."),
           });
-          return;
+          return false;
         }
 
         const devices = await ThermalPrinterModule.getBluetoothDeviceList();
 
         if (devices?.length === 0) {
-          // alert("No printer found. Please connect to the thermal printer by pairing using Bluetooth.")
           FlashMessageComponent({
-            message:
+            message: t(
               "No printer found. Please connect to the thermal printer by pairing using Bluetooth.",
+            ),
           });
           return false;
         }
@@ -108,25 +106,29 @@ export default function usePrintOrder() {
         const order = ordersById[id];
         if (!order) {
           FlashMessageComponent({
-            message: "Order not found for printing.",
+            message: t("Order not found for printing."),
           });
           return false;
         }
 
         await printReceipt({
           ...order,
-          currencySymbol: configuration?.currencySymbol,
+          currencySymbol: configuration?.currencySymbol?.trim() || "EGP",
         });
         return true;
       }
-    } catch (err) {
-      FlashMessageComponent({
-        message:
-          err?.message || "Something went wrong while printing the receipt.",
-      });
+
+      return false;
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : t("Something went wrong while printing the receipt.");
+      FlashMessageComponent({ message });
       return false;
     }
   };
+
   const selectPrinter = async () => {
     const result = await selectPrinterAsync();
     if (result) {
@@ -134,5 +136,6 @@ export default function usePrintOrder() {
       await AsyncStorage.setItem("printer", JSON.stringify(result));
     }
   };
+
   return { printOrder, printer, selectPrinter };
 }

@@ -43,16 +43,16 @@ const REMOVE_SESSION = gql`
 `
 
 const { ActivityController } = NativeModules
-const SESSION_KEY = 'Tayyar-live-activity-session-v2'
+const SESSION_KEY = 'tayyar-live-activity-session-v2'
 const RETRY_DELAYS_MS = [750, 2000, 5000]
 const defaultConfiguration = {
-  appGroupId: 'group.com.tayyar.shared',
+  appGroupId: 'group.com.tayyar.eg.customer.shared',
   appScheme: 'tayyar',
   brandName: 'Tayyar',
   primaryColor: '#90E36D',
   accentColor: '#FFA921',
-  logoResourceName: 'Tayyar_logo',
-  riderResourceName: 'Tayyar_rider',
+  logoResourceName: 'tayyar_logo',
+  riderResourceName: 'tayyar_rider',
   ...(Constants.expoConfig?.extra?.liveActivity || {})
 }
 
@@ -68,16 +68,28 @@ const tokenFingerprint = (token) => {
 }
 
 const liveActivityLog = (message, details) => {
-  console.log(`[LiveActivity] ${message}`, details)
+  // eslint-disable-next-line no-undef
+  if (__DEV__) {
+    console.log(`[LiveActivity] ${message}`, details)
+  }
 }
 
-const language = () =>
-  ['ar', 'he'].includes(i18next.resolvedLanguage || i18next.language)
-    ? i18next.resolvedLanguage || i18next.language
-    : 'en'
+const language = () => {
+  const current = String(i18next.resolvedLanguage || i18next.language || 'en')
+  return current.startsWith('ar') ? 'ar' : 'en'
+}
+
+const safeParseJson = (value) => {
+  if (!value || typeof value !== 'string') return null
+  try {
+    return JSON.parse(value)
+  } catch {
+    return null
+  }
+}
 
 const parseNativeResult = (value) =>
-  typeof value === 'string' ? JSON.parse(value) : value
+  typeof value === 'string' ? safeParseJson(value) || {} : value
 
 const registerSession = async(
   orderId,
@@ -87,7 +99,9 @@ const registerSession = async(
   mode = activeMode
 ) => {
   const apolloClient = apolloClients.get(mode)
-  if (!apolloClient) throw new Error(`Live Activity Apollo client is unavailable for ${mode || 'current mode'}.`)
+  if (!apolloClient) {
+    throw new Error(`Live Activity Apollo client is unavailable for ${mode || 'current mode'}.`)
+  }
   liveActivityLog('registering session', {
     orderId,
     activityId,
@@ -161,7 +175,7 @@ const initializeTokenObserver = () => {
       })
       if (orderId && activityId && pushToken) {
         const stored = await AsyncStorage.getItem(SESSION_KEY).catch(() => null)
-        const sessionMode = stored ? JSON.parse(stored)?.mode : activeMode
+        const sessionMode = safeParseJson(stored)?.mode ?? activeMode
         registerSessionWithRetry(
           orderId,
           activityId,
@@ -264,11 +278,12 @@ const initiateForOrder = async({ orderId, displayOrderId, mode = activeMode }) =
 const reregisterAndroidSession = async(pushToken) => {
   if (Platform.OS !== 'android' || !pushToken) return
   const stored = await AsyncStorage.getItem(SESSION_KEY)
-  if (!stored) {
+  const parsed = safeParseJson(stored)
+  if (!parsed) {
     liveActivityLog('Android re-registration skipped: no stored session')
     return
   }
-  const { orderId, activityId, mode } = JSON.parse(stored)
+  const { orderId, activityId, mode } = parsed
   if (orderId && activityId) {
     liveActivityLog('re-registering Android session', {
       orderId,
@@ -296,7 +311,7 @@ const stop = async(orderId, activityId) => {
     await ActivityController.stopLiveActivity().catch(() => {})
   }
   const stored = await AsyncStorage.getItem(SESSION_KEY).catch(() => null)
-  const mode = stored ? JSON.parse(stored)?.mode : activeMode
+  const mode = safeParseJson(stored)?.mode ?? activeMode
   const apolloClient = apolloClients.get(mode)
   await clearAndroidSession()
   if (orderId && apolloClient) {

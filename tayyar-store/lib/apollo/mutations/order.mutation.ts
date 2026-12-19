@@ -7,7 +7,14 @@ export const ACCEPT_ORDER = gql`
       orderStatus
       preparationTime
       eta {
-        phase source readyAt estimatedArrivalAt windowStartAt windowEndAt calculatedAt lastLocationAt
+        phase
+        source
+        readyAt
+        estimatedArrivalAt
+        windowStartAt
+        windowEndAt
+        calculatedAt
+        lastLocationAt
       }
     }
   }
@@ -19,7 +26,14 @@ export const CANCEL_ORDER = gql`
       _id
       orderStatus
       eta {
-        phase source readyAt estimatedArrivalAt windowStartAt windowEndAt calculatedAt lastLocationAt
+        phase
+        source
+        readyAt
+        estimatedArrivalAt
+        windowStartAt
+        windowEndAt
+        calculatedAt
+        lastLocationAt
       }
     }
   }
@@ -37,7 +51,14 @@ export const PICK_UP_ORDER = gql`
       _id
       orderStatus
       eta {
-        phase source readyAt estimatedArrivalAt windowStartAt windowEndAt calculatedAt lastLocationAt
+        phase
+        source
+        readyAt
+        estimatedArrivalAt
+        windowStartAt
+        windowEndAt
+        calculatedAt
+        lastLocationAt
       }
     }
   }

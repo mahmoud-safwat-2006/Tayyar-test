@@ -1,5 +1,5 @@
-import { verticalScale, scale } from '../../utils/scaling'
 import { StyleSheet } from 'react-native'
+import { scale } from '../../utils/scaling'
 import { alignment } from '../../utils/alignment'
 import { theme } from '../../utils/themeColors'
 
@@ -9,8 +9,7 @@ const styles = (props = null) =>
       flex: 1
     },
     width85: {
-      width: '70%',
-      //backgroundColor: theme.Pink.deleteButton
+      width: '70%'
     },
     shadow: {
       shadowOffset: { width: 0, height: scale(2) },
@@ -31,7 +30,7 @@ const styles = (props = null) =>
     mainContainerArea: {
       backgroundColor: props !== null ? props?.themeBackground : 'transparent',
       borderRadius: scale(30),
-      shadowOffset: { width: 0 },
+      shadowOffset: { width: 0, height: 0 },
       shadowColor: theme.Pink.black,
       shadowOpacity: 0.1,
       marginTop: scale(20)
@@ -40,7 +39,7 @@ const styles = (props = null) =>
       backgroundColor: props !== null ? props?.themeBackground : 'transparent',
       ...alignment.PLxSmall,
       ...alignment.PRxSmall,
-      ...alignment.PTmedium,
+      ...alignment.PTmedium
     },
     languageContainer: {
       width: '100%',
@@ -82,7 +81,6 @@ const styles = (props = null) =>
       alignItems: 'center',
       justifyContent: 'space-between'
     },
-
     buttonContainer: {
       flex: 1,
       justifyContent: 'center',
@@ -112,12 +110,10 @@ const styles = (props = null) =>
     modalContainer: {
       width: '100%',
       backgroundColor: props !== null ? props?.themeBackground : '#FFF',
-      borderRadius: verticalScale(4),
       ...alignment.Plarge,
       borderColor: props !== null ? props?.gray200 : '#E5E7EB',
-      borderWidth:scale(1),
-      borderRadius:scale(10)
-
+      borderWidth: scale(1),
+      borderRadius: scale(10)
     },
     radioContainer: {
       width: '100%',

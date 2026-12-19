@@ -1,4 +1,3 @@
-import React from 'react'
 import React, { useRef, useState } from 'react'
 import {
   FlatList,
@@ -25,15 +24,25 @@ const App = () => {
   const [selectedCategory, setSelectedCategory] = useState('1')
   const [selectedSubCategory, setSelectedSubCategory] = useState('1.1')
   const scrollRef = useRef(null)
-
-  const categoryRefs = useRef({})
   const subCategoryRefs = useRef({})
+
+  const scrollToSection = (categoryId, subId) => {
+    const key = `${categoryId}-${subId}`
+    const node = subCategoryRefs.current[key]
+    if (node && scrollRef.current) {
+      node.measureLayout(scrollRef.current, (x, y) => {
+        scrollRef.current?.scrollTo?.({ x: 0, y, animated: true })
+      })
+    }
+  }
 
   const handleCategoryPress = (id) => {
     setSelectedCategory(id)
-    const firstSub = categories.find((cat) => cat.id === id).subCategories[0]
-    setSelectedSubCategory(firstSub)
-    scrollToSection(id, firstSub)
+    const firstSub = categories.find((cat) => cat.id === id)?.subCategories?.[0]
+    if (firstSub) {
+      setSelectedSubCategory(firstSub)
+      scrollToSection(id, firstSub)
+    }
   }
 
   const handleSubCategoryPress = (categoryId, subId) => {
@@ -42,15 +51,8 @@ const App = () => {
     scrollToSection(categoryId, subId)
   }
 
-  const scrollToSection = (categoryId, subId) => {
-    const key = `${categoryId}-${subId}`
-    const node = subCategoryRefs.current[key]
-    if (node) {
-      node.measureLayout(scrollRef.current, (x, y) => {
-        scrollRef.current.scrollTo({ x: 0, y, animated: true })
-      })
-    }
-  }
+  const activeSubCategories =
+    categories.find((cat) => cat.id === selectedCategory)?.subCategories || []
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
@@ -78,9 +80,7 @@ const App = () => {
         {/* Sub-Category Slider */}
         <FlatList
           horizontal
-          data={
-            categories.find((cat) => cat.id === selectedCategory).subCategories
-          }
+          data={activeSubCategories}
           keyExtractor={(item) => item}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.slider}
@@ -104,9 +104,9 @@ const App = () => {
               <View
                 key={`${category.id}-${sub}`}
                 style={styles.section}
-                ref={(node) =>
-                  (subCategoryRefs.current[`${category.id}-${sub}`] = node)
-                }
+                ref={(node) => {
+                  subCategoryRefs.current[`${category.id}-${sub}`] = node
+                }}
               >
                 <Text style={styles.sectionText}>
                   {`Section for ${category.name} - ${sub}`}

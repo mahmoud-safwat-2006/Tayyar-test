@@ -137,7 +137,7 @@ function isOperationAlreadyRetried(operation: Operation, key: string): boolean {
 }
 
 function markOperationRetried(operation: Operation, key: string): void {
-  operation.setContext((prev) => ({ ...prev, [key]: true }));
+  operation.setContext((prev: Record<string, unknown>) => ({ ...prev, [key]: true }));
 }
 
 function isGraphQLResponseError(result: unknown): result is {
@@ -418,10 +418,10 @@ export const useSetupApollo = (): ApolloClient<NormalizedCacheObject> => {
     const nonce = getNonce();
     const metricsToken = getMetricsToken();
 
-    operation.setContext((prev) => ({
+    operation.setContext((prev: Record<string, unknown>) => ({
       ...prev,
       headers: {
-        ...(prev.headers || {}),
+        ...((prev.headers as Record<string, unknown> | undefined) || {}),
         authorization: token ? `Bearer ${token}` : '',
         nonce: nonce || '',
         'bop-auth': metricsToken ? `Bearer ${metricsToken}` : '',

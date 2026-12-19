@@ -17,4 +17,3 @@ export const formatDateTime = (timestamp, noYear = false) => {
         minute: '2-digit'
       })
 }
-

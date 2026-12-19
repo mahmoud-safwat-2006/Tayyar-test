@@ -7,16 +7,20 @@ import {
 
 const phoneUtil = PhoneNumberUtil.getInstance()
 
-// Keep only the digits a user actually typed for the national number.
-export const getNationalDigits = (input = '') => (input || '').replace(/\D/g, '')
+const normalizeRegion = (region) =>
+  typeof region === 'string' ? region.trim().toUpperCase() : ''
 
-// Format national digits as-you-type for a region, e.g. 'PK' -> "0301 2345678".
+// Keep only the digits a user actually typed for the national number.
+export const getNationalDigits = (input = '') => String(input ?? '').replace(/\D/g, '')
+
+// Format national digits as-you-type for a region, e.g. 'EG' -> "010 12345678".
 // Returns the raw digits unchanged if the region is unknown/formatting fails.
 export function formatPhoneNumber(input, region) {
   const digits = getNationalDigits(input)
-  if (!digits || !region) return digits
+  const normalizedRegion = normalizeRegion(region)
+  if (!digits || !normalizedRegion) return digits
   try {
-    const formatter = new AsYouTypeFormatter(region)
+    const formatter = new AsYouTypeFormatter(normalizedRegion)
     let formatted = ''
     for (const d of digits) formatted = formatter.inputDigit(d)
     return formatted
@@ -25,25 +29,36 @@ export function formatPhoneNumber(input, region) {
   }
 }
 
-// True only when the digits are a valid number for that specific region
-// (a Pakistani-format number is rejected when 'US' is selected, and vice-versa).
+// True only when the number is valid for that specific region.
 export function isValidPhoneNumber(input, region) {
-  const digits = getNationalDigits(input)
-  if (!digits || !region) return false
+  const raw = typeof input === 'string' ? input.trim() : String(input ?? '').trim()
+  const normalizedRegion = normalizeRegion(region)
+  const digits = getNationalDigits(raw)
+  if (!digits || !normalizedRegion) return false
   try {
-    return phoneUtil.isValidNumberForRegion(phoneUtil.parse(digits, region), region)
+    const candidate = raw.startsWith('+') ? raw : digits
+    return phoneUtil.isValidNumberForRegion(
+      phoneUtil.parse(candidate, normalizedRegion),
+      normalizedRegion
+    )
   } catch {
     return false
   }
 }
 
-// Convert national digits + region to E.164 (e.g. 'PK' + '03012345678' -> '+923012345678').
+// Convert national digits + region to E.164 (e.g. 'EG' + '01012345678' -> '+201012345678').
 // Handles trunk/leading zeros correctly, unlike a naive '+' + callingCode + digits concat.
 export function toE164(input, region) {
-  const digits = getNationalDigits(input)
-  if (!digits || !region) return digits
+  const raw = typeof input === 'string' ? input.trim() : String(input ?? '').trim()
+  const normalizedRegion = normalizeRegion(region)
+  const digits = getNationalDigits(raw)
+  if (!digits || !normalizedRegion) return digits
   try {
-    return phoneUtil.format(phoneUtil.parse(digits, region), PhoneNumberFormat.E164)
+    const candidate = raw.startsWith('+') ? raw : digits
+    return phoneUtil.format(
+      phoneUtil.parse(candidate, normalizedRegion),
+      PhoneNumberFormat.E164
+    )
   } catch {
     return digits
   }
@@ -51,11 +66,13 @@ export function toE164(input, region) {
 
 // An example national number for the region, used in friendly error messages.
 export function getPhoneExample(region) {
-  if (!region) return ''
+  const normalizedRegion = normalizeRegion(region)
+  if (!normalizedRegion) return ''
   try {
     const example =
-      phoneUtil.getExampleNumberForType(region, PhoneNumberType.MOBILE) ||
-      phoneUtil.getExampleNumber(region)
+      phoneUtil.getExampleNumberForType(normalizedRegion, PhoneNumberType.MOBILE) ||
+      phoneUtil.getExampleNumber(normalizedRegion)
+    if (!example) return ''
     return phoneUtil.format(example, PhoneNumberFormat.NATIONAL)
   } catch {
     return ''
@@ -70,11 +87,11 @@ export function getPhoneMaxLength(region) {
   return digits.length > 0 ? digits.length : 20
 }
 
-// ponytail: self-check
+// Self-check
 export function _demo() {
-  const ok = isValidPhoneNumber('03012345678', 'PK') === true
-  const rejectsWrongRegion = isValidPhoneNumber('03012345678', 'US') === false
-  const formats = formatPhoneNumber('03012345678', 'PK').includes(' ')
+  const ok = isValidPhoneNumber('01012345678', 'EG') === true
+  const rejectsWrongRegion = isValidPhoneNumber('01012345678', 'US') === false
+  const formats = formatPhoneNumber('01012345678', 'EG').includes(' ')
   if (!ok || !rejectsWrongRegion || !formats) throw new Error('phone helper self-check failed')
   return true
 }

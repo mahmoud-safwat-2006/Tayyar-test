@@ -57,17 +57,14 @@ export default function AdjustPointsForm({
     {
       _id: 'user1',
       name: 'John Doe',
-      avatar: 'https://via.placeholder.com/40',
     },
     {
       _id: 'user2',
       name: 'Jane Smith',
-      avatar: 'https://via.placeholder.com/40',
     },
     {
       _id: 'user3',
       name: 'Mike Johnson',
-      avatar: 'https://via.placeholder.com/40',
     },
   ];
 

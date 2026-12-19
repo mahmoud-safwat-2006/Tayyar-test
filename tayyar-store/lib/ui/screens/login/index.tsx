@@ -1,11 +1,11 @@
 // Core
 import { Formik } from "formik";
 import { useMemo, useState } from "react";
-import { SafeAreaView } from "react-native-safe-area-context";
-// React Native
+import { useTranslation } from "react-i18next";
 import {
-  KeyboardAvoidingView,
+  I18nManager,
   Image,
+  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -14,37 +14,38 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-// Components
-// Icon
+import { SafeAreaView } from "react-native-safe-area-context";
 import Icon from "react-native-vector-icons/FontAwesome6";
-// Schemas
-import { SignInSchema } from "@/lib/utils/schema";
-// Hook
-import useLogin from "@/lib/hooks/useLogin";
-// Interface
-import { useApptheme } from "@/lib/context/theme.context";
-import { ILoginInitialValues } from "@/lib/utils/interfaces";
-import { useTranslation } from "react-i18next";
-import { CustomContinueButton } from "../../useable-components";
+
+// Context & Hooks
 import { useStoreMode } from "@/lib/context/global/store-mode.context";
+import { useApptheme } from "@/lib/context/theme.context";
+import useLogin from "@/lib/hooks/useLogin";
+
+// Mode, Schemas, Interfaces & Components
 import { STORE_SERVER_MODES, StoreServerMode } from "@/lib/mode/store-mode";
+import { ILoginInitialValues } from "@/lib/utils/interfaces";
+import { SignInSchema } from "@/lib/utils/schema";
+import { CustomContinueButton } from "../../useable-components";
 
-const multiVendorDemoCredentials: ILoginInitialValues = {
-  username:
-    process.env.EXPO_PUBLIC_MULTI_VENDOR_STORE_DEMO_USERNAME ??
-    (__DEV__ ? "FalafelTmeer@yopmail.com" : ""),
-  password:
-    process.env.EXPO_PUBLIC_MULTI_VENDOR_STORE_DEMO_PASSWORD ??
-    (__DEV__ ? "Yalla0014yalla0014@" : ""),
-};
+const getInitialCredentials = (mode: StoreServerMode): ILoginInitialValues => {
+  if (!__DEV__) {
+    return { username: "", password: "" };
+  }
 
-const singleVendorDemoCredentials: ILoginInitialValues = {
-  username:
-    process.env.EXPO_PUBLIC_SINGLE_VENDOR_STORE_DEMO_USERNAME ??
-    (__DEV__ ? "store@fastfresh.local" : ""),
-  password:
-    process.env.EXPO_PUBLIC_SINGLE_VENDOR_STORE_DEMO_PASSWORD ??
-    (__DEV__ ? "Store@12345" : ""),
+  return mode === STORE_SERVER_MODES.MULTI
+    ? {
+        username:
+          process.env.EXPO_PUBLIC_MULTI_VENDOR_STORE_DEMO_USERNAME ?? "",
+        password:
+          process.env.EXPO_PUBLIC_MULTI_VENDOR_STORE_DEMO_PASSWORD ?? "",
+      }
+    : {
+        username:
+          process.env.EXPO_PUBLIC_SINGLE_VENDOR_STORE_DEMO_USERNAME ?? "",
+        password:
+          process.env.EXPO_PUBLIC_SINGLE_VENDOR_STORE_DEMO_PASSWORD ?? "",
+      };
 };
 
 const LoginScreen = () => {
@@ -57,17 +58,11 @@ const LoginScreen = () => {
   const { isLogging, onLogin } = useLogin();
   const { isModeToggleEnabled, isSwitchingMode, mode, selectMode } =
     useStoreMode();
-  const loginInitialValues = useMemo(
-    () =>
-      mode === STORE_SERVER_MODES.MULTI
-        ? multiVendorDemoCredentials
-        : singleVendorDemoCredentials,
-    [mode],
-  );
+  const loginInitialValues = useMemo(() => getInitialCredentials(mode), [mode]);
 
   // Handlers
   const onLoginHandler = async (creds: ILoginInitialValues) => {
-    await onLogin(creds.username, creds.password);
+    await onLogin(creds.username.trim(), creds.password);
   };
 
   const onSelectMode = async (nextMode: StoreServerMode) => {
@@ -90,214 +85,211 @@ const LoginScreen = () => {
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ flexGrow: 1 }}
+          keyboardShouldPersistTaps="handled"
         >
           <Formik
             initialValues={loginInitialValues}
-            enableReinitialize={true}
+            enableReinitialize
             validationSchema={SignInSchema}
             onSubmit={onLoginHandler}
           >
-            {({ handleChange, handleBlur, handleSubmit, values, errors }) => {
-              return (
-                <View className="flex-1 items-center">
-                  {isModeToggleEnabled && (
-                    <View
-                      className="flex-row self-stretch"
-                      style={{
-                        minHeight: 56,
-                        borderBottomColor: appTheme.borderLineColor,
-                        borderBottomWidth: StyleSheet.hairlineWidth,
-                      }}
-                    >
-                      {[
-                        {
-                          label: t("Multi Vendor"),
-                          value: STORE_SERVER_MODES.MULTI,
-                        },
-                        {
-                          label: t("Single Vendor"),
-                          value: STORE_SERVER_MODES.SINGLE,
-                        },
-                      ].map((option) => {
-                        const selected = mode === option.value;
-                        return (
-                          <TouchableOpacity
-                            key={option.value}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected }}
-                            disabled={isLogging || isSwitchingMode}
-                            onPress={() => onSelectMode(option.value)}
-                            className="flex-1 flex-row items-center justify-center px-2"
-                            style={{
-                              backgroundColor: selected
-                                ? `${appTheme.primary}12`
-                                : "transparent",
-                              borderBottomColor: selected
+            {({
+              handleChange,
+              handleBlur,
+              handleSubmit,
+              values,
+              errors,
+              touched,
+            }) => (
+              <View className="flex-1 items-center">
+                {isModeToggleEnabled && (
+                  <View
+                    className="flex-row self-stretch"
+                    style={{
+                      minHeight: 56,
+                      borderBottomColor: appTheme.borderLineColor,
+                      borderBottomWidth: StyleSheet.hairlineWidth,
+                    }}
+                  >
+                    {[
+                      {
+                        label: t("Multi Vendor"),
+                        value: STORE_SERVER_MODES.MULTI,
+                      },
+                      {
+                        label: t("Single Vendor"),
+                        value: STORE_SERVER_MODES.SINGLE,
+                      },
+                    ].map((option) => {
+                      const selected = mode === option.value;
+                      return (
+                        <TouchableOpacity
+                          key={option.value}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          disabled={isLogging || isSwitchingMode}
+                          onPress={() => void onSelectMode(option.value)}
+                          className="flex-1 flex-row items-center justify-center gap-2 px-2"
+                          style={{
+                            backgroundColor: selected
+                              ? `${appTheme.primary}12`
+                              : "transparent",
+                            borderBottomColor: selected
+                              ? appTheme.primary
+                              : "transparent",
+                            borderBottomWidth: 2,
+                            opacity: isLogging || isSwitchingMode ? 0.65 : 1,
+                          }}
+                        >
+                          <Icon
+                            name={
+                              option.value === STORE_SERVER_MODES.MULTI
+                                ? "grip"
+                                : "store"
+                            }
+                            size={16}
+                            color={
+                              selected
                                 ? appTheme.primary
-                                : "transparent",
-                              borderBottomWidth: 2,
-                              opacity: isLogging || isSwitchingMode ? 0.65 : 1,
+                                : appTheme.fontSecondColor
+                            }
+                          />
+                          <Text
+                            className="text-center text-sm font-semibold"
+                            style={{
+                              color: selected
+                                ? appTheme.primary
+                                : appTheme.fontSecondColor,
                             }}
                           >
-                            <Icon
-                              name={
-                                option.value === STORE_SERVER_MODES.MULTI
-                                  ? "grip"
-                                  : "store"
-                              }
-                              size={16}
-                              color={
-                                selected
-                                  ? appTheme.primary
-                                  : appTheme.fontSecondColor
-                              }
-                              style={{ marginRight: 8 }}
-                            />
-                            <Text
-                              className="text-center text-sm font-semibold"
-                              style={{
-                                color: selected
-                                  ? appTheme.primary
-                                  : appTheme.fontSecondColor,
-                              }}
-                            >
-                              {option.label}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
+                            {option.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+
+                <View className="flex-1 w-full p-5 items-center justify-center gap-y-2">
+                  <Image
+                    accessibilityLabel={t("Store app logo")}
+                    accessibilityRole="image"
+                    // eslint-disable-next-line @typescript-eslint/no-require-imports
+                    source={require("@/lib/assets/images/icon.png")}
+                    resizeMode="contain"
+                    style={{
+                      width: 128,
+                      height: 128,
+                      borderRadius: 28,
+                      marginBottom: 16,
+                    }}
+                  />
+
+                  <Icon name="envelope" size={30} color={appTheme.primary} />
+
+                  <Text
+                    className="text-center text-xl font-semibold"
+                    style={{ color: appTheme.fontMainColor }}
+                  >
+                    {t("Enter Your Credentials to login")}
+                  </Text>
+                  <Text
+                    className="text-center text-sm mb-5"
+                    style={{ color: appTheme.fontSecondColor }}
+                  >
+                    {t("We'll check if you have an account")}
+                  </Text>
+
+                  <View
+                    className="flex-row items-center border rounded-lg px-3 mb-[-4]"
+                    style={{
+                      backgroundColor: appTheme.themeBackground,
+                      borderColor: appTheme.borderLineColor,
+                    }}
+                  >
+                    <TextInput
+                      className="flex-1 h-12 text-base"
+                      style={{
+                        color: appTheme.fontMainColor,
+                        textAlign: I18nManager.isRTL ? "right" : "left",
+                      }}
+                      placeholder={t("Username or Email")}
+                      placeholderTextColor={appTheme.fontSecondColor}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="email-address"
+                      value={values.username}
+                      onChangeText={handleChange("username")}
+                      onBlur={handleBlur("username")}
+                    />
+                  </View>
+                  {touched.username && errors.username && (
+                    <Text
+                      style={{
+                        color: appTheme.textErrorColor,
+                        marginBottom: 8,
+                        fontSize: 14,
+                      }}
+                    >
+                      {t(errors.username)}
+                    </Text>
                   )}
 
-                  <View className="flex-1 w-full p-5 items-center justify-center gap-y-2">
-                    <Image
-                      accessibilityLabel={t("Store app logo")}
-                      accessibilityRole="image"
-                      // eslint-disable-next-line @typescript-eslint/no-require-imports
-                      source={require("@/lib/assets/images/icon.png")}
-                      resizeMode="contain"
-                      style={{
-                        width: 128,
-                        height: 128,
-                        borderRadius: 28,
-                        marginBottom: 16,
-                      }}
-                    />
-
-                    {/* Icon */}
-                    <Icon name="envelope" size={30} color={appTheme.primary} />
-
-                    {/* Title */}
-                    <Text
-                      className="text-center text-xl font-semibold"
-                      style={{ color: appTheme.fontMainColor }}
-                    >
-                      {t("Enter Your Credentials to login")}
-                    </Text>
-                    <Text
-                      className="text-center text-sm mb-5"
-                      style={{ color: appTheme.fontSecondColor }}
-                    >
-                      {t("We'll check if you have an account")}
-                    </Text>
-
-                    {/* Email Input */}
-
-                    <View
-                      className="flex-row items-center border rounded-lg px-3  mb-[-4]"
-                      style={{
-                        backgroundColor: appTheme.themeBackground,
-                        borderColor: appTheme.borderLineColor,
-                      }}
-                    >
-                      <TextInput
-                        className="flex-1 h-12 text-bas"
-                        style={{ color: appTheme.fontMainColor }}
-                        placeholder={t("Username or Email")}
-                        value={values.username}
-                        onChangeText={handleChange("username")}
-                        onBlur={handleBlur("username")}
-                      />
-                    </View>
-                    {errors.username && (
-                      <Text
-                        style={{
-                          color: appTheme.textErrorColor,
-                          marginBottom: 8,
-                          fontSize: 14,
-                        }}
-                      >
-                        {errors?.username}
-                      </Text>
-                    )}
-
-                    {/* Password Input */}
-                    <View
-                      className="flex-row items-center border rounded-lg px-3 mb-[-4]"
-                      style={{
-                        backgroundColor: appTheme.themeBackground,
-                        borderColor: appTheme.borderLineColor,
-                      }}
-                    >
-                      <TextInput
-                        className="flex-1 h-12 text-base"
-                        style={{ color: appTheme.fontMainColor }}
-                        placeholder={t("Password")}
-                        secureTextEntry={!passwordVisible}
-                        value={values.password}
-                        onChangeText={handleChange("password")}
-                        onBlur={handleBlur("password")}
-                      />
-                      <TouchableOpacity
-                        onPress={() => setPasswordVisible(!passwordVisible)}
-                        className="ml-2"
-                      >
-                        <Icon
-                          name={passwordVisible ? "eye-slash" : "eye"}
-                          size={14}
-                          color={appTheme.fontMainColor}
-                        />
-                      </TouchableOpacity>
-                    </View>
-
-                    {errors.password && (
-                      <Text
-                        style={{
-                          color: appTheme.textErrorColor,
-                          marginBottom: 8,
-                          fontSize: 14,
-                        }}
-                      >
-                        {errors?.password}
-                      </Text>
-                    )}
-                    {/* Login Button */}
-                    <CustomContinueButton
-                      title={t("Login")}
-                      disabled={isLogging || isSwitchingMode}
-                      isLoading={isLogging}
-                      onPress={() => handleSubmit()}
-                    />
-                    {/* <TouchableOpacity
-                    className="h-12 rounded-3xl py-3 mt-10 w-full"
-                    style={{ backgroundColor: appTheme.primary }}
-                    onPress={() => handleSubmit()}
+                  <View
+                    className="flex-row items-center border rounded-lg px-3 mb-[-4]"
+                    style={{
+                      backgroundColor: appTheme.themeBackground,
+                      borderColor: appTheme.borderLineColor,
+                    }}
                   >
-                    {isLogging ? (
-                      <SpinnerComponent />
-                    ) : (
-                      <Text
-                        className="text-center  text-lg font-medium"
-                        style={{ color: appTheme.fontMainColor }}
-                      >
-                        {t("Login")}
-                      </Text>
-                    )}
-                  </TouchableOpacity> */}
+                    <TextInput
+                      className="flex-1 h-12 text-base"
+                      style={{
+                        color: appTheme.fontMainColor,
+                        textAlign: I18nManager.isRTL ? "right" : "left",
+                      }}
+                      placeholder={t("Password")}
+                      placeholderTextColor={appTheme.fontSecondColor}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      secureTextEntry={!passwordVisible}
+                      value={values.password}
+                      onChangeText={handleChange("password")}
+                      onBlur={handleBlur("password")}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setPasswordVisible(!passwordVisible)}
+                      className="ms-2"
+                    >
+                      <Icon
+                        name={passwordVisible ? "eye-slash" : "eye"}
+                        size={14}
+                        color={appTheme.fontMainColor}
+                      />
+                    </TouchableOpacity>
                   </View>
+
+                  {touched.password && errors.password && (
+                    <Text
+                      style={{
+                        color: appTheme.textErrorColor,
+                        marginBottom: 8,
+                        fontSize: 14,
+                      }}
+                    >
+                      {t(errors.password)}
+                    </Text>
+                  )}
+
+                  <CustomContinueButton
+                    title={t("Login")}
+                    disabled={isLogging || isSwitchingMode}
+                    isLoading={isLogging}
+                    onPress={() => handleSubmit()}
+                  />
                 </View>
-              );
-            }}
+              </View>
+            )}
           </Formik>
         </ScrollView>
       </SafeAreaView>

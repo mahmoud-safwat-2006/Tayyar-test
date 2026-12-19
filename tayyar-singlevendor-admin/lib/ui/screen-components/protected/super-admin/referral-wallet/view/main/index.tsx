@@ -62,7 +62,7 @@ export default function ReferralWalletMain({
     {
       _id: '1',
       userName: 'John Doe',
-      avatar: 'https://via.placeholder.com/40',
+      avatar: '',
       totalReferrals: 15,
       pointsEarned: 1500,
       pointsRedeemed: 500,
@@ -73,7 +73,7 @@ export default function ReferralWalletMain({
     {
       _id: '2',
       userName: 'Jane Smith',
-      avatar: 'https://via.placeholder.com/40',
+      avatar: '',
       totalReferrals: 23,
       pointsEarned: 2300,
       pointsRedeemed: 800,
@@ -84,7 +84,7 @@ export default function ReferralWalletMain({
     {
       _id: '3',
       userName: 'Mike Johnson',
-      avatar: 'https://via.placeholder.com/40',
+      avatar: '',
       totalReferrals: 8,
       pointsEarned: 800,
       pointsRedeemed: 200,

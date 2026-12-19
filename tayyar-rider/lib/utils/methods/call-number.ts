@@ -1,40 +1,40 @@
+import i18next from "i18next";
 import { Alert, Linking } from "react-native";
 
 const formatPhoneNumber = (phone: string): string => {
-  // Remove all non-numeric characters except '+'
-  return phone.replace(/[^\d+]/g, "");
+  const trimmed = phone.trim();
+  const hasLeadingPlus = trimmed.startsWith("+");
+  const digits = trimmed.replace(/\D/g, "");
+  return hasLeadingPlus ? `+${digits}` : digits;
 };
 
-// export const callNumber = (phone: string) => {
-//   let phoneNumber = phone;
-//   if (Platform.OS !== "android") {
-//     phoneNumber = `telprompt:${phone}`;
-//   } else {
-//     phoneNumber = `tel:${phone}`;
-//   }
+export const callNumber = async (
+  phoneNumber?: string | null,
+): Promise<boolean> => {
+  if (!phoneNumber || typeof phoneNumber !== "string") {
+    Alert.alert(i18next.t("Error"), i18next.t("Phone number is not available"));
+    return false;
+  }
 
-//   phoneNumber = formatPhoneNumber(phoneNumber);
-//   console.log({ phoneNumber });
-
-//   Linking.canOpenURL(phoneNumber)
-//     .then((supported) => {
-//       if (!supported) {
-//         Alert.alert("Phone number is not available");
-//       } else {
-//         return Linking.openURL(phoneNumber);
-//       }
-//     })
-//     .catch((err) => console.log(err));
-// };
-
-export const callNumber = async (phoneNumber: string) => {
   const formattedNumber = formatPhoneNumber(phoneNumber);
+  if (formattedNumber.replace(/\+/g, "").length < 3) {
+    Alert.alert(i18next.t("Error"), i18next.t("Phone number is not available"));
+    return false;
+  }
+
   const url = `tel:${formattedNumber}`;
 
-  const supported = await Linking.canOpenURL(url);
-  if (supported) {
-    Linking.openURL(url);
-  } else {
-    Alert.alert("Error", "Calling is not supported on this device");
+  try {
+    await Linking.openURL(url);
+    return true;
+  } catch (error) {
+    if (__DEV__) {
+      console.warn("Unable to initiate phone call:", error);
+    }
+    Alert.alert(
+      i18next.t("Error"),
+      i18next.t("Calling is not supported on this device"),
+    );
+    return false;
   }
 };

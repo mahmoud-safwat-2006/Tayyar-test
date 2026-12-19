@@ -32,31 +32,44 @@ function HomeProcessingOrdersMain(props: IOrderTabsComponentProps) {
     useOrders();
   useKeepAwake();
 
-  // const { loading: mutateLoading } = useAcceptOrder();
-
   // States
   const [refreshing, setRefreshing] = useState(false);
   const [showDetails, setShowDetails] = useState<Record<string, boolean>>({});
 
-  // Handlers
-  const orders = useMemo(
-    () =>
-      processingOrders.filter((order) =>
-        currentTab === ORDER_DISPATCH_TYPE[0]
-          ? !order?.isPickedUp
-          : order?.isPickedUp,
-      ),
-    [currentTab, processingOrders],
+  const safeProcessingOrders = useMemo(
+    () => processingOrders ?? [],
+    [processingOrders],
   );
 
-  const onRefresh = async () => {
+  const deliveryCount = useMemo(
+    () => safeProcessingOrders.filter((order) => !order?.isPickedUp).length,
+    [safeProcessingOrders],
+  );
+
+  const pickupCount = useMemo(
+    () =>
+      safeProcessingOrders.filter((order) => Boolean(order?.isPickedUp)).length,
+    [safeProcessingOrders],
+  );
+
+  const orders = useMemo(
+    () =>
+      safeProcessingOrders.filter((order) =>
+        currentTab === ORDER_DISPATCH_TYPE[0]
+          ? !order?.isPickedUp
+          : Boolean(order?.isPickedUp),
+      ),
+    [currentTab, safeProcessingOrders],
+  );
+
+  const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await refetch();
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [refetch]);
 
   const toggleShowDetails = useCallback((itemId: string) => {
     setShowDetails((prev) => ({ ...prev, [itemId]: !prev[itemId] }));
@@ -74,33 +87,19 @@ function HomeProcessingOrdersMain(props: IOrderTabsComponentProps) {
     [route.key, showDetails, toggleShowDetails],
   );
 
-  const renderEmptyState = () => (
-    <View
-      style={{
-        flex: 1,
-        width: "100%",
-        justifyContent: "center",
-        alignItems: "center",
-      }}
-    >
-      <WalletIcon height={100} width={100} color={appTheme.fontMainColor} />
-      {orders?.length === 0 ? (
+  const renderEmptyState = useCallback(
+    () => (
+      <View style={style.emptyContainer}>
+        <WalletIcon height={100} width={100} color={appTheme.fontMainColor} />
         <Text
-          style={{
-            color: appTheme.fontSecondColor,
-            fontSize: 18,
-            fontWeight: "500",
-            fontFamily: "Inter",
-          }}
+          className="font-[Inter] text-[18px] font-[500] text-center px-6 mt-3"
+          style={{ color: appTheme.secondaryTextColor }}
         >
           {t(NO_ORDER_PROMPT[route.key])}
         </Text>
-      ) : (
-        <Text style={{ color: appTheme.fontMainColor }}>
-          {t("Pull down to refresh")}
-        </Text>
-      )}
-    </View>
+      </View>
+    ),
+    [appTheme.fontMainColor, appTheme.secondaryTextColor, route.key, t],
   );
 
   return (
@@ -112,39 +111,36 @@ function HomeProcessingOrdersMain(props: IOrderTabsComponentProps) {
         options={ORDER_DISPATCH_TYPE}
         selectedTab={currentTab}
         setSelectedTab={setCurrentTab}
-        deliveryCount={
-          processingOrders?.filter((o) => !o.isPickedUp).length ?? 0
-        }
-        pickupCount={
-          processingOrders?.filter((o) => !!o.isPickedUp).length ?? 0
-        }
+        deliveryCount={deliveryCount}
+        pickupCount={pickupCount}
       />
 
       <View className="flex-1 w-full">
-        {loading && (!orders || orders.length < 1) ? (
+        {loading && orders.length < 1 ? (
           <View className="flex-1">
             <Spinner />
           </View>
-        ) : orders?.length > 0 ? (
+        ) : (
           <FlatList
             className="w-full"
             contentContainerStyle={[
               style.listContent,
+              orders.length === 0 && style.emptyListContent,
               { paddingBottom: tabBarHeight + 24 },
             ]}
-            keyExtractor={(item) => item._id}
+            keyExtractor={(item, index) =>
+              item?._id ?? item?.orderId ?? String(index)
+            }
             data={orders}
             showsVerticalScrollIndicator={false}
             refreshing={refreshing}
             onRefresh={onRefresh}
-            initialNumToRender={20} // render more items up front
-            maxToRenderPerBatch={20} // reduce batching delays
-            windowSize={5} // keep more items around viewport
+            initialNumToRender={20}
+            maxToRenderPerBatch={20}
+            windowSize={5}
             renderItem={renderOrderItem}
             ListEmptyComponent={renderEmptyState}
           />
-        ) : (
-          renderEmptyState()
         )}
       </View>
     </View>
@@ -157,5 +153,15 @@ const style = StyleSheet.create({
   container: { flex: 1 },
   listContent: {
     paddingBottom: 16,
+  },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: "center",
+  },
+  emptyContainer: {
+    flex: 1,
+    width: "100%",
+    justifyContent: "center",
+    alignItems: "center",
   },
 });

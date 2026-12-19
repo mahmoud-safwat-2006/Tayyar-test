@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext, useLayoutEffect, useCallback } from 'react'
 import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../utils/themeColors'
-import { Ionicons, FontAwesome5, Entypo } from '@expo/vector-icons'
+import { Ionicons, Entypo } from '@expo/vector-icons'
 import { callNumber } from '../../utils/callNumber'
 import gql from 'graphql-tag'
 import { chat } from '../../apollo/queries'
@@ -160,7 +160,7 @@ export const useChatScreen = ({ navigation, route }) => {
 
     send({
       variables: {
-        orderId: orderId,
+        orderId,
         messageInput: {
           message: inputMessage.trim(),
           user: {
@@ -190,7 +190,7 @@ export const useChatScreen = ({ navigation, route }) => {
     setMessages(previousMessages => [newMessage, ...previousMessages])
     send({
       variables: {
-        orderId: orderId,
+        orderId,
         messageInput: {
           message: '',
           image: imageUrl,
@@ -204,7 +204,7 @@ export const useChatScreen = ({ navigation, route }) => {
   }
 
   // Pick from gallery -> upload to S3 -> send the returned URL.
-  const pickImage = async () => {
+  const pickImage = async() => {
     // Lazy-require so merely opening the chat never touches the native module.
     // (It throws at import if the dev client wasn't rebuilt with expo-image-picker.)
     let ImagePicker

@@ -1,5 +1,5 @@
 {
-  "name": "mobile-architecture",
+  "name": "tayyar-rider",
   "main": "expo-router/entry",
   "version": "1.0.0",
   "overrides": {
@@ -15,7 +15,10 @@
     "web": "expo start --web",
     "test": "jest --watchAll",
     "check:single-vendor-schema": "node ./scripts/check-single-vendor-schema.js",
-    "lint": "npx eslint && prettier --write .",
+    "typecheck": "tsc --noEmit",
+    "lint": "node -e \"const { spawnSync } = require('child_process'); const args = process.argv.slice(1); const r = spawnSync('eslint', args.length ? args : ['.'], { stdio: 'inherit', shell: true, env: { ...process.env, ESLINT_USE_FLAT_CONFIG: 'true' } }); process.exit(r.status ?? 1);\"",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "upload-sourcemaps": "npx sentry-expo upload-sourcemaps"
   },
   "jest": {
@@ -118,7 +121,7 @@
   },
   "private": true,
   "lint-staged": {
-    "lib/**/*.{tsx,html,css}": "prettier --write",
-    "lib/**/*.tsx": "eslint"
+    "{app,lib}/**/*.{ts,tsx,js,jsx,html,css}": "prettier --write",
+    "{app,lib}/**/*.{ts,tsx,js,jsx}": "npm run lint --"
   }
 }

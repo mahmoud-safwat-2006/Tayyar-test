@@ -1,13 +1,5 @@
 import React, { useState, useContext } from 'react'
-import {
-  Ionicons,
-  EvilIcons,
-  MaterialIcons,
-  MaterialCommunityIcons,
-  AntDesign,
-  Feather,
-  SimpleLineIcons
-} from '@expo/vector-icons'
+import { Ionicons, EvilIcons, MaterialIcons, MaterialCommunityIcons, AntDesign, SimpleLineIcons } from '@expo/vector-icons'
 import { scale } from '../../../utils/scaling'
 import styles from './styles'
 import { TouchableOpacity, View } from 'react-native'
@@ -153,7 +145,7 @@ function RightButton(props) {
   const route = useRoute()
   const themeContext = useContext(ThemeContext)
   const currentTheme = theme[themeContext.ThemeValue]
-  const { cartCount, isLoggedIn, profile } = useContext(UserContext)
+  const { cartCount } = useContext(UserContext)
   function showPasswordButton() {
     props?.titlePosition((prev) => !prev)
     setPassword((prev) => !prev)
@@ -203,7 +195,8 @@ function RightButton(props) {
   if (props?.icon === 'dots') {
     return (
       <View>
-        {password ? (
+        {password
+          ? (
           <TouchableOpacity
             activeOpacity={0.7}
             style={[styles().rightContainer, styles().passwordContainer]}
@@ -219,7 +212,8 @@ function RightButton(props) {
               </TextDefault>
             </View>
           </TouchableOpacity>
-        ) : (
+            )
+          : (
           <HeaderBackButton
             truncatedLabel=''
             labelVisible={false}
@@ -230,7 +224,7 @@ function RightButton(props) {
             )}
             onPress={showPasswordButton}
           />
-        )}
+            )}
       </View>
     )
   } else if (props?.icon === 'cart') {
@@ -288,8 +282,8 @@ function DarkBackButton(props) {
     <View
       style={{
         backgroundColor: props?.themeBackground,
-        borderRadius: 5,
-    
+        borderRadius: 5
+
       }}
     >
       <Ionicons

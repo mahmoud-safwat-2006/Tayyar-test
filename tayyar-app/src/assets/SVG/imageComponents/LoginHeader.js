@@ -1,7 +1,5 @@
-import React, { useContext } from 'react'
-import Svg, { Path, Ellipse, Circle, Rect } from 'react-native-svg'
-import ThemeContext from '../../../ui/ThemeContext/ThemeContext'
-import { theme } from '../../../utils/themeColors'
+import React from 'react'
+import Svg, { Path } from 'react-native-svg'
 
 function LoginHeader() {
   return (

@@ -72,7 +72,7 @@ export default function CommissionRateMain() {
       page: currentPage,
       limit: rowsPerPage,
       search: deferredSearchTerm || undefined,
-      sortBy: sortField === 'commissionRate' ? 'COMMISSION_RATE' : 'NAME',
+      sortBy: sortField === 'commissionRate' ? 'commissionRate' : 'name',
       sortOrder: sortOrder === -1 ? 'DESC' : 'ASC',
     },
     {

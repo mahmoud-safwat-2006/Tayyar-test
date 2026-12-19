@@ -4,12 +4,11 @@ import { View } from "react-native";
 import ProfileHeader from "../../screen-components/profile/header";
 import ProfileMain from "../../screen-components/profile/view/main";
 
-export default function ComponentName() {
+export default function ProfileScreen() {
   const { appTheme } = useApptheme();
   return (
     <View
-      className="w-full h-full"
-      // edges={{ bottom: "off", top: "additive" }}
+      className="flex-1 w-full"
       style={{
         backgroundColor: appTheme.themeBackground,
       }}

@@ -1,7 +1,7 @@
 import React, { useContext, useEffect, useLayoutEffect, useState } from 'react'
-import { View, TouchableOpacity, FlatList, StatusBar, Platform, Modal } from 'react-native'
+import { View, TouchableOpacity, FlatList, StatusBar, Platform } from 'react-native'
 import { NetworkStatus, useMutation } from '@apollo/client'
-import { AntDesign, EvilIcons, SimpleLineIcons, MaterialIcons, MaterialCommunityIcons, Feather } from '@expo/vector-icons'
+import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons'
 
 import gql from 'graphql-tag'
 
@@ -17,7 +17,6 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native'
 import EmptyAddress from '../../assets/SVG/imageComponents/EmptyAddress'
 import analytics from '../../utils/analytics'
 import { FlashMessage } from '../../ui/FlashMessage/FlashMessage'
-import navigationService from '../../routes/navigationService'
 import { HeaderBackButton } from '@react-navigation/elements'
 import CustomHomeIcon from '../../assets/SVG/imageComponents/CustomHomeIcon'
 import CustomWorkIcon from '../../assets/SVG/imageComponents/CustomWorkIcon'
@@ -107,13 +106,15 @@ function Addresses() {
                 setdeleteAllModalVisible(true)
               }}
             >
-              {loadingAddressMutation ? (
+              {loadingAddressMutation
+                ? (
                 <Spinner backColor='transparent' size='small' />
-              ) : (
+                  )
+                : (
                 <TextDefault textColor={currentTheme.red600} H5 bolder numberOfLines={1}>
                   {t('delete')}
                 </TextDefault>
-              )}
+                  )}
             </TouchableOpacity>
           )
         } else {
@@ -190,7 +191,7 @@ function Addresses() {
     })
   }
 
-  const confirmBulkDelete = async () => {
+  const confirmBulkDelete = async() => {
     mutateBulkDelete({
       variables: { ids: selectedAddresses }
     })
@@ -211,7 +212,7 @@ function Addresses() {
     // setSelectedAddressId(null)
   }
 
-  const confirmSingleDelete = async () => {
+  const confirmSingleDelete = async() => {
     await mutate({ variables: { id: selectedAddressId._id } })
       .then((response) => {
         console.log('Mutation success:', response)
@@ -223,7 +224,7 @@ function Addresses() {
     setDeleteModalVisible(false)
   }
 
-  const { isConnected: connect, setIsConnected: setConnect } = useNetworkStatus()
+  const { isConnected: connect } = useNetworkStatus()
   if (!connect) return <ErrorView refetchFunctions={[refetchProfile]} />
 
   return (
@@ -250,11 +251,11 @@ function Addresses() {
                   <View style={[styles(currentTheme).homeIcon]}>
                     {addressIcons[address.label]
                       ? React.createElement(addressIcons[address.label], {
-                          fill: currentTheme.darkBgFont
-                        })
-                      : React.createElement(addressIcons['Other'], {
-                          fill: currentTheme.darkBgFont
-                        })}
+                        fill: currentTheme.darkBgFont
+                      })
+                      : React.createElement(addressIcons.Other, {
+                        fill: currentTheme.darkBgFont
+                      })}
                   </View>
 
                   {/* addresses */}

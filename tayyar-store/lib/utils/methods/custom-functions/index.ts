@@ -2,6 +2,7 @@ import { ORDER_STATUS_ENUM } from "../../enums";
 import { IRestaurantProfile, IReview } from "../../interfaces";
 import { IOrder } from "../../interfaces/order.interface";
 import { parseTimestamp } from "../date-time";
+
 function calculateDistance(
   latS: number,
   lonS: number,
@@ -21,21 +22,26 @@ function calculateDistance(
   const d = R * c;
   return d;
 }
+
 function toRad(Value: number) {
   return (Value * Math.PI) / 180;
 }
+
 const calulateRemainingTime = (order: IOrder) => {
-  const expectedTime = [
-    ORDER_STATUS_ENUM.ACCEPTED,
-    ORDER_STATUS_ENUM.ASSIGNED,
-  ].includes(order?.orderStatus)
-    ? order?.preparationTime
-    : order?.completionTime;
+  const status = order?.orderStatus;
+  const expectedTime =
+    status === ORDER_STATUS_ENUM.ACCEPTED ||
+    status === ORDER_STATUS_ENUM.ASSIGNED
+      ? order?.preparationTime
+      : order?.completionTime;
   const expectedAt = parseTimestamp(expectedTime);
   if (!expectedAt) return 0;
-  const remainingTime = Math.floor((expectedAt.getTime() - Date.now()) / 1000 / 60);
+  const remainingTime = Math.floor(
+    (expectedAt.getTime() - Date.now()) / 1000 / 60,
+  );
   return remainingTime > 0 ? remainingTime : 0;
 };
+
 function calculateDaysAgo(targetDate: number) {
   const currentDate = new Date().getTime();
   const timeDifference = currentDate - targetDate;
@@ -66,15 +72,19 @@ function groupAndCount(array = [], key: string) {
 }
 
 function sortReviews(reviews: IReview[], sortBy: string) {
+  const sorted = [...reviews];
   if (sortBy === "newest") {
-    return reviews.sort(
+    return sorted.sort(
       (a: IReview, b: IReview) => Number(b.createdAt) - Number(a.createdAt),
     );
-  } else if (sortBy === "highest") {
-    return reviews.sort((a: IReview, b: IReview) => b.rating - a.rating);
-  } else if (sortBy === "lowest") {
-    return reviews.sort((a: IReview, b: IReview) => a.rating - b.rating);
   }
+  if (sortBy === "highest") {
+    return sorted.sort((a: IReview, b: IReview) => b.rating - a.rating);
+  }
+  if (sortBy === "lowest") {
+    return sorted.sort((a: IReview, b: IReview) => a.rating - b.rating);
+  }
+  return sorted;
 }
 
 function calculateAmount(
@@ -88,8 +98,9 @@ function calculateAmount(
 }
 
 const isOpen = (restaurant: IRestaurantProfile) => {
-  if (restaurant?.openingTimes?.length < 1 || !restaurant?.isAvailable)
+  if (!restaurant?.openingTimes?.length || !restaurant?.isAvailable) {
     return false;
+  }
   const date = new Date();
   const day = date.getDay();
   const hours = date.getHours();
@@ -105,9 +116,9 @@ const isOpen = (restaurant: IRestaurantProfile) => {
     const startMinute = Number(t.startTime[1]);
     const endHour = Number(t.endTime[0]);
     const endMinute = Number(t.endTime[1]);
-    const startTime = startHour * 60 + startMinute; // Convert to minutes
-    const endTime = endHour * 60 + endMinute; // Convert to minutes
-    const currentTime = hours * 60 + minutes; // Convert to minutes
+    const startTime = startHour * 60 + startMinute;
+    const endTime = endHour * 60 + endMinute;
+    const currentTime = hours * 60 + minutes;
     return currentTime >= startTime && currentTime <= endTime;
   });
 };
@@ -115,19 +126,19 @@ const isOpen = (restaurant: IRestaurantProfile) => {
 // Function to sort restaurants based on their open status
 const sortRestaurantsByOpenStatus = (restaurants: IRestaurantProfile[]) => {
   return [...restaurants].sort((a, b) => {
-    const isOpenA = isOpen(a) ? 1 : 0; // 1 if open, 0 if closed
-    const isOpenB = isOpen(b) ? 1 : 0; // 1 if open, 0 if closed
-    return isOpenB - isOpenA; // Sort open restaurants to the top
+    const isOpenA = isOpen(a) ? 1 : 0;
+    const isOpenB = isOpen(b) ? 1 : 0;
+    return isOpenB - isOpenA;
   });
 };
 
 export {
+  calculateAmount,
+  calculateDaysAgo,
   calculateDistance,
   calulateRemainingTime,
-  calculateDaysAgo,
   groupAndCount,
-  sortReviews,
-  calculateAmount,
   isOpen,
   sortRestaurantsByOpenStatus,
+  sortReviews,
 };

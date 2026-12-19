@@ -1,4 +1,4 @@
-import React, { useContext, useLayoutEffect, useState } from 'react'
+import React, { useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react'
 import {
   View,
   TouchableOpacity,
@@ -9,31 +9,26 @@ import {
   Alert
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { MaterialIcons } from '@expo/vector-icons'
+import { HeaderBackButton } from '@react-navigation/elements'
+import { useTranslation } from 'react-i18next'
+import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import gql from 'graphql-tag'
+import { useMutation } from '@apollo/client'
 import styles from './styles'
 import { scale } from '../../utils/scaling'
 import ThemeContext from '../../ui/ThemeContext/ThemeContext'
 import { theme } from '../../utils/themeColors'
 import TextDefault from '../../components/Text/TextDefault/TextDefault'
 import { LocationContext } from '../../context/Location'
-import { MaterialIcons } from '@expo/vector-icons'
-import { HeaderBackButton } from '@react-navigation/elements'
 import navigationService from '../../routes/navigationService'
-import { useTranslation } from 'react-i18next'
 import CustomOtherIcon from '../../assets/SVG/imageComponents/CustomOtherIcon'
 import CustomHomeIcon from '../../assets/SVG/imageComponents/CustomHomeIcon'
 import CustomWorkIcon from '../../assets/SVG/imageComponents/CustomWorkIcon'
-import {
-  StackActions,
-  useFocusEffect,
-  useNavigation
-} from '@react-navigation/native'
 import { createAddress, editAddress } from '../../apollo/mutations'
-import gql from 'graphql-tag'
-import { useMutation } from '@apollo/client'
 import { FlashMessage } from '../../ui/FlashMessage/FlashMessage'
 import Spinner from '../../components/Spinner/Spinner'
 import CustomApartmentIcon from '../../assets/SVG/imageComponents/CustomApartmentIcon'
-// import UserContext from '../../context/User'
 
 const CREATE_ADDRESS = gql`
   ${createAddress}
@@ -45,59 +40,74 @@ const EDIT_ADDRESS = gql`
 function SaveAddress(props) {
   const navigation = useNavigation()
   const { t, i18n } = useTranslation()
-  const { locationData } = props?.route.params
+  const locationData = props?.route?.params?.locationData || {}
   const { setLocation } = useContext(LocationContext)
   const themeContext = useContext(ThemeContext)
-  const currentTheme = {isRTL : i18n.dir() === 'rtl', ...theme[themeContext.ThemeValue]}
-  const [selectedLabel, setSelectedLabel] = useState('')
+  const currentTheme = useMemo(
+    () => ({
+      isRTL: i18n.dir() === 'rtl',
+      ...theme[themeContext?.ThemeValue]
+    }),
+    [i18n, themeContext?.ThemeValue]
+  )
+  const [selectedLabel, setSelectedLabel] = useState(locationData?.label || '')
   const inset = useSafeAreaInsets()
-  // const [selectedLabelExist, setselectedLabelExist] = useState('')
-  // const { profile, refetchProfile, networkStatus } = useContext(UserContext)
 
-
-  const [mutate, { loading }] = useMutation(locationData?.id ? EDIT_ADDRESS : CREATE_ADDRESS, {
-    onCompleted,
-    onError
-  })
-  function onCompleted({ createAddress, editAddress }) {
+  function onCompleted({
+    createAddress: createAddressData,
+    editAddress: editAddressData
+  }) {
     FlashMessage({
       message: t('addressUpdated')
     })
 
-    const address = (createAddress || editAddress)?.addresses.find(a => a.selected) ||
-      setLocation({
-        _id: address._id,
-        label: selectedLabel,
-        deliveryAddress: locationData.deliveryAddress,
-        latitude: locationData.latitude,
-        longitude: locationData.longitude,
-        city: locationData.city
-      })
+    const addresses = (createAddressData || editAddressData)?.addresses || []
+    const address =
+      addresses.find((a) => a.selected) || addresses[addresses.length - 1]
+
+    setLocation({
+      _id: address?._id || locationData.id,
+      label: selectedLabel,
+      deliveryAddress: locationData.deliveryAddress,
+      latitude: locationData.latitude,
+      longitude: locationData.longitude,
+      city: locationData.city
+    })
+
     if (locationData.prevScreen) {
       navigation.navigate(locationData.prevScreen)
     } else {
       navigation.navigate('Main')
-      // navigation.dispatch(StackActions.popToTop())
     }
   }
 
   function onError(error) {
     FlashMessage({
-      message: `${t('errorOccured')} ${error.message}`
+      message: `${t('errorOccured')} ${error?.message || ''}`.trim()
     })
   }
 
-  useFocusEffect(() => {
-    if (Platform.OS === 'android') {
-      StatusBar.setBackgroundColor(currentTheme.menuBar)
+  const [mutate, { loading }] = useMutation(
+    locationData?.id ? EDIT_ADDRESS : CREATE_ADDRESS,
+    {
+      onCompleted,
+      onError
     }
-    StatusBar.setBarStyle(
-      themeContext.ThemeValue === 'Dark' ? 'light-content' : 'dark-content'
-    )
-  })
+  )
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS === 'android') {
+        StatusBar.setBackgroundColor(currentTheme.menuBar)
+      }
+      StatusBar.setBarStyle(
+        themeContext?.ThemeValue === 'Dark' ? 'light-content' : 'dark-content'
+      )
+    }, [currentTheme.menuBar, themeContext?.ThemeValue])
+  )
 
   useLayoutEffect(() => {
-    props?.navigation.setOptions({
+    props?.navigation?.setOptions({
       headerRight: null,
       title: t('saveAddress'),
       headerTitleStyle: {
@@ -121,7 +131,11 @@ function SaveAddress(props) {
           truncatedLabel=''
           backImage={() => (
             <View>
-              <MaterialIcons name='arrow-back' size={30} color={currentTheme.newIconColor} />
+              <MaterialIcons
+                name={currentTheme.isRTL ? 'arrow-forward' : 'arrow-back'}
+                size={30}
+                color={currentTheme.newIconColor}
+              />
             </View>
           )}
           onPress={() => {
@@ -130,11 +144,19 @@ function SaveAddress(props) {
         />
       )
     })
-  })
+  }, [
+    props?.navigation,
+    t,
+    currentTheme.newFontcolor,
+    currentTheme.newheaderBG,
+    currentTheme.newIconColor,
+    currentTheme.isRTL
+  ])
 
   const onSelectLocation = () => {
+    if (loading) return
     if (!selectedLabel) {
-      Alert.alert('Alert', t('alertLocation'))
+      Alert.alert('', t('alertLocation'))
       return
     }
 
@@ -373,7 +395,7 @@ function SaveAddress(props) {
                     {t('saveAddress')}
                   </TextDefault>
                 )}
-                {loading && <Spinner backColor={'transparent'} />}
+                {loading && <Spinner backColor='transparent' />}
               </TouchableOpacity>
             </View>
           </ScrollView>

@@ -4,11 +4,11 @@ import { Ionicons } from '@expo/vector-icons'
 import TextDefault from '../../../components/Text/TextDefault/TextDefault'
 import { scale, verticalScale } from '../../../utils/scaling'
 
-const AccountListItem = ({ 
-  currentTheme, 
-  label, 
-  value, 
-  verified = false, 
+const AccountListItem = ({
+  currentTheme,
+  label,
+  value,
+  verified = false,
   onPress = null,
   isLast = false
 }) => {

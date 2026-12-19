@@ -8,7 +8,7 @@ export const styles = (currentTheme) =>
       backgroundColor: currentTheme?.themeBackground || '#FFFFFF'
     },
     scrollView: {
-        flex: 1
+      flex: 1
     },
     content: {
       paddingHorizontal: scale(16),
@@ -57,10 +57,10 @@ export const styles = (currentTheme) =>
       right: 0,
       padding: scale(16),
       paddingBottom: verticalScale(32),
-      backgroundColor: currentTheme?.themeBackground || '#FFFFFF',
+      backgroundColor: currentTheme?.themeBackground || '#FFFFFF'
     },
     saveButton: {
-      backgroundColor: '#F3F4F6', 
+      backgroundColor: '#F3F4F6',
       paddingVertical: verticalScale(14),
       borderRadius: 12,
       alignItems: 'center',
@@ -68,7 +68,7 @@ export const styles = (currentTheme) =>
     },
     saveButtonText: {
       fontSize: scale(16),
-      fontWeight: '500', 
-      color: '#9CA3AF' 
+      fontWeight: '500',
+      color: '#9CA3AF'
     }
   })

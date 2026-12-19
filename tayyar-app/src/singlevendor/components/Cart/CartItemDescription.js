@@ -44,7 +44,6 @@
 
 // export default CartItemDescription
 
-
 import { View, TouchableOpacity } from 'react-native'
 import React, { useContext, useState } from 'react'
 import styles from './styles'

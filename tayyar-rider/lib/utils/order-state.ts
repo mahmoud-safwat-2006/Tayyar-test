@@ -1,63 +1,100 @@
 import { RIDER_SERVER_MODES, RiderServerMode } from "@/lib/mode/rider-mode";
 import { IOrder } from "@/lib/utils/interfaces/order.interface";
 
+type OrderStateInput = Pick<
+  IOrder,
+  "orderState" | "orderStatus" | "rider" | "isPickedUp"
+>;
+
+type OrderActionInput = Pick<IOrder, "orderState" | "orderStatus" | "rider">;
+
+const normalizeStatus = (value?: string | null): string =>
+  typeof value === "string" ? value.trim().toUpperCase() : "";
+
+const hasRider = (rider: IOrder["rider"] | unknown): boolean => {
+  if (typeof rider === "string") {
+    return rider.trim().length > 0;
+  }
+  return Boolean(rider);
+};
+
 export const isNewOrderForMode = (
-  order: Pick<IOrder, "orderState" | "orderStatus" | "rider" | "isPickedUp">,
-  mode: RiderServerMode,
-) => {
+  order: OrderStateInput | null | undefined,
+  mode: RiderServerMode
+): boolean => {
+  if (!order) return false;
+
+  const orderState = normalizeStatus(order.orderState);
+  const orderStatus = normalizeStatus(order.orderStatus);
+
   const isReady =
     mode === RIDER_SERVER_MODES.SINGLE
-      ? order.orderState === "ACCEPTED" ||
-        order.orderState === "READY_FOR_PICKUP" ||
-        (!order.orderState && order.orderStatus === "ACCEPTED")
-      : order.orderStatus === "ACCEPTED";
+      ? orderState === "ACCEPTED" ||
+        orderState === "READY_FOR_PICKUP" ||
+        (!orderState && orderStatus === "ACCEPTED")
+      : orderStatus === "ACCEPTED";
 
-  return isReady && !order.rider && !order.isPickedUp;
+  return isReady && !hasRider(order.rider) && !order.isPickedUp;
 };
 
 export const isProcessingOrderForMode = (
-  order: Pick<IOrder, "orderState" | "orderStatus" | "rider" | "isPickedUp">,
-  mode: RiderServerMode,
-) => {
+  order: OrderStateInput | null | undefined,
+  mode: RiderServerMode
+): boolean => {
+  if (!order) return false;
+
+  const orderState = normalizeStatus(order.orderState);
+  const orderStatus = normalizeStatus(order.orderStatus);
+
   if (mode === RIDER_SERVER_MODES.MULTI) {
-    return (
-      ["PICKED", "ASSIGNED"].includes(order.orderStatus) && !order.isPickedUp
-    );
+    return ["PICKED", "ASSIGNED"].includes(orderStatus) && !order.isPickedUp;
   }
 
-  if (!order.rider) return false;
+  if (!hasRider(order.rider)) return false;
 
-  return order.orderState
+  return orderState
     ? ["ACCEPTED", "READY_FOR_PICKUP", "PICKED_UP", "ON_ROUTE"].includes(
-        order.orderState,
+        orderState
       )
-    : ["ASSIGNED", "PICKED"].includes(order.orderStatus);
+    : ["ASSIGNED", "PICKED"].includes(orderStatus);
 };
 
 export const canPickupOrderForMode = (
-  order: Pick<IOrder, "orderState" | "orderStatus" | "rider">,
-  mode: RiderServerMode,
-) => {
+  order: OrderActionInput | null | undefined,
+  mode: RiderServerMode
+): boolean => {
+  if (!order) return false;
+
+  const orderState = normalizeStatus(order.orderState);
+  const orderStatus = normalizeStatus(order.orderStatus);
+
   if (mode === RIDER_SERVER_MODES.MULTI) {
-    return order.orderStatus === "ASSIGNED";
+    return orderStatus === "ASSIGNED";
   }
 
-  if (!order.rider) return false;
-  return order.orderState
-    ? ["ACCEPTED", "READY_FOR_PICKUP"].includes(order.orderState)
-    : order.orderStatus === "ASSIGNED";
+  if (!hasRider(order.rider)) return false;
+
+  return orderState
+    ? ["ACCEPTED", "READY_FOR_PICKUP"].includes(orderState)
+    : orderStatus === "ASSIGNED";
 };
 
 export const canDeliverOrderForMode = (
-  order: Pick<IOrder, "orderState" | "orderStatus" | "rider">,
-  mode: RiderServerMode,
-) => {
+  order: OrderActionInput | null | undefined,
+  mode: RiderServerMode
+): boolean => {
+  if (!order) return false;
+
+  const orderState = normalizeStatus(order.orderState);
+  const orderStatus = normalizeStatus(order.orderStatus);
+
   if (mode === RIDER_SERVER_MODES.MULTI) {
-    return order.orderStatus === "PICKED";
+    return orderStatus === "PICKED";
   }
 
-  if (!order.rider) return false;
-  return order.orderState
-    ? ["PICKED_UP", "ON_ROUTE"].includes(order.orderState)
-    : order.orderStatus === "PICKED";
+  if (!hasRider(order.rider)) return false;
+
+  return orderState
+    ? ["PICKED_UP", "ON_ROUTE"].includes(orderState)
+    : orderStatus === "PICKED";
 };

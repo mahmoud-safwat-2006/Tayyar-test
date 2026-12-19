@@ -1,12 +1,5 @@
 import React, { useLayoutEffect, useEffect } from 'react'
-import {
-  View,
-  TouchableOpacity,
-  StatusBar,
-  Image,
-  TextInput,
-  ScrollView
-} from 'react-native'
+import { View, TouchableOpacity, StatusBar, TextInput, ScrollView } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import styles from './styles'
 import Spinner from '../../components/Spinner/Spinner'
@@ -16,8 +9,6 @@ import screenOptions from './screenOptions'
 import analytics from '../../utils/analytics'
 import { useForgotPassword } from './useForgotPassword'
 import { useTranslation } from 'react-i18next'
-import { Feather } from '@expo/vector-icons'
-import { scale } from '../../utils/scaling'
 import SignUpSvg from '../../assets/SVG/imageComponents/SignUpSvg'
 
 import useNetworkStatus from '../../utils/useNetworkStatus'
@@ -53,7 +44,7 @@ function ForgotPassword(props) {
     )
   }, [props?.navigation])
 
-  const { isConnected:connect,setIsConnected :setConnect} = useNetworkStatus();
+  const { isConnected: connect } = useNetworkStatus()
   if (!connect) return <ErrorView refetchFunctions={[]} />
 
   return (
@@ -131,15 +122,17 @@ function ForgotPassword(props) {
                 onPress={() => forgotPassword()}
               >
                 <TextDefault H4 textColor={currentTheme.black} bold>
-                  {loading ? (
+                  {loading
+                    ? (
                     <Spinner
                       backColor='transparent'
                       spinnerColor={currentTheme.white}
                       size='small'
                     />
-                  ) : (
-                    t('continueBtn')
-                  )}
+                      )
+                    : (
+                        t('continueBtn')
+                      )}
                 </TextDefault>
               </TouchableOpacity>
             </View>

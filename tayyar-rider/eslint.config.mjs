@@ -1,78 +1,97 @@
 import pluginJs from "@eslint/js";
-import tsPlugin from "@typescript-eslint/eslint-plugin";
-import tsParser from "@typescript-eslint/parser";
-import tseslint from "typescript-eslint";
-import prettierPlugin from "eslint-plugin-prettier";
-import unusedImportsPlugin from "eslint-plugin-unused-imports";
+import globals from "globals";
 import reactPlugin from "eslint-plugin-react";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
+import unusedImportsPlugin from "eslint-plugin-unused-imports";
+import tseslint from "typescript-eslint";
 
 export default [
   {
+    ignores: [
+      "node_modules/**",
+      ".expo/**",
+      "dist/**",
+      "build/**",
+      "android/**",
+      "ios/**",
+      "coverage/**",
+    ],
+  },
+  pluginJs.configs.recommended,
+  ...tseslint.configs.recommended,
+  {
     files: ["**/*.{js,jsx,ts,tsx}"],
     languageOptions: {
-      parser: tsParser,
+      parser: tseslint.parser,
       parserOptions: {
         ecmaVersion: 2023,
         sourceType: "module",
         ecmaFeatures: {
           jsx: true,
-          tsx: true,
         },
       },
       globals: {
-        process: "readonly",
-        module: "readonly",
-        cy: "readonly",
-        it: "readonly",
+        ...globals.es2023,
+        ...globals.node,
+        __DEV__: "readonly",
+        fetch: "readonly",
+        FormData: "readonly",
+        AbortController: "readonly",
+        URL: "readonly",
+        URLSearchParams: "readonly",
         React: "readonly",
-        google: "readonly",
         GeolocationPosition: "readonly",
         GeolocationPositionError: "readonly",
-        require: "readonly",
+        jest: "readonly",
+        describe: "readonly",
+        test: "readonly",
+        it: "readonly",
+        expect: "readonly",
+        beforeEach: "readonly",
+        afterEach: "readonly",
+      },
+    },
+    settings: {
+      react: {
+        version: "detect",
       },
     },
     plugins: {
-      "@typescript-eslint": tsPlugin,
-      prettier: prettierPlugin,
       "unused-imports": unusedImportsPlugin,
       react: reactPlugin,
       "react-hooks": reactHooksPlugin,
     },
     rules: {
-      // Allow .tsx and .jsx extensions for JSX files
-      // "react/jsx-filename-extension": [1, { extensions: [".tsx", ".jsx"] }],
       "max-lines": [
         "warn",
         { max: 500, skipBlankLines: true, skipComments: true },
       ],
-
+      "no-console": ["warn", { allow: ["warn", "error"] }],
       "react/react-in-jsx-scope": "off",
-
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
       "@typescript-eslint/no-var-requires": "off",
-
-      // Remove unused variables
-      "@typescript-eslint/no-unused-vars": [
-        "error",
-        { varsIgnorePattern: "^_", argsIgnorePattern: "^_" },
-      ],
-
-      // Remove unused imports automatically
-      "unused-imports/no-unused-imports": "error",
-
-      // Warn on unused variables but allow unused arguments prefixed with _
-      "unused-imports/no-unused-vars": "error",
-
-      // Prettier-related rules
-      // Uncomment the following line to enable prettier integration
-      // "prettier/prettier": ["error", {}, { "usePrettierrc": true }],
-
+      "@typescript-eslint/no-require-imports": "off",
       "@typescript-eslint/explicit-function-return-type": "off",
       "@typescript-eslint/no-explicit-any": "warn",
-      "react-hooks/exhaustive-deps": "warn",
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        {
+          vars: "all",
+          varsIgnorePattern: "^_",
+          args: "after-used",
+          argsIgnorePattern: "^_",
+          caughtErrors: "all",
+          caughtErrorsIgnorePattern: "^_",
+        },
+      ],
+      "unused-imports/no-unused-imports": "error",
     },
   },
-  pluginJs.configs.recommended,
-  ...tseslint.configs.recommended,
-  // reactPlugin.configs.flat.recommended,
+  {
+    files: ["scripts/**/*.js"],
+    rules: {
+      "no-console": "off",
+    },
+  },
 ];

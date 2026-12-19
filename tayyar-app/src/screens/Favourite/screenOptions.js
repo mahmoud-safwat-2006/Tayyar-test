@@ -1,21 +1,21 @@
-import { useTranslation } from 'react-i18next'
-import { BackButton } from '../../components/Header/HeaderIcons/HeaderIcons'
-import { scale } from '../../utils/scaling'
-import { HeaderBackButton } from '@react-navigation/elements'
+import React from 'react'
 import { View } from 'react-native'
+import { useTranslation } from 'react-i18next'
+import { HeaderBackButton } from '@react-navigation/elements'
 import { MaterialIcons } from '@expo/vector-icons'
+import { scale } from '../../utils/scaling'
 import navigationService from '../../routes/navigationService'
 import styles from './styles'
 
-const navigationOptions = headerText => {
-  const { t } = useTranslation() // Initializing the useTranslation hook
+const navigationOptions = () => {
+  const { t, i18n } = useTranslation()
+  const isRTL = i18n.dir() === 'rtl'
 
   return {
-    title: t('titleFavourite'), // Using translation function to get the title
+    title: t('titleFavourite'),
     headerTitleAlign: 'center',
     headerRight: null,
     headerTitleContainerStyle: {
-      // marginBottom: 10,
       paddingLeft: 20,
       paddingRight: 20,
       backgroundColor: 'black',
@@ -26,16 +26,20 @@ const navigationOptions = headerText => {
     },
     headerStyle: {
       backgroundColor: '#F5F5F5',
-      border: 1,
+      borderWidth: 1,
       borderColor: 'white',
       borderRadius: scale(10)
     },
     headerLeft: () => (
       <HeaderBackButton
-        truncatedLabel=""
+        truncatedLabel=''
         backImage={() => (
           <View style={styles().backImageContainer}>
-            <MaterialIcons name="arrow-back" size={30} color="black" />
+            <MaterialIcons
+              name={isRTL ? 'arrow-forward' : 'arrow-back'}
+              size={30}
+              color='black'
+            />
           </View>
         )}
         onPress={() => {

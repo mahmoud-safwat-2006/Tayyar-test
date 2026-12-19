@@ -9,22 +9,21 @@ import styles from '../../screens/ReferAFriend/styles'
 
 const InviteState = ({ currentTheme, referralCode: propReferralCode, onCopyCode, onShare }) => {
   const { t } = useTranslation()
-  
+
   const { data, loading, error, refetch } = useQuery(GET_MY_REFERRAL_CODE)
 
-  
-  const referralCode = data?.getMyReferralCode  || ''
-  
+  const referralCode = data?.getMyReferralCode || ''
+
   const handleRetry = () => {
     refetch()
   }
-  
+
   const handleCopyCodePress = () => {
     if (referralCode && !loading && !error) {
       onCopyCode(referralCode)
     }
   }
-  
+
   const handleSharePress = () => {
     if (referralCode && !loading && !error) {
       onShare(referralCode)
@@ -68,12 +67,15 @@ const InviteState = ({ currentTheme, referralCode: propReferralCode, onCopyCode,
           activeOpacity={0.7}
           disabled={loading}
         >
-          {loading ? (
-            <ActivityIndicator 
-              size="small" 
-              color={currentTheme.colorTextPrimary} 
+          {loading
+            ? (
+            <ActivityIndicator
+              size="small"
+              color={currentTheme.colorTextPrimary}
             />
-          ) : error ? (
+              )
+            : error
+              ? (
             <>
               <Ionicons
                 name="alert-circle-outline"
@@ -89,7 +91,8 @@ const InviteState = ({ currentTheme, referralCode: propReferralCode, onCopyCode,
                 {t('Try again')}
               </TextDefault>
             </>
-          ) : (
+                )
+              : (
             <>
               <Ionicons
                 name="copy-outline"
@@ -105,7 +108,7 @@ const InviteState = ({ currentTheme, referralCode: propReferralCode, onCopyCode,
                 {referralCode}
               </TextDefault>
             </>
-          )}
+                )}
         </TouchableOpacity>
       </View>
 

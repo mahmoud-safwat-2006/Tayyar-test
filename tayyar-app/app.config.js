@@ -4,14 +4,9 @@ module.exports = () => {
     process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY_ANDROID
   const reversedGoogleIosClientId =
     process.env.EXPO_PUBLIC_GOOGLE_IOS_REVERSED_CLIENT_ID
-
-  const fallbackUrlTypes = [
-    {
-      CFBundleURLSchemes: [
-        'com.googleusercontent.apps.650001300965-dkji7jutv8gc5m4n7cdg3nft87sauhn7'
-      ]
-    }
-  ]
+  const expoOwner = process.env.EXPO_PUBLIC_EXPO_OWNER
+  const appleTeamId = process.env.EXPO_PUBLIC_APPLE_TEAM_ID
+  const easProjectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID
 
   const googleUrlTypes = reversedGoogleIosClientId
     ? [
@@ -19,20 +14,21 @@ module.exports = () => {
           CFBundleURLSchemes: [reversedGoogleIosClientId]
         }
       ]
-    : fallbackUrlTypes
+    : []
+
   const urlTypes = [
     ...googleUrlTypes,
     { CFBundleURLSchemes: ['tayyar'] }
   ]
 
   return {
-    name: 'Tayyar Multi',
+    name: 'Tayyar',
     scheme: 'tayyar',
     version: '1.1.42',
     description:
-      "Tayyar is a starter kit food ordering app built in React Native using Expo for IOS and Android. It's made keeping good aesthetics in mind as well keeping the best coding practices in mind. Its fully customisable to easily help you in your next food delivery project. https://market.nativebase.io/view/react-native-food-delivery-backend-app",
+      'Tayyar food and local delivery app for Mansoura, Egypt.',
     slug: 'tayyar',
-    owner: 'ninjas_code',
+    ...(expoOwner ? { owner: expoOwner } : {}),
     experiments: {
       buildCacheProvider: 'eas'
     },
@@ -52,7 +48,7 @@ module.exports = () => {
         'com.apple.developer.networking.wifi-info': true,
         'com.apple.developer.usernotifications.time-sensitive': true,
         'com.apple.security.application-groups': [
-          'group.com.tayyar.shared'
+          'group.com.tayyar.eg.customer.shared'
         ],
         // Use the production APNs gateway for production builds so push
         // notifications are not silently rejected on App Store devices (SEC-013).
@@ -61,7 +57,7 @@ module.exports = () => {
       },
       supportsTablet: true,
       userInterfaceStyle: 'automatic',
-      bundleIdentifier: 'com.tayyar',
+      bundleIdentifier: 'com.tayyar.eg.customer',
       buildNumber: '144',
       icon: './assets/icon.png',
       googleServicesFile: './GoogleService-Info.plist',
@@ -86,7 +82,7 @@ module.exports = () => {
         ...(iosGoogleMapsApiKey ? { googleMapsApiKey: iosGoogleMapsApiKey } : {})
       },
       usesAppleSignIn: true,
-      appleTeamId: 'GDFK7MVY6P'
+      ...(appleTeamId ? { appleTeamId } : {})
     },
     notification: {
       iosDisplayInForeground: true,
@@ -97,7 +93,7 @@ module.exports = () => {
     },
     android: {
       versionCode: 145,
-      package: 'com.tayyar',
+      package: 'com.tayyar.eg.customer',
       userInterfaceStyle: 'automatic',
       // Disable ADB/cloud backups so the AsyncStorage DB (JWT) can't be pulled
       // off a connected device without root (SEC-002).
@@ -112,7 +108,6 @@ module.exports = () => {
             }
           : {})
       },
-      
       permissions: [
         'android.permission.ACCESS_FINE_LOCATION',
         'android.permission.ACCESS_COARSE_LOCATION',
@@ -166,17 +161,12 @@ module.exports = () => {
           }
         }
       ],
-      [
-        'expo-updates',
-        {
-          username: 'ninjas_code'
-        }
-      ],
+      expoOwner ? ['expo-updates', { username: expoOwner }] : 'expo-updates',
       [
         'expo-location',
         {
           locationAlwaysAndWhenInUsePermission:
-            'Allow $Tayyar to use your location.'
+            'Allow Tayyar to use your location to determine your delivery address.'
         }
       ],
       '@react-native-firebase/app',
@@ -213,13 +203,11 @@ module.exports = () => {
     ],
     extra: {
       singleVendorCustomerDemoEmail:
-        process.env.EXPO_PUBLIC_SINGLE_VENDOR_CUSTOMER_DEMO_EMAIL ??
-        (process.env.NODE_ENV !== 'production' ? 'customer@fresh.com' : ''),
+        process.env.EXPO_PUBLIC_SINGLE_VENDOR_CUSTOMER_DEMO_EMAIL ?? '',
       singleVendorCustomerDemoPassword:
-        process.env.EXPO_PUBLIC_SINGLE_VENDOR_CUSTOMER_DEMO_PASSWORD ??
-        (process.env.NODE_ENV !== 'production' ? 'Customer@12345' : ''),
+        process.env.EXPO_PUBLIC_SINGLE_VENDOR_CUSTOMER_DEMO_PASSWORD ?? '',
       liveActivity: {
-        appGroupId: 'group.com.tayyar.shared',
+        appGroupId: 'group.com.tayyar.eg.customer.shared',
         appScheme: 'tayyar',
         brandName: 'Tayyar',
         primaryColor: '#90E36D',
@@ -227,15 +215,11 @@ module.exports = () => {
         logoResourceName: 'tayyar_logo',
         riderResourceName: 'tayyar_rider'
       },
-      eas: {
-        projectId: '331d4e5b-b12a-434a-92ec-d6d283dc0e46'
-      }
+      ...(easProjectId ? { eas: { projectId: easProjectId } } : {})
     },
     runtimeVersion: {
       policy: 'sdkVersion'
     },
-    updates: {
-      url: 'https://u.expo.dev/331d4e5b-b12a-434a-92ec-d6d283dc0e46'
-    }
+    ...(easProjectId ? { updates: { url: `https://u.expo.dev/${easProjectId}` } } : {})
   }
 }

@@ -1,27 +1,11 @@
-// Interfaces
-import { ILazyQueryResult } from "@/lib/utils/interfaces";
-import {
-  IRiderByIdResponse,
-  IRiderCurrentWithdrawRequestResponse,
-  // IRiderEarningsResponse,
-  IRiderTransactionHistoryResponse,
-} from "@/lib/utils/interfaces/rider.interface";
-
-// Components
-import {
-  CustomContinueButton,
-  FlashMessageComponent,
-  NoRecordFound,
-} from "@/lib/ui/useable-components";
-import WithdrawModal from "../form";
-import RecentTransaction from "../recent-transactions";
-
-// Hooks
-import { useUserContext } from "@/lib/context/global/user.context";
-import { useLazyQueryQL } from "@/lib/hooks/useLazyQueryQL";
+// Core
 import { useMutation } from "@apollo/client";
-import { useEffect, useState } from "react";
+import { router } from "expo-router";
+import { GraphQLError } from "graphql";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Keyboard, ScrollView, Text, View } from "react-native";
+import ReactNativeModal from "react-native-modal";
 
 // GraphQL
 import { CREATE_WITHDRAW_REQUEST } from "@/lib/apollo/mutations/withdraw-request.mutation";
@@ -30,23 +14,39 @@ import {
   RIDER_CURRENT_WITHDRAW_REQUEST,
   RIDER_TRANSACTIONS_HISTORY,
 } from "@/lib/apollo/queries";
-import { GraphQLError } from "graphql";
 
-// Expo
-import { router } from "expo-router";
-
-// Core
-import { Keyboard, ScrollView, Text, View } from "react-native";
-import ReactNativeModal from "react-native-modal";
-
-// Skeletons
+// Context & Hooks
+import { ConfigurationContext } from "@/lib/context/global/configuration.context";
 import { useApptheme } from "@/lib/context/global/theme.context";
+import { useUserContext } from "@/lib/context/global/user.context";
+import { useLazyQueryQL } from "@/lib/hooks/useLazyQueryQL";
+
+// Constants & Interfaces
+import { MIN_WITHDRAW_AMOUNT } from "@/lib/utils/constants";
+import { ILazyQueryResult } from "@/lib/utils/interfaces";
+import {
+  IRiderByIdResponse,
+  IRiderCurrentWithdrawRequestResponse,
+  IRiderTransactionHistoryResponse,
+} from "@/lib/utils/interfaces/rider.interface";
+
+// Components & Skeletons
 import { WalletScreenMainLoading } from "@/lib/ui/skeletons";
+import {
+  CustomContinueButton,
+  FlashMessageComponent,
+  NoRecordFound,
+} from "@/lib/ui/useable-components";
+import WithdrawModal from "../form";
+import RecentTransaction from "../recent-transactions";
 
 export default function WalletMain() {
   // Hooks
   const { appTheme } = useApptheme();
+  const configuration = useContext(ConfigurationContext);
   const { t } = useTranslation();
+
+  const currencySymbol = configuration?.currencySymbol?.trim() || "EGP";
 
   // States
   const [isBottomModalOpen, setIsBottomModalOpen] = useState(false);
@@ -55,7 +55,6 @@ export default function WalletMain() {
   const { userId } = useUserContext();
 
   // Queries
-
   const {
     data: riderTransactionData,
     fetch: fetchRiderTransactions,
@@ -68,6 +67,7 @@ export default function WalletMain() {
     IRiderTransactionHistoryResponse | undefined,
     Record<string, never>
   >;
+
   const {
     data: riderProfileData,
     fetch: fetchRiderProfile,
@@ -95,7 +95,7 @@ export default function WalletMain() {
     }
   >;
 
-  // Mutaions
+  // Mutations
   const [createWithDrawRequest, { loading: createWithDrawRequestLoading }] =
     useMutation(CREATE_WITHDRAW_REQUEST, {
       onCompleted: () => {
@@ -103,7 +103,6 @@ export default function WalletMain() {
           message: t("Successfully created the withdraw request"),
         });
         setIsBottomModalOpen(false);
-        // setIsModalVisible(true)
         router.push({
           pathname: "/(tabs)/wallet/(routes)/success",
         });
@@ -111,49 +110,65 @@ export default function WalletMain() {
       onError: (error) => {
         Keyboard.dismiss();
         setIsBottomModalOpen(false);
-        setWarningMessage(
+        const errorText =
           error.message ||
-            error.graphQLErrors[0]?.message ||
-            t("Something went wrong"),
-        );
+          error.graphQLErrors?.[0]?.message ||
+          t("Something went wrong");
+        setWarningMessage(errorText);
         FlashMessageComponent({
-          message:
-            error.message ||
-            error.graphQLErrors[0].message ||
-            JSON.stringify(error) ||
-            t("Something went wrong"),
+          message: errorText,
         });
       },
-      refetchQueries: [
-        {
-          query: RIDER_BY_ID,
-          variables: { riderId: userId },
-        },
-        {
-          query: RIDER_TRANSACTIONS_HISTORY,
-          variables: {},
-        },
-        {
-          query: RIDER_CURRENT_WITHDRAW_REQUEST,
-          variables: { riderId: userId },
-        },
-      ],
+      refetchQueries: userId
+        ? [
+            {
+              query: RIDER_BY_ID,
+              variables: { id: userId },
+            },
+            {
+              query: RIDER_TRANSACTIONS_HISTORY,
+              variables: {},
+            },
+            {
+              query: RIDER_CURRENT_WITHDRAW_REQUEST,
+              variables: { riderId: userId },
+            },
+          ]
+        : [
+            {
+              query: RIDER_TRANSACTIONS_HISTORY,
+              variables: {},
+            },
+          ],
     });
 
   // Handlers
   async function handleFormSubmission(withdrawAmount: number) {
-    const currentAmount = riderProfileData?.rider.currentWalletAmount || 0;
-    if (withdrawAmount > (currentAmount || 0)) {
+    const currentAmount =
+      Number(riderProfileData?.rider?.currentWalletAmount) || 0;
+
+    if (
+      typeof withdrawAmount !== "number" ||
+      !Number.isFinite(withdrawAmount) ||
+      withdrawAmount <= 0
+    ) {
+      return setAmountErrMsg(t("Please enter a valid number"));
+    }
+
+    if (withdrawAmount > currentAmount) {
       return setAmountErrMsg(
-        `${t("Please enter a valid amount, You have $")}${currentAmount} ${t("available")}.`,
+        `${t("Please enter a valid amount, You have EGP")}${currentAmount} ${t("available")}.`,
       );
-    } else if (withdrawAmount < 10) {
+    }
+
+    if (withdrawAmount < MIN_WITHDRAW_AMOUNT) {
       return setAmountErrMsg(
         t("The withdraw amount must be atleast 10 or greater"),
       );
-    } else if (typeof withdrawAmount !== "number") {
-      return setAmountErrMsg(t("Please enter a valid number"));
     }
+
+    setAmountErrMsg("");
+
     try {
       await createWithDrawRequest({
         variables: {
@@ -161,77 +176,80 @@ export default function WalletMain() {
         },
       });
     } catch (error) {
-      const err = error as GraphQLError;
-
-      // FlashMessageComponent({
-      //   message:
-      //     err.message || JSON.stringify(error) || t("Something went wrong"),
-      // });
-
-      console.log("error wallet", err);
+      if (__DEV__) {
+        const err = error as GraphQLError;
+        console.warn("Wallet withdraw error:", err.message || err);
+      }
     }
   }
+
   // Loading state
-  // Note: createWithDrawRequestLoading is intentionally excluded here — this
-  // flag gates the full-page skeleton, and including it made the whole
-  // screen (and the open Withdraw/warning modals on top of it) unmount and
-  // flash back in while a withdraw request was in flight. The submit button
-  // already reflects createWithDrawRequestLoading on its own via
-  // withdrawRequestLoading.
   const isLoading =
     isRiderProfileLoading ||
     isRiderTransactionLoading ||
     isRiderCurrentWithdrawRequestLoading;
   const transactions = riderTransactionData?.transactionHistory?.data ?? [];
+  const currentWalletAmount =
+    riderProfileData?.rider?.currentWalletAmount ?? 0;
+  const pendingWithdrawRequest =
+    riderCurrentWithdrawRequestData?.riderCurrentWithdrawRequest;
 
-  // UseEffects
+  const fetchersRef = useRef({
+    fetchRiderProfile,
+    fetchRiderTransactions,
+    fetchRiderCurrentWithdrawRequest,
+  });
+  fetchersRef.current = {
+    fetchRiderProfile,
+    fetchRiderTransactions,
+    fetchRiderCurrentWithdrawRequest,
+  };
+
   useEffect(() => {
-    // fetchRiderEarnings();
-    if (userId) {
-      fetchRiderProfile();
-      fetchRiderTransactions();
-      fetchRiderCurrentWithdrawRequest({
-        riderId: userId,
-      });
-    }
+    if (!userId) return;
+    fetchersRef.current.fetchRiderProfile();
+    fetchersRef.current.fetchRiderTransactions();
+    fetchersRef.current.fetchRiderCurrentWithdrawRequest({
+      riderId: userId,
+    });
   }, [userId]);
+
   if (isLoading) return <WalletScreenMainLoading />;
+
   return (
     <View
-      className="flex flex-col justify-between  w-[100%] h-full "
+      className="flex flex-col justify-between w-full h-full"
       style={{ backgroundColor: appTheme.screenBackground }}
     >
-      {!isLoading && (
-        <View
-          className="flex flex-column gap-4 items-center m-4 p-4 rounded-lg"
-          style={{ backgroundColor: appTheme.themeBackground }}
+      <View
+        className="flex flex-col gap-4 items-center m-4 p-4 rounded-lg"
+        style={{ backgroundColor: appTheme.themeBackground }}
+      >
+        <Text
+          className="text-[18px] font-[600]"
+          style={{ color: appTheme.secondaryTextColor }}
         >
-          <Text
-            className="text-[18px] font-[600]"
-            style={{ color: appTheme.secondaryTextColor }}
-          >
-            {t("Current Balance")}
-          </Text>
-          <Text
-            className="font-semibold text-[32px]"
-            style={{ color: appTheme.fontMainColor }}
-          >
-            ${riderProfileData?.rider.currentWalletAmount ?? 0}
-          </Text>
-          <CustomContinueButton
-            title={t("Withdraw Now")}
-            onPress={() => setIsBottomModalOpen((prev) => !prev)}
-          />
-        </View>
-      )}
-      {riderCurrentWithdrawRequestData?.riderCurrentWithdrawRequest
-        ?.requestAmount !== 0 &&
-        riderCurrentWithdrawRequestData?.riderCurrentWithdrawRequest && (
+          {t("Current Balance")}
+        </Text>
+        <Text
+          className="font-semibold text-[32px]"
+          style={{ color: appTheme.fontMainColor }}
+        >
+          {currencySymbol} {currentWalletAmount}
+        </Text>
+        <CustomContinueButton
+          title={t("Withdraw Now")}
+          onPress={() => setIsBottomModalOpen((prev) => !prev)}
+        />
+      </View>
+
+      {pendingWithdrawRequest &&
+        pendingWithdrawRequest.requestAmount !== 0 && (
           <View
             style={{
               backgroundColor: appTheme.themeBackground,
               borderBottomColor: appTheme.borderLineColor,
-              borderTopColor: "transparen",
+              borderTopColor: "transparent",
               borderBottomWidth: 1,
             }}
           >
@@ -243,26 +261,18 @@ export default function WalletMain() {
             </Text>
             <RecentTransaction
               transaction={{
-                amountTransferred:
-                  riderCurrentWithdrawRequestData?.riderCurrentWithdrawRequest
-                    .requestAmount || 0,
-                status:
-                  riderCurrentWithdrawRequestData?.riderCurrentWithdrawRequest
-                    .status,
-                createdAt:
-                  riderCurrentWithdrawRequestData?.riderCurrentWithdrawRequest
-                    .createdAt,
+                amountTransferred: pendingWithdrawRequest.requestAmount || 0,
+                status: pendingWithdrawRequest.status,
+                createdAt: pendingWithdrawRequest.createdAt,
               }}
-              key={
-                riderCurrentWithdrawRequestData?.riderCurrentWithdrawRequest
-                  .createdAt
-              }
+              key={pendingWithdrawRequest.createdAt}
               isLast={false}
             />
           </View>
         )}
+
       <Text
-        className="font-bold text-lg  p-5 mt-4"
+        className="font-bold text-lg p-5 mt-4"
         style={{
           backgroundColor: appTheme.themeBackground,
           borderBottomColor: appTheme.borderLineColor,
@@ -278,7 +288,7 @@ export default function WalletMain() {
         {transactions.map((transaction, index) => (
           <RecentTransaction
             transaction={transaction}
-            key={transaction._id ?? `${transaction.createdAt}-${index}`}
+            key={`${transaction.createdAt}-${transaction.status}-${index}`}
             isLast={transactions.length - 1 === index}
           />
         ))}
@@ -290,7 +300,7 @@ export default function WalletMain() {
         setIsBottomModalOpen={setIsBottomModalOpen}
         amountErrMsg={amountErrMsg}
         setAmountErrMsg={setAmountErrMsg}
-        currentTotal={riderProfileData?.rider?.currentWalletAmount ?? 0}
+        currentTotal={currentWalletAmount}
         handleFormSubmission={handleFormSubmission}
         withdrawRequestLoading={createWithDrawRequestLoading}
       />

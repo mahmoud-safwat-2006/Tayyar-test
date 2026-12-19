@@ -3,17 +3,16 @@ export const CATEGORIES = [
   { id: 'soft', title: 'Soft Drinks' },
   { id: 'water', title: 'Water' },
   { id: 'juice', title: 'Juices' },
-  { id: 'energy', title: 'Energy Drinks' },
-];
-
+  { id: 'energy', title: 'Energy Drinks' }
+]
 
 export const SUB_CATEGORIES = [
   { id: 'all', title: 'All Items' },
   { id: 'soft', title: 'Soft Drinks' },
   { id: 'water', title: 'Water' },
   { id: 'juice', title: 'Juices' },
-  { id: 'energy', title: 'Energy Drinks' },
-];
+  { id: 'energy', title: 'Energy Drinks' }
+]
 
 // create LOTS of data for stress-testing
 const baseProducts = [
@@ -59,12 +58,12 @@ const baseProducts = [
   { title: 'Red Bull', price: 14.1, size: '250 ml', category: 'energy' },
   { title: 'Red Bull', price: 14.1, size: '250 ml', category: 'energy' },
   { title: 'Red Bull', price: 14.1, size: '250 ml', category: 'energy' },
-  { title: 'Red Bull', price: 14.1, size: '250 ml', category: 'energy' },
-];
+  { title: 'Red Bull', price: 14.1, size: '250 ml', category: 'energy' }
+]
 
 export const PRODUCTS = Array.from({ length: 100 }).flatMap((_, i) =>
   baseProducts.map((p, index) => ({
     id: `${i}-${index}`,
-    ...p,
+    ...p
   }))
-);
+)
