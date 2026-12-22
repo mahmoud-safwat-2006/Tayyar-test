@@ -31,7 +31,7 @@
     "firebase": "^11.3.0",
     "formik": "^2.4.6",
     "graphql": "^16.9.0",
-    "next": "^14.2.35",
+    "next": "^16.5.3",
     "next-intl": "^3.26.5",
     "next-themes": "^0.4.6",
     "primeicons": "^7.0.0",
